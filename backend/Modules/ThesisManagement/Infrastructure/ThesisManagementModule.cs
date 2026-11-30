@@ -92,6 +92,7 @@ public sealed class ThesisManagementModule : IModule
         services.AddScoped<IMidtermReportRepository, MidtermReportRepository>();
         services.AddScoped<IFinalReportRepository, FinalReportRepository>();
         services.AddScoped<IFinalReportPlagiarismScanRepository, FinalReportPlagiarismScanRepository>();
+        services.AddScoped<IFinalSubmissionCorpusIndexRepository, FinalSubmissionCorpusIndexRepository>();
         services.AddOptions<PlagiarismAiOptions>()
             .Bind(configuration.GetSection(PlagiarismAiOptions.SectionName));
         services.AddHttpClient<IPlagiarismAiClient, PlagiarismAiClient>((serviceProvider, client) =>

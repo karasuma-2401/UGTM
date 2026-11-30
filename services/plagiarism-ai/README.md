@@ -144,7 +144,7 @@ pytest tests/test_final_evaluation.py tests/test_reproducibility.py tests/test_r
    uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
    
    # Chạy Celery worker (trên terminal riêng biệt)
-   celery -A app.tasks.celery worker --loglevel=info -P solo
+   celery -A app.celery_app.celery_app worker --loglevel=INFO --concurrency=1 --pool=solo      
    ```
 
 ---
