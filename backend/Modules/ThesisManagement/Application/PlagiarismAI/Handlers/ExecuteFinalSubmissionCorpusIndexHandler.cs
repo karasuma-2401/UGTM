@@ -1,0 +1,248 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using UGTM.Modules.ThesisManagement.Application.Persistence;
+using UGTM.Modules.ThesisManagement.Application.Storage;
+using UGTM.Modules.ThesisManagement.Domain.Entities;
+using UGTM.Modules.ThesisManagement.Domain.Enums;
+
+namespace UGTM.Modules.ThesisManagement.Application.PlagiarismAI.Handlers;
+
+public sealed class ExecuteFinalSubmissionCorpusIndexHandler(
+    IPlagiarismAiClient plagiarismAiClient,
+    IThesisSubmissionObjectStorage objectStorage,
+    IThesisUnitOfWork unitOfWork,
+    IOptions<PlagiarismAiOptions> options,
+    ILogger<ExecuteFinalSubmissionCorpusIndexHandler> logger)
+{
+    private readonly PlagiarismAiOptions _options = options.Value;
+
+    public static string BuildSourceId(Guid finalSubmissionId)
+        => $"final-submission-{finalSubmissionId:D}";
+
+    public async Task<bool> ExecuteAsync(
+        FinalSubmissionCorpusIndex entry,
+        CancellationToken cancellationToken = default)
+    {
+        var nowUtc = DateTime.UtcNow;
+
+        try
+        {
+            if (entry.SubmissionFile is null)
+            {
+                logger.LogWarning("Corpus index entry {IndexId} does not have SubmissionFile loaded", entry.Id);
+                return false;
+            }
+
+            if (string.Equals(entry.SubmissionFile.FileExtension, ".doc", StringComparison.OrdinalIgnoreCase))
+            {
+                entry.MarkFailed(
+                    "UNSUPPORTED_FILE_FORMAT",
+                    "Tệp định dạng Word .doc cũ không được hỗ trợ đánh chỉ mục AI (chỉ chấp nhận .pdf và .docx).",
+                    nowUtc);
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+                return true;
+            }
+
+            if (entry.Status == PlagiarismScanStatus.PendingSubmission)
+            {
+                return await HandlePendingSubmissionAsync(entry, nowUtc, cancellationToken);
+            }
+
+            if (entry.Status is PlagiarismScanStatus.Queued
+                or PlagiarismScanStatus.Processing
+                or PlagiarismScanStatus.WaitingForCompute)
+            {
+                return await HandleActivePollAsync(entry, nowUtc, cancellationToken);
+            }
+
+            return false;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Unexpected error executing corpus index {IndexId}", entry.Id);
+            return false;
+        }
+    }
+
+    public async Task<bool> SyncActiveJobAsync(
+        FinalSubmissionCorpusIndex entry,
+        CancellationToken cancellationToken = default)
+    {
+        if (entry.SubmissionFile is null || !entry.JobId.HasValue || entry.JobId.Value == Guid.Empty)
+        {
+            return false;
+        }
+
+        if (entry.Status is not (PlagiarismScanStatus.Queued
+            or PlagiarismScanStatus.Processing
+            or PlagiarismScanStatus.WaitingForCompute))
+        {
+            return false;
+        }
+
+        try
+        {
+            return await HandleActivePollAsync(entry, DateTime.UtcNow, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Live sync failed for corpus index {IndexId}; returning persisted status.", entry.Id);
+            return false;
+        }
+    }
+
+    public async Task<bool> RetryAsync(
+        FinalSubmissionCorpusIndex entry,
+        CancellationToken cancellationToken = default)
+    {
+        var nowUtc = DateTime.UtcNow;
+        var jobId = entry.JobId;
+        if (jobId.HasValue && jobId.Value != Guid.Empty)
+        {
+            if (!await plagiarismAiClient.RetryJobAsync(jobId.Value, cancellationToken))
+            {
+                return false;
+            }
+        }
+
+        entry.ResetForRetry(nowUtc);
+        entry.AssignWorkerPartition(_options.GetNormalizedWorkerPartition());
+        if (jobId.HasValue && jobId.Value != Guid.Empty)
+        {
+            entry.MarkQueued(jobId.Value, nowUtc);
+        }
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    private async Task<bool> HandlePendingSubmissionAsync(
+        FinalSubmissionCorpusIndex entry,
+        DateTime nowUtc,
+        CancellationToken cancellationToken)
+    {
+        var sourceId = BuildSourceId(entry.FinalSubmissionId);
+        logger.LogInformation(
+            "Dispatching archived final submission {SubmissionId} v{Version} ({FileName}) to AI corpus '{Corpus}' as '{SourceId}'",
+            entry.FinalSubmissionId,
+            entry.VersionNo,
+            entry.SubmissionFile.FileName,
+            entry.CorpusId,
+            sourceId);
+
+        await using var stream = await objectStorage.OpenReadAsync(entry.SubmissionFile.ObjectKey, cancellationToken);
+        var result = await plagiarismAiClient.IndexCorpusDocumentAsync(
+            entry.CorpusId,
+            sourceId,
+            entry.VersionNo,
+            stream,
+            entry.SubmissionFile.FileName,
+            cancellationToken);
+
+        if (result.IsSuccess)
+        {
+            entry.MarkQueued(result.JobId, nowUtc);
+            logger.LogInformation(
+                "Corpus index job accepted by AI service with JobId: {JobId} (Status: {Status})",
+                result.JobId,
+                result.Status);
+        }
+        else if (result.ErrorCode == "AI_SERVICE_UNAVAILABLE")
+        {
+            var nextCheck = nowUtc.AddSeconds(Math.Min(30 * Math.Pow(2, Math.Min(entry.AttemptCount, 5)), 600));
+            entry.RecordPollAttempt(nowUtc, nextCheck);
+        }
+        else
+        {
+            entry.MarkFailed(
+                result.ErrorCode ?? "CORPUS_INDEX_FAILED",
+                result.ErrorMessage ?? "Gửi đánh chỉ mục lưu chiểu vào kho AI thất bại.",
+                nowUtc);
+        }
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return result.IsSuccess;
+    }
+
+    private async Task<bool> HandleActivePollAsync(
+        FinalSubmissionCorpusIndex entry,
+        DateTime nowUtc,
+        CancellationToken cancellationToken)
+    {
+        if (!entry.JobId.HasValue || entry.JobId.Value == Guid.Empty)
+        {
+            entry.ResetForRetry(nowUtc);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return false;
+        }
+
+        var statusDto = await plagiarismAiClient.GetJobStatusAsync(entry.JobId.Value, cancellationToken);
+        if (statusDto is null)
+        {
+            var backoffSeconds = Math.Min(30 * Math.Pow(2, Math.Min(entry.AttemptCount, 5)), 600);
+            entry.RecordPollAttempt(nowUtc, nowUtc.AddSeconds(backoffSeconds));
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return false;
+        }
+
+        var status = statusDto.Status.ToLowerInvariant();
+        if (status == "processing")
+        {
+            entry.MarkProcessing(nowUtc);
+            entry.RecordPollAttempt(nowUtc, nowUtc.AddSeconds(15));
+        }
+        else if (status == "waiting_for_compute")
+        {
+            var backoff = Math.Min(30 * Math.Pow(2, Math.Min(statusDto.Attempt, 6)), 600);
+            var nextCheck = statusDto.RetryAfter ?? nowUtc.AddSeconds(backoff);
+            entry.MarkWaitingForCompute(nowUtc, nextCheck, "Đang chờ tài nguyên tính toán GPU để lập chỉ mục kho AI...");
+            entry.RecordPollAttempt(nowUtc, nextCheck);
+        }
+        else if (status == "completed")
+        {
+            entry.MarkCompleted(nowUtc);
+            logger.LogInformation(
+                "Corpus indexing completed for FinalSubmission {SubmissionId} v{Version} (JobId: {JobId})",
+                entry.FinalSubmissionId,
+                entry.VersionNo,
+                entry.JobId);
+        }
+        else if (status == "failed")
+        {
+            if (string.Equals(statusDto.ErrorCode, "GPU_UNAVAILABLE_EXHAUSTED", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(statusDto.ErrorCode, "COMPUTE_UNAVAILABLE_TIMEOUT", StringComparison.OrdinalIgnoreCase))
+            {
+                entry.MarkComputeUnavailable(
+                    nowUtc,
+                    statusDto.ErrorCode ?? "GPU_UNAVAILABLE_EXHAUSTED",
+                    "Tác vụ lập chỉ mục đã hết số lần thử GPU. Vui lòng thử lại khi GPU sẵn sàng.");
+            }
+            else
+            {
+                entry.MarkFailed(
+                    statusDto.ErrorCode ?? "CORPUS_INDEX_FAILED",
+                    "Quá trình lập chỉ mục tài liệu lưu chiểu thất bại.",
+                    nowUtc);
+            }
+        }
+        else if (status == "cancelled")
+        {
+            entry.MarkFailed("INDEX_CANCELLED", "Tác vụ lập chỉ mục tài liệu đã bị hủy.", nowUtc);
+        }
+        else
+        {
+            entry.RecordPollAttempt(nowUtc, nowUtc.AddSeconds(20));
+        }
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return entry.Status == PlagiarismScanStatus.Completed;
+    }
+}

@@ -115,7 +115,12 @@ public sealed class ThesisManagementModule : IModule
         services.AddScoped<ResumePendingPlagiarismScansHandler>();
         services.AddScoped<IndexFinalReportToCorpusHandler>();
         services.AddScoped<GetCorpusIndexStatusHandler>();
+        services.AddScoped<ExecuteFinalSubmissionCorpusIndexHandler>();
+        services.AddScoped<GetFinalSubmissionCorpusIndexHandler>();
+        services.AddScoped<RetryFinalSubmissionCorpusIndexHandler>();
+        services.AddScoped<BackfillArchivedCorpusIndexHandler>();
         services.AddHostedService<PlagiarismScanWorker>();
+        services.AddHostedService<FinalSubmissionCorpusIndexWorker>();
         services.AddScoped<IAdvisorEvaluationWorkflowContract, AdvisorEvaluationWorkflowContract>();
         services.AddScoped<UGTM.Modules.ThesisManagement.Contracts.ReviewerAssignments.IReviewerAssignmentThesisReader,
             Persistence.Repositories.ReviewerAssignmentThesisReader>();
