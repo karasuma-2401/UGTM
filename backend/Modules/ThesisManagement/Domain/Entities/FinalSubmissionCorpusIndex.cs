@@ -156,6 +156,15 @@ public sealed class FinalSubmissionCorpusIndex
         NextCheckAfterUtc = nextCheckAfterUtc;
     }
 
+    public void RecordTransientError(string errorCode, string errorMessage, DateTime nowUtc, DateTime nextCheckAfterUtc)
+    {
+        AttemptCount++;
+        ErrorCode = errorCode;
+        ErrorMessage = errorMessage.Length <= 2000 ? errorMessage : errorMessage[..2000];
+        LastPolledAtUtc = nowUtc;
+        NextCheckAfterUtc = nextCheckAfterUtc;
+    }
+
     public void ResetForRetry(DateTime nowUtc)
     {
         Status = PlagiarismScanStatus.PendingSubmission;

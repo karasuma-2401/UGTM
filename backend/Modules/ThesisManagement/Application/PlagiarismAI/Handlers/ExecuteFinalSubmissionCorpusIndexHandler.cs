@@ -64,6 +64,9 @@ public sealed class ExecuteFinalSubmissionCorpusIndexHandler(
         catch (Exception ex)
         {
             logger.LogError(ex, "Unexpected error executing corpus index {IndexId}", entry.Id);
+            var backoff = nowUtc.AddSeconds(Math.Min(30 * Math.Pow(2, Math.Min(entry.AttemptCount, 5)), 600));
+            entry.RecordTransientError("UNEXPECTED_ERROR", ex.Message, nowUtc, backoff);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
             return false;
         }
     }
@@ -138,12 +141,49 @@ public sealed class ExecuteFinalSubmissionCorpusIndexHandler(
             entry.CorpusId,
             sourceId);
 
-        await using var stream = await objectStorage.OpenReadAsync(entry.SubmissionFile.ObjectKey, cancellationToken);
+        Stream stream;
+        try
+        {
+            stream = await objectStorage.OpenReadAsync(entry.SubmissionFile.ObjectKey, cancellationToken);
+        }
+        catch (FileNotFoundException ex)
+        {
+            logger.LogWarning(
+                ex,
+                "Archived submission file '{FileName}' (ObjectKey: {ObjectKey}) was not found in storage for corpus index {IndexId}",
+                entry.SubmissionFile.FileName,
+                entry.SubmissionFile.ObjectKey,
+                entry.Id);
+            entry.MarkFailed(
+                "STORAGE_OBJECT_NOT_FOUND",
+                $"Không tìm thấy tệp lưu chiểu \"{entry.SubmissionFile.FileName}\" trên kho lưu trữ MinIO/S3.",
+                nowUtc);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(
+                ex,
+                "Failed to read archived submission file (ObjectKey: {ObjectKey}) from storage for corpus index {IndexId}",
+                entry.SubmissionFile.ObjectKey,
+                entry.Id);
+            var nextCheck = nowUtc.AddSeconds(Math.Min(30 * Math.Pow(2, Math.Min(entry.AttemptCount, 5)), 600));
+            entry.RecordTransientError(
+                "STORAGE_UNAVAILABLE",
+                $"Không thể đọc tệp từ kho lưu trữ MinIO/S3: {ex.Message}",
+                nowUtc,
+                nextCheck);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return false;
+        }
+
+        await using var fileStream = stream;
         var result = await plagiarismAiClient.IndexCorpusDocumentAsync(
             entry.CorpusId,
             sourceId,
             entry.VersionNo,
-            stream,
+            fileStream,
             entry.SubmissionFile.FileName,
             cancellationToken);
 
@@ -158,7 +198,11 @@ public sealed class ExecuteFinalSubmissionCorpusIndexHandler(
         else if (result.ErrorCode == "AI_SERVICE_UNAVAILABLE")
         {
             var nextCheck = nowUtc.AddSeconds(Math.Min(30 * Math.Pow(2, Math.Min(entry.AttemptCount, 5)), 600));
-            entry.RecordPollAttempt(nowUtc, nextCheck);
+            entry.RecordTransientError(
+                "AI_SERVICE_UNAVAILABLE",
+                result.ErrorMessage ?? "Không thể kết nối đến dịch vụ AI.",
+                nowUtc,
+                nextCheck);
         }
         else
         {

@@ -106,8 +106,40 @@ public sealed class FinalSubmissionCorpusIndexTests
         Assert.False(ok);
         Assert.Equal(PlagiarismScanStatus.PendingSubmission, entry.Status);
         Assert.Equal(1, entry.AttemptCount);
+        Assert.Equal("AI_SERVICE_UNAVAILABLE", entry.ErrorCode);
         Assert.NotNull(entry.NextCheckAfterUtc);
         Assert.True(entry.NextCheckAfterUtc > DateTime.UtcNow);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Marks_Failed_With_StorageObjectNotFound_When_File_Missing_In_Storage()
+    {
+        var submissionId = Guid.NewGuid();
+        var fileId = Guid.NewGuid();
+        var entry = FinalSubmissionCorpusIndex.Create(
+            Guid.NewGuid(),
+            submissionId,
+            Guid.NewGuid(),
+            fileId,
+            versionNo: 1,
+            corpusId: "uit-kltn-library-v1",
+            createdAtUtc: DateTime.UtcNow);
+        AttachFile(entry, CreateFile(fileId, submissionId, 1, "missing.docx", ".docx", "final/missing.docx"));
+
+        var uow = new FakeUnitOfWork();
+        var handler = new ExecuteFinalSubmissionCorpusIndexHandler(
+            new FakePlagiarismAiClient(),
+            new MissingFileObjectStorage(),
+            uow,
+            Options.Create(new PlagiarismAiOptions()),
+            NullLogger<ExecuteFinalSubmissionCorpusIndexHandler>.Instance);
+
+        var ok = await handler.ExecuteAsync(entry);
+
+        Assert.False(ok);
+        Assert.Equal(PlagiarismScanStatus.Failed, entry.Status);
+        Assert.Equal("STORAGE_OBJECT_NOT_FOUND", entry.ErrorCode);
+        Assert.Equal(1, uow.Saves);
     }
 
     [Fact]
@@ -345,6 +377,14 @@ public sealed class FinalSubmissionCorpusIndexTests
         public Task UploadAsync(ThesisSubmissionObjectWriteRequest request, Stream content, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<Uri> CreateDownloadUriAsync(string objectKey, TimeSpan validFor, CancellationToken cancellationToken = default) => Task.FromResult(new Uri("http://localhost/file"));
         public Task<Stream> OpenReadAsync(string objectKey, CancellationToken cancellationToken = default) => Task.FromResult<Stream>(new MemoryStream(Encoding.UTF8.GetBytes("thesis content")));
+        public Task DeleteAsync(string objectKey, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class MissingFileObjectStorage : IThesisSubmissionObjectStorage
+    {
+        public Task UploadAsync(ThesisSubmissionObjectWriteRequest request, Stream content, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<Uri> CreateDownloadUriAsync(string objectKey, TimeSpan validFor, CancellationToken cancellationToken = default) => Task.FromResult(new Uri("http://localhost/file"));
+        public Task<Stream> OpenReadAsync(string objectKey, CancellationToken cancellationToken = default) => throw new FileNotFoundException("Missing object", objectKey);
         public Task DeleteAsync(string objectKey, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 

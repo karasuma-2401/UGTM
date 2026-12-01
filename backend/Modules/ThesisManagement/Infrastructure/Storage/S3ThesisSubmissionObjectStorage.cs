@@ -139,13 +139,26 @@ public sealed class S3ThesisSubmissionObjectStorage : IThesisSubmissionObjectSto
     {
         ValidateObjectKey(objectKey);
 
-        var response = await _s3Client.GetObjectAsync(new GetObjectRequest
+        try
         {
-            BucketName = _options.BucketName,
-            Key = objectKey
-        }, cancellationToken);
+            var response = await _s3Client.GetObjectAsync(new GetObjectRequest
+            {
+                BucketName = _options.BucketName,
+                Key = objectKey
+            }, cancellationToken);
 
-        return response.ResponseStream;
+            return response.ResponseStream;
+        }
+        catch (AmazonS3Exception ex) when (
+            ex.StatusCode == System.Net.HttpStatusCode.NotFound
+            || string.Equals(ex.ErrorCode, "NoSuchKey", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(ex.ErrorCode, "NoSuchBucket", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new FileNotFoundException(
+                $"Storage object '{objectKey}' was not found in bucket '{_options.BucketName}'.",
+                objectKey,
+                ex);
+        }
     }
 
     public async Task DeleteAsync(string objectKey, CancellationToken cancellationToken = default)
