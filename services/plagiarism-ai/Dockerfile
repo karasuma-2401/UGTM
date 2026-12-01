@@ -6,8 +6,10 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
 RUN apt-get update \
-    # Refresh zlib from Debian security updates even when the base image is cached.
-    && apt-get install -y --no-install-recommends libgomp1 zlib1g \
+    && apt-get install -y --no-install-recommends \
+        libgomp1 \
+        zlib1g \
+        libzstd1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .

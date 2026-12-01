@@ -64,20 +64,66 @@ jobs:
   infrastructure-scan:
     needs: [checks, plan]
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.infrastructure) }}
     permissions:
       contents: read
+      packages: write
       security-events: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: matrix.component == 'redis'
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: matrix.component == 'redis'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: redis-image
+        if: matrix.component == 'redis'
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ugtm-redis" >> "$GITHUB_OUTPUT"
+      - name: Refresh Redis operating system security packages
+        id: redis-build
+        if: matrix.component == 'redis'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: docker/redis
+          platforms: linux/arm64
+          build-args: REDIS_BASE=${{ matrix.image }}
+          pull: true
+          no-cache: true
+          push: true
+          tags: ${{ steps.redis-image.outputs.name }}:candidate-${{ github.run_id }}-${{ github.run_attempt }}-arm64
+          provenance: mode=max
+          sbom: true
+      - name: Resolve the exact infrastructure image to scan
+        id: target
+        env:
+          UPSTREAM: ${{ matrix.image }}
+          REDIS_NAME: ${{ steps.redis-image.outputs.name }}
+          REDIS_DIGEST: ${{ steps.redis-build.outputs.digest }}
+        run: |
+          if [[ '${{ matrix.component }}' == redis ]]; then
+            echo "image=$REDIS_NAME@$REDIS_DIGEST" >> "$GITHUB_OUTPUT"
+          else
+            echo "image=$UPSTREAM" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify Redis authentication and AOF persistence
+        if: matrix.component == 'redis'
+        env:
+          IMAGE: ${{ steps.target.outputs.image }}
+        run: bash docker/redis/smoke-test.sh "$IMAGE"
       - uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec
         env:
           TRIVY_PLATFORM: linux/arm64
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ github.token }}
         with:
           version: v0.76.2
-          image-ref: ${{ matrix.image }}
+          image-ref: ${{ steps.target.outputs.image }}
           format: sarif
           output: trivy.sarif
           severity: CRITICAL,HIGH
@@ -90,12 +136,29 @@ jobs:
           name: infrastructure-scan-${{ matrix.component }}-${{ github.run_attempt }}
           path: trivy.sarif
           retention-days: 30
-      - uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      - uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         if: always() && hashFiles('trivy.sarif') != ''
         continue-on-error: true
         with:
           sarif_file: trivy.sarif
           category: trivy-infrastructure-${{ matrix.component }}-arm64
+      - name: Record the scanned Redis image for deployment
+        if: success() && matrix.component == 'redis'
+        env:
+          BASE_IMAGE: ${{ matrix.image }}
+          REFERENCE: ${{ steps.target.outputs.image }}
+        run: |
+          python - <<'PY'
+          import json, os
+          with open('redis-scanned.json', 'w') as file:
+              json.dump({'base_image': os.environ['BASE_IMAGE'], 'reference': os.environ['REFERENCE']}, file)
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: success() && matrix.component == 'redis'
+        with:
+          name: redis-scanned-${{ github.run_attempt }}
+          path: redis-scanned.json
+          if-no-files-found: error
   build:
     needs: [checks, plan]
     runs-on: ${{ matrix.runner }}
@@ -166,7 +229,7 @@ jobs:
           name: scan-${{ matrix.component }}-${{ matrix.arch }}-${{ github.run_attempt }}
           path: trivy.sarif
           retention-days: 30
-      - uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      - uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         if: always() && hashFiles('trivy.sarif') != ''
         continue-on-error: true
         with:
@@ -204,6 +267,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          name: redis-scanned-${{ github.run_attempt }}
+          path: infrastructure
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
           pattern: platform-*-${{ github.run_attempt }}
           path: records
           merge-multiple: true
@@ -236,6 +303,7 @@ jobs:
           python scripts/release.py manifest --records records --output bundle/release.json
           cp scripts/release.py scripts/Deploy-Production.sh scripts/production_*.py scripts/Backup-Production.sh scripts/Restore-Drill.sh bundle/scripts/
           cp docker/docker-compose.prod.yml docker/Caddyfile docker/initialize-minio.sh bundle/docker/
+          python scripts/redis_release.py bundle infrastructure/redis-scanned.json
           python scripts/release.py seal bundle
           python scripts/release.py verify bundle
           python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
