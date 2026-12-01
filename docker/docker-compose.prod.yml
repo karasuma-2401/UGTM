@@ -114,7 +114,8 @@ services:
     command: [python, -m, scripts.run_reconciler]
 
   cache-redis:
-    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    # Same Redis version; Bookworm OpenSSL 3.0 is unaffected by CVE-2026-124709.
+    image: redis:7.4.12-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
     restart: unless-stopped
     environment:
       REDIS_PASSWORD: ${REDIS_CACHE_PASSWORD:?Configure the backend cache password}
@@ -128,7 +129,7 @@ services:
       retries: 5
 
   ai-redis:
-    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    image: redis:7.4.12-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
     restart: unless-stopped
     command: [redis-server, --appendonly, "yes", --maxmemory, "${AI_REDIS_MAXMEMORY:-256mb}", --maxmemory-policy, noeviction]
     mem_limit: ${AI_REDIS_MEMORY_LIMIT:-384m}
