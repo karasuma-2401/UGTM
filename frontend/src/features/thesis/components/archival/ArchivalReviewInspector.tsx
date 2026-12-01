@@ -24,6 +24,7 @@ import { formatDateTimeVi } from '@/features/councils/utils/scoreSummaryFormatti
 import { cn } from '@/lib/utils';
 import type {
   ArchivalReviewRow,
+  FinalSubmissionCorpusIndexDto,
   FinalSubmissionDto,
   FinalSubmissionReviewAction,
 } from '../../types/archival.types';
@@ -33,6 +34,7 @@ import {
   parseArchivalKeywords,
 } from '../../utils/archival';
 import { ThesisFileTypeIcon } from '../shared/ThesisFileTypeIcon';
+import { ArchivalCorpusIndexCard } from './ArchivalCorpusIndexCard';
 
 interface ArchivalReviewInspectorProps {
   selectedRow: ArchivalReviewRow | null;
@@ -47,10 +49,17 @@ interface ArchivalReviewInspectorProps {
   isConfirming: boolean;
   downloadingKey: string | null;
   previewingKey: string | null;
+  corpusIndex: FinalSubmissionCorpusIndexDto | null;
+  isLoadingCorpusIndex: boolean;
+  isFetchingCorpusIndex: boolean;
+  corpusIndexError: string | null;
+  isRetryingCorpusIndex: boolean;
   onChangeComment: (value: string) => void;
   onOpenDecisionConfirm: (action: FinalSubmissionReviewAction) => void;
   onOpenHistory: () => void;
   onRefetchDetail: () => void;
+  onRefetchCorpusIndex: () => void;
+  onRetryCorpusIndex: () => void;
   onDownloadFile: (packageVersion: number, fileRole: string, fileName: string) => void;
   onPreviewPdf: (packageVersion: number, fileName: string, fileSize?: number) => void;
 }
@@ -74,10 +83,17 @@ export function ArchivalReviewInspector({
   isConfirming,
   downloadingKey,
   previewingKey,
+  corpusIndex,
+  isLoadingCorpusIndex,
+  isFetchingCorpusIndex,
+  corpusIndexError,
+  isRetryingCorpusIndex,
   onChangeComment,
   onOpenDecisionConfirm,
   onOpenHistory,
   onRefetchDetail,
+  onRefetchCorpusIndex,
+  onRetryCorpusIndex,
   onDownloadFile,
   onPreviewPdf,
 }: ArchivalReviewInspectorProps) {
@@ -617,6 +633,19 @@ export function ArchivalReviewInspector({
               </p>
             )}
           </div>
+        )}
+
+        {selectedRow.status === 'ArchiveConfirmed' && (
+          <ArchivalCorpusIndexCard
+            corpusIndex={corpusIndex}
+            isLoading={isLoadingCorpusIndex}
+            isFetching={isFetchingCorpusIndex}
+            error={corpusIndexError}
+            canManage={canManage}
+            isRetrying={isRetryingCorpusIndex}
+            onRefresh={onRefetchCorpusIndex}
+            onRetry={onRetryCorpusIndex}
+          />
         )}
       </div>
     </div>

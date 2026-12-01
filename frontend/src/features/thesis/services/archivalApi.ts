@@ -4,7 +4,9 @@ import type { ApiResponse } from '@/shared/api/types';
 import { buildDownloadRequestConfig, type DownloadUrlOptions } from '../utils/archival';
 import type {
   ArchivalFileRole,
+  BackfillArchivedCorpusIndexResult,
   FinalSubmissionConfirmationDto,
+  FinalSubmissionCorpusIndexDto,
   FinalSubmissionDownloadDto,
   FinalSubmissionDto,
   FinalSubmissionEligibilityDto,
@@ -164,6 +166,39 @@ export const archivalApi = {
           'Idempotency-Key': idempotencyKey,
         },
       },
+    );
+    return unwrap(response.data);
+  },
+
+  async getCorpusIndex(
+    submissionId: string,
+    signal?: AbortSignal,
+  ): Promise<FinalSubmissionCorpusIndexDto | null> {
+    try {
+      const response = await httpClient.get<ApiResponse<FinalSubmissionCorpusIndexDto>>(
+        `/api/thesis/final-submissions/${submissionId}/corpus-index`,
+        { signal },
+      );
+      return unwrap(response.data);
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 404) {
+        return null;
+      }
+      throw error;
+    }
+  },
+
+  async retryCorpusIndex(submissionId: string): Promise<FinalSubmissionCorpusIndexDto> {
+    const response = await httpClient.post<ApiResponse<FinalSubmissionCorpusIndexDto>>(
+      `/api/thesis/final-submissions/${submissionId}/corpus-index/retry`,
+    );
+    return unwrap(response.data);
+  },
+
+  async backfillArchivedCorpus(limit = 100): Promise<BackfillArchivedCorpusIndexResult> {
+    const response = await httpClient.post<ApiResponse<BackfillArchivedCorpusIndexResult>>(
+      '/api/thesis/plagiarism/corpus/backfill-archived',
+      { limit },
     );
     return unwrap(response.data);
   },
