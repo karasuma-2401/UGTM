@@ -33,6 +33,7 @@ public sealed class NotificationPhase4Group5Tests
     private static readonly Guid ReviewerId = Guid.Parse("55555555-5555-5555-5555-555555555555");
     private static readonly Guid ChairmanId = Guid.Parse("66666666-6666-6666-6666-666666666666");
     private static readonly Guid SecretaryId = Guid.Parse("77777777-7777-7777-7777-777777777777");
+    private static readonly Guid MemberId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
     private static readonly Guid StudentId = Guid.Parse("88888888-8888-8888-8888-888888888888");
     private static readonly Guid FacultyId = Guid.Parse("99999999-9999-9999-9999-999999999999");
     private static readonly Guid AaActorId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
@@ -125,7 +126,8 @@ public sealed class NotificationPhase4Group5Tests
         var userInfoReader = new FakeCouncilUserInfoReader(new Dictionary<Guid, CouncilUserInfoContractDto>
         {
             [ChairmanId] = new(ChairmanId, "PGS.TS Nguyễn Văn X", "x@uit.edu.vn", "GV01", true, true),
-            [SecretaryId] = new(SecretaryId, "ThS. Lê Thị Y", "y@uit.edu.vn", "GV02", true, true)
+            [SecretaryId] = new(SecretaryId, "ThS. Lê Thị Y", "y@uit.edu.vn", "GV02", true, true),
+            [MemberId] = new(MemberId, "TS. Phạm Văn Z", "z@uit.edu.vn", "GV03", true, true)
         });
         var groupContract = new FakeDefenseGroupContract(GroupId, TopicId, BatchId, StudentId);
         var topicContract = new FakeTopicDefenseContract(TopicId, BatchId, AdvisorId, "Nền tảng học tập thích ứng");
@@ -145,11 +147,12 @@ public sealed class NotificationPhase4Group5Tests
             council.Id,
             [
                 new CouncilMemberInputDto(ChairmanId, CouncilMemberRole.Chairman),
-                new CouncilMemberInputDto(SecretaryId, CouncilMemberRole.Secretary)
+                new CouncilMemberInputDto(SecretaryId, CouncilMemberRole.Secretary),
+                new CouncilMemberInputDto(MemberId, CouncilMemberRole.Member)
             ]));
 
         Assert.True(added.IsSuccess);
-        Assert.Equal(2, outbox.Entries.Count);
+        Assert.Equal(3, outbox.Entries.Count);
         Assert.All(outbox.Entries, e =>
         {
             Assert.Equal("COUNCIL_MEMBER_ASSIGNED", e.NotificationType);
@@ -203,8 +206,8 @@ public sealed class NotificationPhase4Group5Tests
             new DateOnly(2026, 11, 26)));
 
         Assert.True(approved.IsSuccess);
-        Assert.Equal(3, outbox.Entries.Count);
-        Assert.Contains(outbox.Entries, e => e.NotificationType == "COUNCIL_MEMBER_ASSIGNED" && e.EnqueueEmail && e.ActionPath == "/councils/grading");
+        Assert.Equal(4, outbox.Entries.Count);
+        Assert.Equal(3, outbox.Entries.Count(e => e.NotificationType == "COUNCIL_MEMBER_ASSIGNED" && e.EnqueueEmail && e.ActionPath == "/councils/grading"));
         Assert.Contains(outbox.Entries, e => e.NotificationType == "COUNCIL_APPROVED" && !e.EnqueueEmail && e.ActionPath == "/dashboard");
 
         outbox.Entries.Clear();
