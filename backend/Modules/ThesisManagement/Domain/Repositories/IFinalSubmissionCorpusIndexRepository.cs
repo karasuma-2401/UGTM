@@ -20,6 +20,10 @@ public interface IFinalSubmissionCorpusIndexRepository
         string? workerPartition = null,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<FinalSubmissionCorpusIndex>> GetRecoverableMissingStorageAsync(
+        int limit = 50,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<Guid>> GetArchivedSubmissionIdsWithoutIndexAsync(
         int limit = 100,
         CancellationToken cancellationToken = default);

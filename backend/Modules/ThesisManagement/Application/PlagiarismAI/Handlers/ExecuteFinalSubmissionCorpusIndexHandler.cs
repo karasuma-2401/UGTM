@@ -127,6 +127,71 @@ public sealed class ExecuteFinalSubmissionCorpusIndexHandler(
         return true;
     }
 
+    public async Task<int> RecoverMissingStorageEntriesAsync(
+        IReadOnlyList<FinalSubmissionCorpusIndex> candidates,
+        CancellationToken cancellationToken = default)
+    {
+        if (candidates.Count == 0)
+        {
+            return 0;
+        }
+
+        var nowUtc = DateTime.UtcNow;
+        var workerPartition = _options.GetNormalizedWorkerPartition();
+        var recovered = 0;
+
+        foreach (var entry in candidates)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            if (entry.SubmissionFile is null || string.IsNullOrWhiteSpace(entry.SubmissionFile.ObjectKey))
+            {
+                continue;
+            }
+
+            bool exists;
+            try
+            {
+                exists = await objectStorage.ExistsAsync(entry.SubmissionFile.ObjectKey, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger.LogDebug(
+                    ex,
+                    "Skipped storage recovery check for corpus index {IndexId} because storage is temporarily unavailable.",
+                    entry.Id);
+                break;
+            }
+
+            if (!exists)
+            {
+                continue;
+            }
+
+            entry.ResetForRetry(nowUtc);
+            entry.AssignWorkerPartition(workerPartition);
+            recovered++;
+        }
+
+        if (recovered > 0)
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            logger.LogInformation(
+                "Recovered {RecoveredCount} corpus index entries whose archive files exist in local storage (Partition: {Partition}).",
+                recovered,
+                workerPartition ?? "<default>");
+        }
+
+        return recovered;
+    }
+
     private async Task<bool> HandlePendingSubmissionAsync(
         FinalSubmissionCorpusIndex entry,
         DateTime nowUtc,

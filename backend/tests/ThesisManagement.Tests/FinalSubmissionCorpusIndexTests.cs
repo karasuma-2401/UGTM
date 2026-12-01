@@ -143,6 +143,60 @@ public sealed class FinalSubmissionCorpusIndexTests
     }
 
     [Fact]
+    public async Task RecoverMissingStorageEntriesAsync_Requeues_Only_Entries_Whose_Files_Exist_Locally()
+    {
+        var nowUtc = DateTime.UtcNow;
+        var existingSubmissionId = Guid.NewGuid();
+        var missingSubmissionId = Guid.NewGuid();
+        var existingFileId = Guid.NewGuid();
+        var missingFileId = Guid.NewGuid();
+
+        var existingEntry = FinalSubmissionCorpusIndex.Create(
+            Guid.NewGuid(),
+            existingSubmissionId,
+            Guid.NewGuid(),
+            existingFileId,
+            versionNo: 1,
+            corpusId: "uit-kltn-library-v1",
+            createdAtUtc: nowUtc.AddMinutes(-10),
+            workerPartition: "machine-a");
+        AttachFile(existingEntry, CreateFile(existingFileId, existingSubmissionId, 1, "found.docx", ".docx", "final/found.docx"));
+        existingEntry.MarkFailed("STORAGE_OBJECT_NOT_FOUND", "Missing on machine-a", nowUtc.AddMinutes(-5));
+
+        var missingEntry = FinalSubmissionCorpusIndex.Create(
+            Guid.NewGuid(),
+            missingSubmissionId,
+            Guid.NewGuid(),
+            missingFileId,
+            versionNo: 1,
+            corpusId: "uit-kltn-library-v1",
+            createdAtUtc: nowUtc.AddMinutes(-10),
+            workerPartition: "machine-a");
+        AttachFile(missingEntry, CreateFile(missingFileId, missingSubmissionId, 1, "still-missing.docx", ".docx", "final/still-missing.docx"));
+        missingEntry.MarkFailed("STORAGE_OBJECT_NOT_FOUND", "Missing on machine-a", nowUtc.AddMinutes(-5));
+
+        var uow = new FakeUnitOfWork();
+        var storage = new SelectiveExistsObjectStorage(["final/found.docx"]);
+        var handler = new ExecuteFinalSubmissionCorpusIndexHandler(
+            new FakePlagiarismAiClient(),
+            storage,
+            uow,
+            Options.Create(new PlagiarismAiOptions { WorkerPartition = "machine-b" }),
+            NullLogger<ExecuteFinalSubmissionCorpusIndexHandler>.Instance);
+
+        var recovered = await handler.RecoverMissingStorageEntriesAsync([existingEntry, missingEntry]);
+
+        Assert.Equal(1, recovered);
+        Assert.Equal(PlagiarismScanStatus.PendingSubmission, existingEntry.Status);
+        Assert.Equal("machine-b", existingEntry.WorkerPartition);
+        Assert.Null(existingEntry.ErrorCode);
+        Assert.Equal(PlagiarismScanStatus.Failed, missingEntry.Status);
+        Assert.Equal("STORAGE_OBJECT_NOT_FOUND", missingEntry.ErrorCode);
+        Assert.Equal("machine-a", missingEntry.WorkerPartition);
+        Assert.Equal(1, uow.Saves);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_Handles_WaitingForCompute_And_GpuExhausted_ComputeUnavailable()
     {
         var submissionId = Guid.NewGuid();
@@ -388,6 +442,15 @@ public sealed class FinalSubmissionCorpusIndexTests
         public Task DeleteAsync(string objectKey, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
+    private sealed class SelectiveExistsObjectStorage(IEnumerable<string> existingKeys) : IThesisSubmissionObjectStorage
+    {
+        private readonly HashSet<string> _existing = new(existingKeys, StringComparer.Ordinal);
+        public Task UploadAsync(ThesisSubmissionObjectWriteRequest request, Stream content, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<Uri> CreateDownloadUriAsync(string objectKey, TimeSpan validFor, CancellationToken cancellationToken = default) => Task.FromResult(new Uri("http://localhost/file"));
+        public Task<bool> ExistsAsync(string objectKey, CancellationToken cancellationToken = default) => Task.FromResult(_existing.Contains(objectKey));
+        public Task DeleteAsync(string objectKey, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
     private sealed class FakePlagiarismAiClient : IPlagiarismAiClient
     {
         public ScanJobSubmissionResult NextIndexResult { get; set; } = new(Guid.NewGuid(), "queued", true);
@@ -462,6 +525,10 @@ public sealed class FinalSubmissionCorpusIndexTests
 
         public Task<IReadOnlyList<FinalSubmissionCorpusIndex>> GetActiveOrPendingAsync(int limit = 50, string? workerPartition = null, CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<FinalSubmissionCorpusIndex>>(Added.Take(limit).ToList());
+
+        public Task<IReadOnlyList<FinalSubmissionCorpusIndex>> GetRecoverableMissingStorageAsync(int limit = 50, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<FinalSubmissionCorpusIndex>>(
+                Added.Where(x => x.Status == PlagiarismScanStatus.Failed && x.ErrorCode == "STORAGE_OBJECT_NOT_FOUND").Take(limit).ToList());
 
         public Task<IReadOnlyList<Guid>> GetArchivedSubmissionIdsWithoutIndexAsync(int limit = 100, CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<Guid>>(archivedWithoutIndex.Take(limit).ToList());

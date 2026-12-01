@@ -13,8 +13,10 @@ public sealed class FinalSubmissionCorpusIndexWorker(
     IOptions<PlagiarismAiOptions> options,
     ILogger<FinalSubmissionCorpusIndexWorker> logger) : BackgroundService
 {
+    private static readonly TimeSpan RecoveryCheckInterval = TimeSpan.FromMinutes(5);
     private readonly TimeSpan _pollingInterval = TimeSpan.FromSeconds(
         Math.Clamp(options.Value.PollingIntervalSeconds, 5, 300));
+    private DateTime _lastRecoveryCheckUtc = DateTime.MinValue;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -46,6 +48,22 @@ public sealed class FinalSubmissionCorpusIndexWorker(
             var executeHandler = scope.ServiceProvider.GetRequiredService<ExecuteFinalSubmissionCorpusIndexHandler>();
             var batchLimit = Math.Clamp(options.Value.BatchResumeSize, 1, 100);
             var workerPartition = options.Value.GetNormalizedWorkerPartition();
+
+            var nowUtc = DateTime.UtcNow;
+            if (nowUtc - _lastRecoveryCheckUtc >= RecoveryCheckInterval)
+            {
+                _lastRecoveryCheckUtc = nowUtc;
+                var missingStorageCandidates = await repository.GetRecoverableMissingStorageAsync(
+                    limit: batchLimit,
+                    cancellationToken: cancellationToken);
+                if (missingStorageCandidates.Count > 0)
+                {
+                    await executeHandler.RecoverMissingStorageEntriesAsync(
+                        missingStorageCandidates,
+                        cancellationToken);
+                }
+            }
+
             var activeEntries = await repository.GetActiveOrPendingAsync(
                 limit: batchLimit,
                 workerPartition: workerPartition,

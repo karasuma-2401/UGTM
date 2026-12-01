@@ -161,6 +161,29 @@ public sealed class S3ThesisSubmissionObjectStorage : IThesisSubmissionObjectSto
         }
     }
 
+    public async Task<bool> ExistsAsync(string objectKey, CancellationToken cancellationToken = default)
+    {
+        ValidateObjectKey(objectKey);
+
+        try
+        {
+            await _s3Client.GetObjectMetadataAsync(new GetObjectMetadataRequest
+            {
+                BucketName = _options.BucketName,
+                Key = objectKey
+            }, cancellationToken);
+
+            return true;
+        }
+        catch (AmazonS3Exception ex) when (
+            ex.StatusCode == System.Net.HttpStatusCode.NotFound
+            || string.Equals(ex.ErrorCode, "NoSuchKey", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(ex.ErrorCode, "NoSuchBucket", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+    }
+
     public async Task DeleteAsync(string objectKey, CancellationToken cancellationToken = default)
     {
         ValidateObjectKey(objectKey);

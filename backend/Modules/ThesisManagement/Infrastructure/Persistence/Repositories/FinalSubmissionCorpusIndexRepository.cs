@@ -67,6 +67,18 @@ internal sealed class FinalSubmissionCorpusIndexRepository(ThesisManagementDbCon
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<FinalSubmissionCorpusIndex>> GetRecoverableMissingStorageAsync(
+        int limit = 50,
+        CancellationToken cancellationToken = default)
+        => await context.FinalSubmissionCorpusIndexes
+            .Include(x => x.SubmissionFile)
+            .Where(x => x.Status == PlagiarismScanStatus.Failed
+                && x.ErrorCode == "STORAGE_OBJECT_NOT_FOUND"
+                && x.JobId == null)
+            .OrderBy(x => x.LastPolledAtUtc ?? x.CreatedAtUtc)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<Guid>> GetArchivedSubmissionIdsWithoutIndexAsync(
         int limit = 100,
         CancellationToken cancellationToken = default)
