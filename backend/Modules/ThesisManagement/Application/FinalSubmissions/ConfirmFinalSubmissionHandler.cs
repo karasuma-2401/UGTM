@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Options;
 using UGTM.BuildingBlocks.Domain;
 using UGTM.Modules.DefenseCouncil.Contracts.FinalSubmissions;
 using UGTM.Modules.Identity.Contracts.Auditing;
@@ -7,9 +8,11 @@ using UGTM.Modules.Notifications.Contracts.Notifications;
 using UGTM.Modules.ThesisManagement.Application.Auditing;
 using UGTM.Modules.ThesisManagement.Application.Notifications;
 using UGTM.Modules.ThesisManagement.Application.Persistence;
+using UGTM.Modules.ThesisManagement.Application.PlagiarismAI;
 using UGTM.Modules.ThesisManagement.Contracts.FinalSubmissions;
 using UGTM.Modules.ThesisManagement.Domain.Entities;
 using UGTM.Modules.ThesisManagement.Domain.Enums;
+using UGTM.Modules.ThesisManagement.Domain.Repositories;
 
 namespace UGTM.Modules.ThesisManagement.Application.FinalSubmissions;
 
@@ -19,7 +22,9 @@ public sealed record ConfirmFinalSubmissionCommand(Guid SubmissionId, FinalSubmi
 public sealed class ConfirmFinalSubmissionHandler(IFinalSubmissionStore store, FinalSubmissionAccess access,
     ILockedDefenseProofReader defense, IFinalSubmissionWorkflowTransactionCoordinator coordinator,
     IThesisManagementAuditOutbox audit, TimeProvider clock,
-    IThesisNotificationOutbox? notificationOutbox = null)
+    IThesisNotificationOutbox? notificationOutbox = null,
+    IFinalSubmissionCorpusIndexRepository? corpusIndexRepository = null,
+    IOptions<PlagiarismAiOptions>? plagiarismOptions = null)
 {
     private const string Operation = "FinalSubmission.Confirm";
     public async Task<bool> CanReviewAsync(CancellationToken token = default)
@@ -108,6 +113,25 @@ public sealed class ConfirmFinalSubmissionHandler(IFinalSubmissionStore store, F
                     PreviousStatus = previous.ToString(),
                     ResultStatus = saved.Status.ToString()
                 });
+                if (command.Action == FinalSubmissionReviewAction.FacultyConfirm && corpusIndexRepository is not null)
+                {
+                    var indexFile = SelectCorpusIndexFile(verified.Files);
+                    if (indexFile is not null)
+                    {
+                        var corpusId = string.IsNullOrWhiteSpace(plagiarismOptions?.Value.DefaultCorpus)
+                            ? "uit-kltn-library-v1"
+                            : plagiarismOptions.Value.DefaultCorpus.Trim();
+                        corpusIndexRepository.Add(FinalSubmissionCorpusIndex.Create(
+                            Guid.NewGuid(),
+                            saved.Id,
+                            verified.Package.Id,
+                            indexFile.Id,
+                            saved.CurrentVersionNo,
+                            corpusId,
+                            now,
+                            plagiarismOptions?.Value.GetNormalizedWorkerPartition()));
+                    }
+                }
                 committedContext = context.Value;
                 committedStage = reviewStage;
                 return FinalSubmissionTransactionResult<Result<FinalSubmissionConfirmationDto>>.Commit(Result.Success(Dto(saved, now)));
@@ -178,6 +202,10 @@ public sealed class ConfirmFinalSubmissionHandler(IFinalSubmissionStore store, F
             _ => FinalSubmissionAccess.HasRole(c.Actor, "Admin") ? state == FinalSubmissionStatus.Submitted ? "Advisor" : "Faculty"
                 : OwnAdvisor(c) ? "Advisor" : "Faculty"
         };
+    private static SubmissionFile? SelectCorpusIndexFile(IReadOnlyList<SubmissionFile> files)
+        => files.FirstOrDefault(f => string.Equals(f.FileExtension, ".docx", StringComparison.OrdinalIgnoreCase))
+            ?? files.FirstOrDefault(f => string.Equals(f.FileExtension, ".pdf", StringComparison.OrdinalIgnoreCase));
+
     private static FinalSubmissionConfirmationDto Dto(FinalSubmission s, DateTime now)
         => new(s.Id, s.GroupId, s.Status.ToString(), s.CurrentVersionNo, s.Version, s.AdvisorConfirmedBy, s.AdvisorConfirmedAt,
             s.ArchivedConfirmedBy, s.ArchivedConfirmedAt, s.FacultyFeedback, now);

@@ -3334,6 +3334,118 @@ namespace UGTM.Database.Migrations.Migrations
                     b.ToTable("final_submission", "thesis");
                 });
 
+            modelBuilder.Entity("UGTM.Modules.ThesisManagement.Domain.Entities.FinalSubmissionCorpusIndex", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("AttemptCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("attempt_count");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at_utc");
+
+                    b.Property<string>("CorpusId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("corpus_id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("error_code");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("error_message");
+
+                    b.Property<Guid>("FinalSubmissionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("final_submission_id");
+
+                    b.Property<Guid?>("JobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("job_id");
+
+                    b.Property<DateTime?>("LastPolledAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_polled_at_utc");
+
+                    b.Property<DateTime?>("NextCheckAfterUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_check_after_utc");
+
+                    b.Property<Guid>("PackageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("package_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("PendingSubmission")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("SubmissionFileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("submission_file_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<int>("VersionNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("version_no");
+
+                    b.Property<string>("WorkerPartition")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("worker_partition");
+
+                    b.HasKey("Id")
+                        .HasName("pk_final_submission_corpus_index");
+
+                    b.HasIndex("JobId")
+                        .HasDatabaseName("ix_final_submission_corpus_index_job_id");
+
+                    b.HasIndex("PackageId")
+                        .HasDatabaseName("ix_final_submission_corpus_index_package_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_final_submission_corpus_index_status");
+
+                    b.HasIndex("SubmissionFileId")
+                        .HasDatabaseName("ix_final_submission_corpus_index_submission_file_id");
+
+                    b.HasIndex("WorkerPartition")
+                        .HasDatabaseName("ix_final_submission_corpus_index_worker_partition");
+
+                    b.HasIndex("FinalSubmissionId", "VersionNo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_final_submission_corpus_index_submission_id_version_no");
+
+                    b.ToTable("final_submission_corpus_index", "thesis", t =>
+                        {
+                            t.HasCheckConstraint("ck_final_submission_corpus_index_version_no", "version_no > 0");
+                        });
+                });
+
             modelBuilder.Entity("UGTM.Modules.ThesisManagement.Domain.Entities.FinalSubmissionIdempotency", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5381,6 +5493,36 @@ namespace UGTM.Database.Migrations.Migrations
                         .HasConstraintName("fk_final_submission_student_groups_group_id");
 
                     b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("UGTM.Modules.ThesisManagement.Domain.Entities.FinalSubmissionCorpusIndex", b =>
+                {
+                    b.HasOne("UGTM.Modules.ThesisManagement.Domain.Entities.FinalSubmission", "FinalSubmission")
+                        .WithMany()
+                        .HasForeignKey("FinalSubmissionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_final_submission_corpus_index_final_submission_id");
+
+                    b.HasOne("UGTM.Modules.ThesisManagement.Domain.Entities.FinalSubmissionPackage", "Package")
+                        .WithMany()
+                        .HasForeignKey("PackageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_final_submission_corpus_index_package_id");
+
+                    b.HasOne("UGTM.Modules.ThesisManagement.Domain.Entities.SubmissionFile", "SubmissionFile")
+                        .WithMany()
+                        .HasForeignKey("SubmissionFileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_final_submission_corpus_index_submission_file_id");
+
+                    b.Navigation("FinalSubmission");
+
+                    b.Navigation("Package");
+
+                    b.Navigation("SubmissionFile");
                 });
 
             modelBuilder.Entity("UGTM.Modules.ThesisManagement.Domain.Entities.FinalSubmissionPackage", b =>

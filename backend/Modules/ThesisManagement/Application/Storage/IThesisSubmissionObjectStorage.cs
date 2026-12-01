@@ -35,5 +35,8 @@ public interface IThesisSubmissionObjectStorage
     Task<Stream> OpenReadAsync(string objectKey, CancellationToken cancellationToken = default)
         => throw new NotSupportedException("The storage provider does not support opening streams directly.");
 
+    Task<bool> ExistsAsync(string objectKey, CancellationToken cancellationToken = default)
+        => Task.FromResult(false);
+
     Task DeleteAsync(string objectKey, CancellationToken cancellationToken = default);
 }

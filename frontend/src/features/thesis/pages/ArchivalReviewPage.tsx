@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Lock, RefreshCw } from 'lucide-react';
+import { Database, Lock, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -45,6 +45,12 @@ export const ArchivalReviewPage: React.FC = () => {
     commentError,
     pendingAction,
     isConfirming,
+    corpusIndex,
+    isLoadingCorpusIndex,
+    isFetchingCorpusIndex,
+    corpusIndexError,
+    isRetryingCorpusIndex,
+    isBackfillingCorpus,
     isHistoryOpen,
     downloadingKey,
     previewingKey,
@@ -147,6 +153,21 @@ export const ArchivalReviewPage: React.FC = () => {
           <StatusBadge tone="info" className="tabular-nums whitespace-nowrap">
             {stats.advisorConfirmed} chờ nghiệm thu
           </StatusBadge>
+          {permissions.canManage && stats.archiveConfirmed > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isBackfillingCorpus}
+              leftIcon={
+                <Database className={`size-3.5 ${isBackfillingCorpus ? 'animate-pulse' : ''}`} />
+              }
+              onClick={() => actions.backfillCorpus()}
+              className="h-10 rounded-xl border-line bg-surface-card text-xs font-medium text-ink-heading hover:text-ink-primary shadow-2xs whitespace-nowrap"
+            >
+              {isBackfillingCorpus ? 'Đang đồng bộ kho AI...' : 'Đồng bộ kho AI'}
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -231,10 +252,17 @@ export const ArchivalReviewPage: React.FC = () => {
               isConfirming={isConfirming}
               downloadingKey={downloadingKey}
               previewingKey={previewingKey}
+              corpusIndex={corpusIndex}
+              isLoadingCorpusIndex={isLoadingCorpusIndex}
+              isFetchingCorpusIndex={isFetchingCorpusIndex}
+              corpusIndexError={corpusIndexError}
+              isRetryingCorpusIndex={isRetryingCorpusIndex}
               onChangeComment={actions.setFacultyComment}
               onOpenDecisionConfirm={actions.openDecisionConfirm}
               onOpenHistory={actions.openHistory}
               onRefetchDetail={actions.refetchDetail}
+              onRefetchCorpusIndex={actions.refetchCorpusIndex}
+              onRetryCorpusIndex={actions.retryCorpusIndex}
               onDownloadFile={(version, role, fileName) =>
                 void actions.downloadFile(version, role, fileName)
               }
@@ -282,8 +310,8 @@ export const ArchivalReviewPage: React.FC = () => {
               <div className="flex items-start gap-2 rounded-xl border border-line bg-surface-subtle px-3 py-2 text-xs text-ink-body">
                 <Lock className="size-3.5 shrink-0 mt-0.5 text-ink-muted" />
                 <span>
-                  Sau khi xác nhận hoàn thành, hồ sơ lưu chiểu sẽ được khóa để phục vụ tổng hợp và
-                  công bố điểm.
+                  Sau khi xác nhận hoàn thành, hồ sơ lưu chiểu sẽ được khóa để phục vụ tổng hợp,
+                  công bố điểm và tự động đưa vào kho ngữ liệu AI đối chiếu đạo văn.
                 </span>
               </div>
             </div>
