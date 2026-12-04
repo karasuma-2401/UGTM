@@ -8,4 +8,12 @@ COPY main.go .
 RUN CGO_ENABLED=0 go build -mod=mod -trimpath -ldflags='-s -w' -o /out/caddy .
 
 FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+# Refresh the Alpine packages in the pinned runtime image. Explicit minimums
+# make the build fail if a mirror cannot supply the security fixes.
+RUN apk add --no-cache --upgrade \
+    'busybox>=1.37.0-r32' \
+    'busybox-binsh>=1.37.0-r32' \
+    'ssl_client>=1.37.0-r32' \
+    'libcrypto3>=3.5.10-r0' \
+    'libssl3>=3.5.10-r0'
 COPY --from=build /out/caddy /usr/bin/caddy

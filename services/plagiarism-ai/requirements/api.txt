@@ -1,6 +1,8 @@
 # Minimal dependencies for the FastAPI AI Web Service (Render Web Service / native API).
 # Does NOT include PDF/DOCX parsers, scikit-learn, PyTorch, CUDA, or FlagEmbedding.
 fastapi>=0.115,<1
+# FastAPI telemetry still passes positional logger arguments removed in OTel 1.46.
+opentelemetry-api>=1.44,<1.46
 uvicorn[standard]>=0.30,<1
 python-multipart>=0.0.12,<1
 pydantic-settings>=2.5,<3
