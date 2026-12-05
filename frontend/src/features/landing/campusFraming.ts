@@ -6,6 +6,11 @@ export const CAMPUS_OVERVIEW_FOV = 34;
 export function campusFramePoints(model: Object3D) {
   const points: Vector3[] = [];
   model.updateMatrixWorld(true);
+  const site = model.getObjectByName('UIT_reference_campus');
+  const hull = site?.userData.framingHull as number[][] | undefined;
+  if (site && hull?.length) {
+    return hull.map((point) => new Vector3().fromArray(point).applyMatrix4(site.matrixWorld));
+  }
   model.traverse((object) => {
     if (!('isMesh' in object) || !object.isMesh) return;
     const box = new Box3().setFromObject(object, true);
@@ -16,8 +21,7 @@ export function campusFramePoints(model: Object3D) {
   return points;
 }
 
-// Extend the canvas at the original pixel scale instead of backing the camera
-// away. Only a physical viewport narrower than the map needs responsive scaling.
+// Fit the actual silhouette without moving the camera or changing its perspective.
 export function frameCampusOverview(
   camera: PerspectiveCamera,
   points: Vector3[],
@@ -51,8 +55,15 @@ export function frameCampusOverview(
   if (!points.length) return { width, height };
   measure();
   const requiredWidth = (maxX - minX) * 1.04;
-  if (requiredWidth > availableWidth) {
-    scale *= requiredWidth / availableWidth;
+  // Use the map column fully, while leaving room for the controls below tall views.
+  // Callers allowing overscan keep their original magnification.
+  const heightRatio = (maxY - minY) / Math.max(1, height - 24);
+  const fit = Math.max(
+    requiredWidth / availableWidth,
+    availableWidth > width ? 1 : Math.min(1, heightRatio),
+  );
+  if (fit !== 1) {
+    scale *= fit;
     measure();
   }
   const frameWidth = Math.max(width, Math.ceil((maxX - minX) * 1.04));

@@ -125,7 +125,7 @@ jobs:
           version = tuple(map(int, ssl.OPENSSL_VERSION.split()[1].split('.')));
           assert version >= (3, 5, 10), ssl.OPENSSL_VERSION; ssl.create_default_context()"
       - name: Scan the AI image before merge
-        uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec
+        uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78
         env:
           TRIVY_PLATFORM: linux/${{ matrix.arch }}
           TRIVY_IMAGE_SRC: docker

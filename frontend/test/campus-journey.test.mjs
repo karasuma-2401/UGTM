@@ -4,16 +4,10 @@ import test from 'node:test';
 import ts from 'typescript';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { campusSurfaces } from '../scripts/campus-textures.mjs';
 
-const source = readFileSync(
-  new URL('../src/features/landing/campusJourney.ts', import.meta.url),
-  'utf8',
-);
-const { outputText } = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-});
-const journey = {};
-new Function('exports', outputText)(journey);
+import * as journey from '../src/features/landing/campusJourney.ts';
+import { campusPoint } from '../src/features/landing/campusLayout.ts';
 
 test('tour completes in 20 seconds and covers all sides of the map', () => {
   const { campusViews: views, TOUR_DURATION_MS: duration } = journey;
@@ -123,9 +117,38 @@ new Function('require', 'exports', framingCode)((name) => {
   throw new Error(`Unexpected module: ${name}`);
 }, framing);
 
+test('campus surface images travel inside the GLB and have UVs on every textured mesh', () => {
+  const bytes = readFileSync(new URL('../public/models/uit-campus.glb', import.meta.url));
+  const jsonLength = bytes.readUInt32LE(12);
+  const gltf = JSON.parse(bytes.toString('utf8', 20, 20 + jsonLength));
+  const binaryStart = 28 + jsonLength;
+  for (const [name, file] of Object.entries(campusSurfaces)) {
+    const materialIndex = gltf.materials.findIndex((material) => material.name === name);
+    const descriptor = gltf.materials[materialIndex].pbrMetallicRoughness.baseColorTexture;
+    const image = gltf.images[gltf.textures[descriptor.index].source];
+    const view = gltf.bufferViews[image.bufferView];
+    const start = binaryStart + (view.byteOffset ?? 0);
+    const source = readFileSync(new URL('../assets/campus-materials/' + file, import.meta.url));
+    assert.ok(view.byteLength >= source.length && view.byteLength < source.length + 4);
+    assert.deepEqual(bytes.subarray(start, start + source.length), source);
+    const primitives = gltf.meshes
+      .flatMap((mesh) => mesh.primitives)
+      .filter((primitive) => primitive.material === materialIndex);
+    assert.ok(
+      primitives.length > 0 && primitives.every((p) => p.attributes.TEXCOORD_0 != null),
+      name,
+    );
+  }
+});
+
 async function loadModel() {
   const bytes = readFileSync(new URL('../public/models/uit-campus.glb', import.meta.url));
-  const { scene } = await new GLTFLoader().parseAsync(
+  // These tests raycast the real meshes. Browser QA covers image decoding and shading.
+  const loader = new GLTFLoader().register(() => ({
+    name: 'geometry-test-textures',
+    loadTexture: async () => new THREE.Texture(),
+  }));
+  const { scene } = await loader.parseAsync(
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
     '',
   );
@@ -135,10 +158,12 @@ async function loadModel() {
 
 test('expanded overview canvas preserves camera distance and pixel scale without cutting the map', async () => {
   const points = framing.campusFramePoints(await loadModel());
-  const views = journey.campusViews.map((view) => ({
-    position: new THREE.Vector3(...view.position),
-    target: new THREE.Vector3(...view.target),
-  }));
+  const views = journey.campusViews
+    .filter((view) => !view.detailFov)
+    .map((view) => ({
+      position: new THREE.Vector3(...view.position),
+      target: new THREE.Vector3(...view.target),
+    }));
   for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 8)
     for (const elevation of [0.3, 0.6, 1.1])
       views.push({
@@ -151,6 +176,8 @@ test('expanded overview canvas preserves camera distance and pixel scale without
       });
   const projected = new THREE.Vector3();
   for (const [width, height, availableWidth] of [
+    [350, 210, 350],
+    [771, 400, 771],
     [380, 390, 380],
     [534, 500, 1014],
     [771, 560, 1430],
@@ -192,74 +219,145 @@ test('expanded overview canvas preserves camera distance and pixel scale without
   }
 });
 
-test('entrance roads stay on the campus island instead of protruding past gate B', async () => {
+test('building views frame their subject in the desktop and mobile interaction viewport', async () => {
   const model = await loadModel();
-  const bounds = new THREE.Box3();
-  let roads = 0;
-  for (const groupName of ['Landscape', 'Gate_B']) {
-    model.getObjectByName(groupName).traverse((object) => {
-      if (!object.isMesh || object.material.color.getHexString() !== 'b4bbae') return;
-      roads++;
-      bounds.setFromObject(object, true);
-      assert.ok(
-        bounds.min.x >= -64 && bounds.max.x <= 64,
-        `Road outside east/west edge: ${groupName}`,
-      );
-      assert.ok(
-        bounds.min.z >= -63 && bounds.max.z <= 63,
-        `Road outside north/south edge: ${groupName}`,
-      );
-    });
+  const buildings = {
+    'Tòa nhà E': 'E_glass_tower',
+    'Giảng đường C': 'C_long_teaching_wing',
+    'Sân nhà B': 'B_curved_courtyard',
+    'Nhà A · Thư viện': 'A_teaching_block',
+  };
+  for (const view of journey.campusViews.filter((v) => v.detailFov)) {
+    const subject = model.getObjectByName(buildings[view.name]);
+    for (const aspect of [1.5, 2.1]) {
+      const camera = new THREE.PerspectiveCamera(view.detailFov, aspect, 0.25, 700);
+      camera.position.fromArray(view.position);
+      camera.lookAt(new THREE.Vector3(...view.target));
+      camera.updateMatrixWorld();
+      const projected = new THREE.Box2();
+      const point = new THREE.Vector3();
+      for (const mesh of subject.children) {
+        const vertices = mesh.geometry.attributes.position;
+        for (let i = 0; i < vertices.count; i++) {
+          point.fromBufferAttribute(vertices, i).applyMatrix4(mesh.matrixWorld).project(camera);
+          projected.expandByPoint(new THREE.Vector2(point.x, point.y));
+        }
+      }
+      assert.ok(projected.containsPoint(new THREE.Vector2()), view.name);
+      assert.ok(projected.max.x - projected.min.x > 0.4, view.name);
+    }
   }
-  assert.ok(roads > 0);
 });
 
-test('sports courts occupy the marked annex outside the old tree line, clear of buildings', async () => {
-  const model = await loadModel();
-  const sports = model.getObjectByName('Sports_courts');
-  const bounds = new THREE.Box3().setFromObject(sports);
-  const annex = model.getObjectByName('Sports_annex_ground');
-  const foundation = new THREE.Box3();
-  annex.traverse((object) => {
-    if (object.isMesh && object.material.color.getHexString() === 'f0ede3')
-      foundation.expandByObject(object, true);
-  });
-  assert.ok(bounds.max.z < -63, 'All sports and furniture must be beyond the old campus edge');
-  assert.ok(
-    bounds.min.x >= foundation.min.x &&
-      bounds.max.x <= foundation.max.x &&
-      bounds.min.z >= foundation.min.z &&
-      bounds.max.z <= foundation.max.z,
-    'The sports cluster must sit on the new foundation',
+function groundRay(u, v) {
+  return new THREE.Raycaster(
+    new THREE.Vector3(...campusPoint(u, 100, v)),
+    new THREE.Vector3(0, -1, 0),
   );
-  assert.equal(foundation.max.z, -63, 'The new foundation must join the original campus edge');
-  const buildings = [
-    'E_glass_tower',
-    'B_curved_courtyard',
-    'C_long_teaching_wing',
-    'Student_services',
-    'Canteen_and_student_dining',
-    'Parking_shelters',
-  ].map((name) => model.getObjectByName(name));
-  const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
-  let samples = 0;
-  sports.traverse((object) => {
-    if (!object.isMesh || object.material.color.getHexString() !== '5a8db5') return;
-    const positions = object.geometry.attributes.position;
+}
+
+test('the two gates, parking and sports grounds sit inside a single continuous campus parcel', async () => {
+  const scene = await loadModel();
+  const land = scene.getObjectByName('Landscape');
+  const foundation = land.children.find((child) => child.material.name === 'stone');
+  for (const group of [
+    land,
+    ...scene
+      .getObjectByName('UIT_reference_campus')
+      .children.filter(
+        (child) => child.name.startsWith('Sports_') || child.name === 'Parking_shelters',
+      ),
+  ]) {
+    for (const mesh of group.children.filter((child) =>
+      ['road', 'courtGreen', 'shelterBlue'].includes(child.material.name),
+    )) {
+      const vertices = mesh.geometry.attributes.position;
+      const ray = groundRay(0, 0);
+      for (let i = 0; i < vertices.count; i++) {
+        const p = new THREE.Vector3()
+          .fromBufferAttribute(vertices, i)
+          .applyMatrix4(mesh.matrixWorld);
+        ray.ray.origin.set(p.x, 100, p.z);
+        assert.ok(
+          ray.intersectObject(foundation).length,
+          `${group.name} outside the campus at ${p.x},${p.z}`,
+        );
+      }
+    }
+  }
+  for (const [u, v] of [
+    [27.2, 51],
+    [35.2, -45.1],
+  ]) {
+    assert.ok(
+      groundRay(u, v)
+        .intersectObject(land, true)
+        .some((hit) => hit.object.material.name === 'road'),
+    );
+  }
+});
+
+test('gate-facing plan locates the connected A wings, B courtyard, diagonal C, D and tower E', async () => {
+  const scene = await loadModel();
+  function roof(name, u, v) {
+    const group = scene.getObjectByName(name);
+    assert.ok(group, name);
+    const hit = groundRay(u, v).intersectObject(group, true)[0];
+    assert.ok(hit, `Missing ${name} at ${u}, ${v}`);
+    return hit.point.y;
+  }
+  const a = roof('A_teaching_block', 12, 13);
+  roof('A_library', -5.5, 22);
+  roof('A_connecting_wing', 2.7, 18.8);
+  const b = roof('B_curved_courtyard', -4, -18);
+  assert.ok(roof('B_curved_courtyard', 6.9, -17.8) < 1, 'Stage must be open to the sky');
+  roof('C_long_teaching_wing', 22, -26);
+  const c = roof('C_long_teaching_wing', 40, -5);
+  const d = roof('D_student_union', 42.3, -39.9);
+  const e = roof('E_glass_tower', 33.3, 6.5);
+  assert.ok(e > b * 1.5 && b > a * 1.6 && b > c * 1.6 && c > d);
+  roof('Student_services', -15.1, -36.3);
+});
+
+test('the C atrium exposes its pool and the football pitch sits behind C near gate B', async () => {
+  const model = await loadModel();
+  const wing = model.getObjectByName('C_long_teaching_wing');
+  const water = wing.children.find((mesh) => mesh.material.name === 'water');
+  assert.ok(water);
+  const point = wing.localToWorld(new THREE.Vector3(-4.15, 20, 0));
+  const ray = new THREE.Raycaster(point, new THREE.Vector3(0, -1, 0));
+  assert.equal(ray.intersectObject(wing, true)[0].object, water);
+  assert.ok(
+    groundRay(38.8, -28.8).intersectObject(model.getObjectByName('Sports_football'), true).length,
+  );
+});
+
+test('sports courts flank the service hall and the back of C, clear of the teaching buildings', async () => {
+  const model = await loadModel();
+  const root = model.getObjectByName('UIT_reference_campus');
+  const courts = root.children.filter((group) => group.name.startsWith('Sports_'));
+  const buildings = root.children.filter((group) =>
+    /^(A_|B_|C_|D_|E_|Student_services)/.test(group.name),
+  );
+  const centres = courts.map((group) => group.position);
+  assert.ok(centres.some((p) => p.x < -20 && p.z < -20));
+  assert.ok(centres.some((p) => p.x > 38 && p.z < -10));
+  for (const group of courts) {
+    const base = group.children.find((mesh) => mesh.material.name === 'courtGreen');
+    const positions = base.geometry.attributes.position;
+    const ray = groundRay(0, 0);
     for (let i = 0; i < positions.count; i++) {
       const point = new THREE.Vector3()
         .fromBufferAttribute(positions, i)
-        .applyMatrix4(object.matrixWorld);
+        .applyMatrix4(base.matrixWorld);
       ray.ray.origin.set(point.x, 100, point.z);
       assert.equal(
         ray.intersectObjects(buildings, true).length,
         0,
-        'Court surface overlaps a building',
+        `${group.name} overlaps a building`,
       );
-      samples++;
     }
-  });
-  assert.ok(samples > 0);
+  }
 });
 
 test('the cinematic rail clears the actual roofs, walls and trees while flying inside the campus', async () => {
@@ -294,12 +392,7 @@ test('visitor path and gait are deterministic across viewers, finite and inside 
 });
 
 test('walking routes have human headroom beneath canopies and clear columns, walls and furniture', async () => {
-  const bytes = readFileSync(new URL('../public/models/uit-campus.glb', import.meta.url));
-  const { scene } = await new GLTFLoader().parseAsync(
-    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-    '',
-  );
-  scene.updateMatrixWorld(true);
+  const scene = await loadModel();
   scene.traverse((object) => {
     if (object.isMesh) object.material.side = THREE.DoubleSide;
   });
