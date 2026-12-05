@@ -7,12 +7,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { campusSurfaces } from '../scripts/campus-textures.mjs';
 
 import * as journey from '../src/features/landing/campusJourney.ts';
-import { campusPoint } from '../src/features/landing/campusLayout.ts';
+import { boundary, campusPoint, coveredWalk } from '../src/features/landing/campusLayout.ts';
 
-test('tour completes in 20 seconds and covers all sides of the map', () => {
+test('tour completes in 36 seconds and covers all sides of the map', () => {
   const { campusViews: views, TOUR_DURATION_MS: duration } = journey;
   assert.equal(views.length, 10);
-  assert.equal(duration, 20000);
+  assert.equal(duration, 36000);
   assert.ok(views.some(({ position: [x] }) => x < -100));
   assert.ok(views.some(({ position: [x] }) => x > 100));
   assert.ok(views.some(({ position: [, , z] }) => z < -100));
@@ -42,14 +42,11 @@ new Function('require', 'exports', tourCode)((name) => {
   throw new Error(`Unexpected module: ${name}`);
 }, tourModule);
 
-test('cinematic flight goes through the campus and keeps a smooth closed seam', () => {
+test('cinematic orbit varies its elevation and keeps a smooth closed seam', () => {
   const tour = tourModule.createCampusTour();
   const target = new THREE.Vector3();
   const epsilon = 0.00001;
-  const total = journey.campusFlightBeats.reduce((sum, beat) => sum + beat, 0);
-  assert.equal(journey.campusFlightBeats.length, journey.campusFlight.length);
-  assert.ok(Math.min(...journey.campusFlightBeats) > 0);
-  assert.ok(Math.max(...journey.campusFlightBeats) / Math.min(...journey.campusFlightBeats) > 2);
+  const total = journey.TOUR_DURATION_MS / 1000;
   for (const axis of [0, 2]) {
     assert.ok(journey.campusFlight.some(({ position }) => position[axis] > 100));
     assert.ok(journey.campusFlight.some(({ position }) => position[axis] < -100));
@@ -62,7 +59,7 @@ test('cinematic flight goes through the campus and keeps a smooth closed seam', 
   };
   for (let index = 0; index < journey.campusFlight.length; index++) {
     const phase = elapsed / total;
-    elapsed += journey.campusFlightBeats[index];
+    elapsed += journey.campusFlight[index].seconds;
     const position = at(phase);
     assert.ok(
       position.distanceTo(new THREE.Vector3(...journey.campusFlight[index].position)) < 0.001,
@@ -77,31 +74,24 @@ test('cinematic flight goes through the campus and keeps a smooth closed seam', 
     assert.ok(incoming.normalize().dot(outgoing.normalize()) > 0.999);
   }
   assert.ok(at(0).distanceTo(at(1)) < 1e-8);
-  let inside = 0,
-    aerial = 0;
   const views = new Set();
-  const speeds = { inside: [], aerial: [] };
-  for (let index = 0; index <= 1000; index++) {
-    const position = new THREE.Vector3();
-    const pose = tour.sample(index / 1000, position, target);
+  const elevations = [];
+  for (let i = 0; i <= 360; i++) {
+    const eye = new THREE.Vector3();
+    const pose = tour.sample(i / 360, eye, target);
     views.add(pose.view);
-    if (Math.abs(position.x) < 55 && Math.abs(position.z) < 55 && position.y < 20) inside++;
-    if (Math.hypot(position.x, position.z) > 120 && position.y > 70) aerial++;
-    const speed = at(index / 1000 + epsilon).distanceTo(position) / epsilon;
-    if (Math.abs(position.x) < 55 && Math.abs(position.z) < 55 && position.y < 20)
-      speeds.inside.push(speed);
-    if (Math.hypot(position.x, position.z) > 120 && position.y > 70) speeds.aerial.push(speed);
-    assert.ok(position.y > 4);
-    assert.ok(position.distanceTo(target) > 8);
-    assert.ok(pose.fov >= 34 && pose.fov <= 64);
+    assert.ok(Math.hypot(eye.x, eye.z) > 180);
+    elevations.push(Math.atan2(eye.y - target.y, Math.hypot(eye.x - target.x, eye.z - target.z)));
   }
-  assert.ok(inside > 200, 'The flight must spend time between buildings, not just outside the map');
-  assert.ok(aerial > 200, 'The flight must also cover the full campus from above');
-  const average = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
-  assert.ok(
-    average(speeds.aerial) > average(speeds.inside) * 2,
-    'Aerial transfers should be faster than architectural reveals',
-  );
+  assert.ok(Math.max(...elevations) - Math.min(...elevations) > 0.35);
+  let phase = 0;
+  for (const shot of journey.campusFlight) {
+    const pose = tour.sample(phase, new THREE.Vector3(), target);
+    assert.equal(pose.view, shot.view);
+    assert.ok(Math.abs(pose.remainingMs - shot.seconds * 1000) < 0.01);
+    phase = pose.nextPhase;
+  }
+  assert.equal(phase, 0);
   assert.equal(views.size, journey.campusViews.length);
 });
 
@@ -297,6 +287,30 @@ test('the two gates, parking and sports grounds sit inside a single continuous c
   }
 });
 
+test('the cutaway meets the parcel at every corner and tapers to a closed underside', async () => {
+  const land = (await loadModel()).getObjectByName('Landscape');
+  const bedrock = land.children.find((child) => child.material.name === 'bedrock');
+  const vertices = bedrock.geometry.attributes.position;
+  const vertex = new THREE.Vector3();
+  const rim = [];
+  for (let i = 0; i < vertices.count; i++) {
+    vertex.fromBufferAttribute(vertices, i);
+    assert.ok(vertex.y < 0);
+    if (Math.abs(vertex.y + 0.08) < 0.001) rim.push(vertex.clone());
+  }
+  const upward = new THREE.Raycaster(undefined, new THREE.Vector3(0, 1, 0));
+  for (const [u, v] of boundary) {
+    assert.ok(rim.some((p) => Math.hypot(p.x - u, p.z - v) < 0.001));
+    let previous = -Infinity;
+    for (const fraction of [0.05, 0.45, 0.9]) {
+      upward.ray.origin.set(...campusPoint(u * fraction, -40, v * fraction));
+      const [hit] = upward.intersectObject(bedrock);
+      assert.ok(hit && hit.point.y < 0 && hit.point.y > previous);
+      previous = hit.point.y;
+    }
+  }
+});
+
 test('gate-facing plan locates the connected A wings, B courtyard, diagonal C, D and tower E', async () => {
   const scene = await loadModel();
   function roof(name, u, v) {
@@ -332,6 +346,138 @@ test('the C atrium exposes its pool and the football pitch sits behind C near ga
   );
 });
 
+test('the C wings enclose an open court with two roofed connections', async () => {
+  const wing = (await loadModel()).getObjectByName('C_long_teaching_wing');
+  function topAt(x, z) {
+    const origin = wing.localToWorld(new THREE.Vector3(x, 20, z));
+    return new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0)).intersectObject(wing, true)[0]
+      ?.object.material.name;
+  }
+  for (const x of [-15, -3, 5, 12]) {
+    assert.equal(topAt(x, -3.25), 'mintRoof');
+    assert.equal(topAt(x, 3.25), 'mintRoof');
+    assert.equal(topAt(x, 0), undefined);
+  }
+  for (const x of [-9.1, 16.5]) assert.equal(topAt(x, 0), 'terracotta');
+});
+
+test('the B courtyard alternates between projecting stair blocks and recessed galleries', async () => {
+  const building = (await loadModel()).getObjectByName('B_curved_courtyard');
+  function radiusAt(angle) {
+    const origin = building.localToWorld(new THREE.Vector3(0, 3.25, 0));
+    const direction = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle)).transformDirection(
+      building.matrixWorld,
+    );
+    const hit = new THREE.Raycaster(origin, direction).intersectObject(building, true)[0];
+    assert.ok(hit);
+    const p = building.worldToLocal(hit.point.clone());
+    return Math.hypot(p.x, p.z);
+  }
+  for (const [front, recess] of [
+    [1.36, 1.8],
+    [2.04, 1.8],
+    [2.4, 2.82],
+    [3.12, 2.82],
+    [3.37, 3.64],
+    [4.06, 3.8],
+  ])
+    assert.ok(radiusAt(recess) - radiusAt(front) > 1.4);
+});
+
+test('the teaching block and library display the 20th anniversary logo on their roof discs', async () => {
+  assert.equal(campusSurfaces.roofEmblem, 'uit-20-years.png');
+  const scene = await loadModel();
+  for (const name of ['A_teaching_block', 'A_library']) {
+    const wing = scene.getObjectByName(name);
+    const origin = wing.localToWorld(new THREE.Vector3(0, 20, 0));
+    const ray = new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0));
+    const hits = ray.intersectObject(wing, true);
+    assert.equal(hits[0].object.material.name, 'roofEmblem');
+    assert.ok(hits[0].object.material.transparent);
+    const disc = hits.find((hit) => hit.object.material.name === 'white');
+    assert.ok(disc && hits[0].point.y > disc.point.y);
+  }
+});
+
+test('B has six descending roof terraces and an open lattice on the five lower ones', async () => {
+  const building = (await loadModel()).getObjectByName('B_curved_courtyard');
+  function surfaceAt(angle, radius) {
+    const origin = building.localToWorld(
+      new THREE.Vector3(radius * Math.cos(angle), 16, radius * Math.sin(angle)),
+    );
+    const hit = new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0)).intersectObject(
+      building,
+      true,
+    )[0];
+    return { name: hit.object.material.name, y: building.worldToLocal(hit.point.clone()).y };
+  }
+  let previous;
+  for (let i = 0; i < 6; i++) {
+    const middle = 1.09 + ((i + 0.5) * Math.PI) / 6;
+    const deck = surfaceAt(middle, 10.2);
+    assert.equal(deck.name, 'white');
+    if (previous !== undefined) assert.ok(Math.abs(previous - deck.y - 1.04) < 0.02);
+    previous = deck.y;
+    // Halfway between crossbars: three rails with daylight in both gaps.
+    const betweenBars = middle + 0.02;
+    for (const radius of [11.38, 12.225, 13.07]) {
+      const hit = surfaceAt(betweenBars, radius);
+      assert.equal(hit.name, i === 0 ? 'white' : 'roofLattice');
+      if (i > 0) assert.ok(hit.y - deck.y > 0.9);
+    }
+    for (const radius of [11.8, 12.65]) assert.equal(surfaceAt(betweenBars, radius).name, 'white');
+    assert.equal(surfaceAt(middle, 11.8).name, i === 0 ? 'white' : 'roofLattice');
+  }
+});
+
+test('the blue canopy follows the paved paths from A to C and E', async () => {
+  const scene = await loadModel();
+  const cover = scene.getObjectByName('Covered_walkways_and_event_square');
+  const land = scene.getObjectByName('Landscape');
+  for (const [a, b] of [
+    [coveredWalk.fromA, coveredWalk.junction],
+    [coveredWalk.junction, coveredWalk.toC],
+    [coveredWalk.junction, coveredWalk.toE],
+  ]) {
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      const ray = groundRay(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
+      assert.ok(
+        ray.intersectObject(cover, true).some((hit) => hit.object.material.name === 'shelterBlue'),
+      );
+      assert.ok(
+        ray.intersectObject(land, true).some((hit) => hit.object.material.name === 'paving'),
+      );
+    }
+  }
+});
+
+test('the access road behind C clears the playing areas', async () => {
+  const scene = await loadModel();
+  const road = scene
+    .getObjectByName('Landscape')
+    .children.find((mesh) => mesh.material.name === 'road');
+  for (const name of ['Sports_football', 'Sports_behind_C_1', 'Sports_behind_C_2']) {
+    const court = scene.getObjectByName(name);
+    const base = court.children.find((mesh) => mesh.material.name === 'courtGreen');
+    const bounds = new THREE.Box3().setFromBufferAttribute(base.geometry.attributes.position);
+    for (let i = 0; i <= 8; i++)
+      for (let j = 0; j <= 8; j++) {
+        const origin = court.localToWorld(
+          new THREE.Vector3(
+            THREE.MathUtils.lerp(bounds.min.x, bounds.max.x, i / 8),
+            20,
+            THREE.MathUtils.lerp(bounds.min.z, bounds.max.z, j / 8),
+          ),
+        );
+        assert.equal(
+          new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0)).intersectObject(road).length,
+          0,
+          name,
+        );
+      }
+  }
+});
+
 test('sports courts flank the service hall and the back of C, clear of the teaching buildings', async () => {
   const model = await loadModel();
   const root = model.getObjectByName('UIT_reference_campus');
@@ -360,20 +506,32 @@ test('sports courts flank the service hall and the back of C, clear of the teach
   }
 });
 
-test('the cinematic rail clears the actual roofs, walls and trees while flying inside the campus', async () => {
-  const scene = await loadModel();
+test('the entire GLB silhouette stays framed throughout the orbit on desktop and mobile', async () => {
+  const hull = framing.campusFramePoints(await loadModel());
   const tour = tourModule.createCampusTour();
-  const position = new THREE.Vector3(),
-    target = new THREE.Vector3();
-  const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
-  for (let index = 0; index <= 2100; index++) {
-    tour.sample(index / 2100, position, target);
-    ray.ray.origin.set(position.x, 100, position.z);
-    const hit = ray.intersectObject(scene, true)[0];
-    assert.ok(
-      !hit || hit.point.y < position.y - 0.7,
-      `Flight intersects ${hit?.object.parent.name} at ${position.toArray()}`,
-    );
+  const target = new THREE.Vector3(),
+    projected = new THREE.Vector3();
+  for (const [width, height] of [
+    [770, 402],
+    [380, 226],
+    [320, 360],
+  ]) {
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.25, 700);
+    for (let i = 0; i <= 360; i++) {
+      const pose = tour.sample(i / 360, camera.position, target);
+      camera.lookAt(target);
+      const lens = framing.campusFlightLens(camera, hull, width, height, pose.fill);
+      camera.fov = lens.fov;
+      camera.setViewOffset(width, height, lens.offsetX, lens.offsetY, width, height);
+      let extent = 0;
+      for (const p of hull) {
+        projected.copy(p).project(camera);
+        assert.ok(projected.z > -1 && projected.z < 1);
+        extent = Math.max(extent, Math.abs(projected.x), Math.abs(projected.y));
+      }
+      assert.ok(Math.abs(extent - pose.fill) < 1e-6);
+      assert.ok(extent > 0.85 && extent < 0.93);
+    }
   }
 });
 

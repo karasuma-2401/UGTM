@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 // The source crops are already encoded JPEGs/PNGs. Embed their original bytes
 // in the GLB so the browser needs only the model request, even on a cold load.
 export const campusSurfaces = {
+  roofEmblem: 'uit-20-years.png',
   aLouvres: 'a-louvres.jpg',
   aLobby: 'a-lobby.jpg',
   crown: 'canopy-leaves.jpg',
@@ -13,6 +14,7 @@ export const campusSurfaces = {
   clippedLeaf: 'clipped-foliage.jpg',
   leafSpray: 'foliage-spray.png',
   grass: 'lawn.jpg',
+  bedrock: 'weathered-rock.jpg',
   road: 'asphalt.jpg',
   paving: 'courtyard-paving.jpg',
 };

@@ -178,6 +178,7 @@ export function LandingPage() {
                   className="campus-control"
                   aria-label="Đặt lại góc nhìn"
                   onClick={() => {
+                    setPlaying(false);
                     setInteractive(false);
                     setView(0);
                     setCameraReset((current) => current + 1);

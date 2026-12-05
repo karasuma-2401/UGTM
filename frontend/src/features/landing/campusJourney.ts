@@ -39,40 +39,26 @@ export const campusViews = [
   { name: 'Toàn cảnh từ trên cao', position: [-110, 164, -46], target: [0, 0, 3] },
 ] satisfies { name: string; position: Position; target: Position; detailFov?: number }[];
 
-export const TOUR_DURATION_MS = 20000;
-
-// Each interior shot uses the same gate-facing plan as the buildings and paving.
-function shot(eye: Position, focus: Position, fov: number, view: number) {
-  return { position: campusPoint(...eye), target: campusPoint(...focus), fov, view };
+// A single lap around the parcel. Each beat specifies the part of campus in
+// the foreground, the fraction of the frame to fill, and the travel time in seconds.
+function wideShot(eye: Position, view: number, fill: number, seconds: number) {
+  return { position: campusPoint(...eye), target: campusPoint(4, 1, 0), view, fill, seconds };
 }
 export const campusFlight = [
-  { ...campusViews[0], fov: 34, view: 0 },
-  shot([28, 21, 75], [26, 2, 40], 48, 0),
-  shot([27.8, 7, 47], [30, 5, 16], 60, 0),
-  shot([28.4, 6.5, 29], [33, 9, 6], 62, 1),
-  shot([26.5, 6.2, 17], [17, 3, -5], 62, 2),
-  shot([21, 5.3, 5], [9, 5, -13], 64, 2),
-  shot([15.8, 6.1, -6.5], [5, 5, -18], 64, 5),
-  shot([12, 6.8, -17], [1, 4, -35], 64, 5),
-  shot([11, 8.4, -26.7], [20, 3, -40], 60, 3),
-  shot([19, 6.5, -32.5], [31, 2, -19], 60, 3),
-  shot([29, 7, -37.5], [42, 1, -40], 60, 6),
-  shot([24, 11, -44], [-10, 3, -36], 56, 4),
-  shot([-5, 13, -46], [-20, 2, -31], 55, 4),
-  shot([-28, 15, -32], [-33, 1, -13], 52, 7),
-  shot([-21, 31, -3], [5, 3, 13], 48, 8),
-  shot([10, 46, 16], [33, 7, 6], 46, 1),
-  shot([98, 76, 85], [12, 3, 8], 38, 1),
-  shot([95, 78, -90], [18, 3, -14], 38, 6),
-  shot([-19, 85, -130], [-7, 3, -18], 36, 7),
-  shot([-110, 88, -75], [-6, 3, 5], 36, 8),
-  { ...campusViews[9], fov: 34, view: 9 },
-  shot([-22, 95, 142], [0, 1, 3], 34, 0),
+  wideShot([-5, 70, 164], 0, 0.9, 4.2),
+  wideShot([84, 49, 140], 1, 0.92, 3.8),
+  wideShot([145, 61, 73], 2, 0.91, 3.5),
+  wideShot([154, 85, -25], 3, 0.88, 3.5),
+  wideShot([100, 97, -125], 6, 0.87, 3.8),
+  wideShot([6, 80, -162], 4, 0.89, 3.4),
+  wideShot([-90, 58, -134], 5, 0.92, 3.5),
+  wideShot([-150, 71, -58], 7, 0.9, 3.5),
+  wideShot([-148, 125, 43], 9, 0.86, 3.6),
+  wideShot([-91, 105, 128], 8, 0.88, 3.2),
 ];
-export const campusFlightBeats = [
-  0.7, 0.8, 1.15, 1.35, 1.1, 1.15, 1.3, 1.3, 1.25, 1.05, 1.15, 1, 1.1, 1, 0.9, 0.8, 0.8, 0.75, 0.75,
-  0.65, 0.7, 0.65,
-];
+export const TOUR_DURATION_MS = Math.round(
+  campusFlight.reduce((sum, shot) => sum + shot.seconds, 0) * 1000,
+);
 
 // Walk back along each promenade, including the intermediate corners on the return.
 export const walkingPaths = promenades.map((route) =>
