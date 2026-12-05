@@ -87,6 +87,47 @@ public static class PlagiarismScanEndpoints
             .RequireAuthorization()
             .WithSummary("Theo dõi trạng thái tác vụ đánh chỉ mục vào corpus");
 
+        endpoints.MapGet("/api/thesis/final-submissions/{finalSubmissionId:guid}/corpus-index", GetFinalSubmissionCorpusIndexAsync)
+            .WithTags("ThesisManagement.Plagiarism")
+            .RequireAuthorization()
+            .WithSummary("Xem trạng thái đồng bộ bản lưu chiểu vào kho AI")
+            .WithDescription("""
+                Trả về trạng thái lập chỉ mục của bản lưu chiểu (FinalSubmission) vào cơ sở dữ liệu kho ngữ liệu AI.
+                400: finalSubmissionId rỗng; 401: chưa đăng nhập; 403: không có quyền; 404: không tìm thấy hồ sơ hoặc tác vụ.
+                """)
+            .Produces<ApiResponse<FinalSubmissionCorpusIndexDto>>()
+            .Produces<ApiResponse<object>>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ApiResponse<object>>(StatusCodes.Status403Forbidden)
+            .Produces<ApiResponse<object>>(StatusCodes.Status404NotFound);
+
+        endpoints.MapPost("/api/thesis/final-submissions/{finalSubmissionId:guid}/corpus-index/retry", RetryFinalSubmissionCorpusIndexAsync)
+            .WithTags("ThesisManagement.Plagiarism")
+            .RequireAuthorization()
+            .WithSummary("Thử nạp lại bản lưu chiểu vào kho AI")
+            .WithDescription("""
+                Cho phép Quản trị viên hoặc Khoa yêu cầu nạp lại bản lưu chiểu đã ArchiveConfirmed vào kho AI khi gặp lỗi hoặc hết timeout GPU.
+                400: finalSubmissionId rỗng; 401: chưa đăng nhập; 403: không có quyền; 404: không tìm thấy; 409: trạng thái không hợp lệ hoặc đang xử lý.
+                """)
+            .Produces<ApiResponse<FinalSubmissionCorpusIndexDto>>()
+            .Produces<ApiResponse<object>>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ApiResponse<object>>(StatusCodes.Status403Forbidden)
+            .Produces<ApiResponse<object>>(StatusCodes.Status404NotFound)
+            .Produces<ApiResponse<object>>(StatusCodes.Status409Conflict);
+
+        endpoints.MapPost("/api/thesis/plagiarism/corpus/backfill-archived", BackfillArchivedCorpusIndexAsync)
+            .WithTags("ThesisManagement.Plagiarism")
+            .RequireAuthorization()
+            .WithSummary("Đẩy bù hàng loạt các bản lưu chiểu cũ đã ArchiveConfirmed vào kho AI")
+            .WithDescription("""
+                Tìm các hồ sơ lưu chiểu đã được Khoa chốt hoàn tất (ArchiveConfirmed) nhưng chưa có tác vụ lập chỉ mục kho AI, rồi đưa vào hàng đợi để worker xử lý dần.
+                Chỉ Quản trị viên hoặc Khoa có quyền thực hiện.
+                """)
+            .Produces<ApiResponse<BackfillArchivedCorpusIndexResult>>()
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces<ApiResponse<object>>(StatusCodes.Status403Forbidden);
+
         return endpoints;
     }
 
@@ -182,6 +223,50 @@ public static class PlagiarismScanEndpoints
         var result = await handler.HandleAsync(jobId, cancellationToken);
         return result.ToHttpResult();
     }
+
+    private static async Task<IResult> GetFinalSubmissionCorpusIndexAsync(
+        [FromRoute] Guid finalSubmissionId,
+        [FromServices] GetFinalSubmissionCorpusIndexHandler handler,
+        CancellationToken cancellationToken)
+    {
+        if (finalSubmissionId == Guid.Empty)
+        {
+            return Results.Json(
+                ApiResponse<object>.Fail(ApiError.Create("CorpusIndex.InvalidRequest", "Mã hồ sơ lưu chiểu không được rỗng.")),
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var result = await handler.HandleAsync(finalSubmissionId, cancellationToken);
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> RetryFinalSubmissionCorpusIndexAsync(
+        [FromRoute] Guid finalSubmissionId,
+        [FromServices] RetryFinalSubmissionCorpusIndexHandler handler,
+        CancellationToken cancellationToken)
+    {
+        if (finalSubmissionId == Guid.Empty)
+        {
+            return Results.Json(
+                ApiResponse<object>.Fail(ApiError.Create("CorpusIndex.InvalidRequest", "Mã hồ sơ lưu chiểu không được rỗng.")),
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var result = await handler.HandleAsync(finalSubmissionId, cancellationToken);
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> BackfillArchivedCorpusIndexAsync(
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] BackfillArchivedCorpusIndexRequest? request,
+        [FromServices] BackfillArchivedCorpusIndexHandler handler,
+        CancellationToken cancellationToken)
+    {
+        var limit = request?.Limit ?? 100;
+        var result = await handler.HandleAsync(new BackfillArchivedCorpusIndexCommand(limit), cancellationToken);
+        return result.ToHttpResult();
+    }
 }
 
 public sealed record ResumePendingScansRequest(int? Limit);
+
+public sealed record BackfillArchivedCorpusIndexRequest(int? Limit);

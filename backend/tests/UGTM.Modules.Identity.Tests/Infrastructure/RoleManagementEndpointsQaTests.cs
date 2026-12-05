@@ -26,17 +26,21 @@ using UGTM.Modules.Identity.Application.Roles.GetRolePermissions;
 using UGTM.Modules.Identity.Application.Roles.GetRoles;
 using UGTM.Modules.Identity.Application.Roles.UpdateRolePermissions;
 using UGTM.Modules.Identity.Application.Roles.UpdateRoleVisibility;
+using UGTM.Modules.Identity.Application.Roles.UpdateRoleDescription;
 using UGTM.Modules.Identity.Application.Security;
 using UGTM.Modules.Identity.Application.Users.CreateUser;
 using UGTM.Modules.Identity.Application.Users.Dtos;
 using UGTM.Modules.Identity.Application.Users.GetUsers;
 using UGTM.Modules.Identity.Application.Users.ImportUsers;
+using UGTM.Modules.Identity.Application.Users.ResetPassword;
 using UGTM.Modules.Identity.Application.Users.UpdateUser;
 using UGTM.Modules.Identity.Application.Users.UpdateUserStatus;
+using UGTM.Modules.Identity.Contracts.Authentication;
 using UGTM.Modules.Identity.Contracts.Authorization;
 using UGTM.Modules.Identity.Domain.Entities;
 using UGTM.Modules.Identity.Domain.Enums;
 using UGTM.Modules.Identity.Domain.Repositories;
+using UGTM.Modules.Identity.Infrastructure.Authentication;
 using UGTM.Modules.Identity.Infrastructure.Authorization;
 using UGTM.Modules.Identity.Infrastructure.Endpoints;
 
@@ -67,10 +71,13 @@ public sealed class RoleManagementEndpointsQaTests : IAsyncLifetime
         builder.Services.AddSingleton<IIdentityUnitOfWork>(_store);
         builder.Services.AddSingleton<IAuditLogWriter>(_store);
         builder.Services.AddSingleton<IOneTimeChallengeRepository>(_store);
+        builder.Services.AddSingleton<IAuthenticationSessionRepository>(_store);
+        builder.Services.AddSingleton<IReauthenticationVerifier>(_store);
         builder.Services.AddSingleton<IIdentityEmailOutbox>(_store);
         builder.Services.AddSingleton<IOpaqueTokenService>(_store);
         builder.Services.AddSingleton<IPasswordPolicy>(_store);
         builder.Services.AddSingleton<IPasswordService>(_store);
+        builder.Services.AddSingleton<ITemporaryPasswordGenerator, CryptoTemporaryPasswordGenerator>();
         builder.Services.AddSingleton<IClock>(_store);
         builder.Services.AddSingleton(new IdentitySecurityPolicy());
         builder.Services.AddSingleton<IUserImportFileReader>(_store);
@@ -82,11 +89,13 @@ public sealed class RoleManagementEndpointsQaTests : IAsyncLifetime
         builder.Services.AddScoped<GetRolePermissionsHandler>();
         builder.Services.AddScoped<UpdateRolePermissionsHandler>();
         builder.Services.AddScoped<UpdateRoleVisibilityHandler>();
+        builder.Services.AddScoped<UpdateRoleDescriptionHandler>();
         builder.Services.AddScoped<GetUsersHandler>();
         builder.Services.AddScoped<CreateUserHandler>();
         builder.Services.AddScoped<UpdateUserHandler>();
         builder.Services.AddScoped<ImportUsersHandler>();
         builder.Services.AddScoped<UpdateUserStatusHandler>();
+        builder.Services.AddScoped<AdminResetPasswordHandler>();
 
         builder.Services.AddAuthentication(QaAuthHandler.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, QaAuthHandler>(QaAuthHandler.SchemeName, _ => { });
@@ -172,6 +181,7 @@ public sealed class RoleManagementEndpointsQaTests : IAsyncLifetime
     [InlineData("POST", "/api/roles")]
     [InlineData("GET", "/api/roles/1/permissions")]
     [InlineData("PUT", "/api/roles/4/permissions")]
+    [InlineData("PUT", "/api/roles/4/description")]
     [InlineData("PATCH", "/api/roles/7/hide")]
     [InlineData("PATCH", "/api/roles/7/unhide")]
     [InlineData("PATCH", "/api/roles/7/visibility")]
@@ -193,6 +203,7 @@ public sealed class RoleManagementEndpointsQaTests : IAsyncLifetime
     [InlineData("POST", "/api/roles", "Lecturer")]
     [InlineData("GET", "/api/roles/4/permissions", "Faculty")]
     [InlineData("PUT", "/api/roles/4/permissions", "AcademicAffairs")]
+    [InlineData("PUT", "/api/roles/4/description", "AcademicAffairs")]
     [InlineData("PATCH", "/api/roles/7/hide", "Lecturer")]
     [InlineData("PATCH", "/api/roles/7/unhide", "Faculty")]
     [InlineData("PATCH", "/api/roles/7/visibility", "Student")]
@@ -218,6 +229,19 @@ public sealed class RoleManagementEndpointsQaTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var data = await ReadDataAsync(response);
         Assert.Equal(6, data.GetArrayLength());
+    }
+
+    [Fact]
+    public async Task UpdateDescription_returns_updated_value_and_rejects_invalid_length()
+    {
+        AuthenticateAsAdmin();
+        var updated = await _client.PutAsJsonAsync("/api/roles/4/description", new { description = "  Mô tả mới  " });
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        Assert.Equal("Mô tả mới", (await ReadDataAsync(updated)).GetProperty("description").GetString());
+        var invalid = await _client.PutAsJsonAsync("/api/roles/4/description", new { description = new string('x', 256) });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        var missing = await _client.PutAsJsonAsync("/api/roles/99999/description", new { description = "test" });
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 
     [Fact]
@@ -855,6 +879,8 @@ public sealed class RoleManagementEndpointsQaTests : IAsyncLifetime
         IIdentityUnitOfWork,
         IAuditLogWriter,
         IOneTimeChallengeRepository,
+        IAuthenticationSessionRepository,
+        IReauthenticationVerifier,
         IIdentityEmailOutbox,
         IOpaqueTokenService,
         IPasswordPolicy,
@@ -1094,6 +1120,16 @@ public sealed class RoleManagementEndpointsQaTests : IAsyncLifetime
         public void Add(OneTimeChallenge challenge) { }
         public void EnqueueActivationEmail(Guid userId, string to, string fullName, string rawToken, DateTime now) { }
         public void EnqueuePasswordRecoveryEmail(Guid userId, string email, string fullName, string code, DateTime createdAt) { }
+        public void EnqueueAdminPasswordResetAlertEmail(Guid userId, string email, string fullName, bool mustChangePassword, DateTime createdAt) { }
+        public void AddSession(AuthenticationSession session) { }
+        public void AddRefreshToken(RefreshToken refreshToken) { }
+        public Task<AuthenticationSession?> GetSessionAsync(Guid sessionId, CancellationToken cancellationToken) => Task.FromResult<AuthenticationSession?>(null);
+        public Task<RefreshToken?> GetRefreshTokenForUpdateAsync(string selector, CancellationToken cancellationToken) => Task.FromResult<RefreshToken?>(null);
+        public Task<IReadOnlyList<AuthenticationSession>> GetActiveSessionsAsync(Guid userId, DateTime now, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<AuthenticationSession>>([]);
+        public Task<bool> RevokeActiveSessionAsync(Guid sessionId, Guid userId, SessionRevocationReason reason, DateTime now, CancellationToken cancellationToken) => Task.FromResult(false);
+        public Task<int> RevokeActiveSessionsAsync(Guid userId, SessionRevocationReason reason, DateTime now, CancellationToken cancellationToken) => Task.FromResult(0);
+        public Task RevokeAllAsync(Guid userId, SessionRevocationReason reason, DateTime now, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<ReauthenticationOutcome> VerifyPasswordAsync(Guid userId, string password, CancellationToken cancellationToken = default) => Task.FromResult(ReauthenticationOutcome.Verified);
         public OpaqueToken CreateToken() => new("sel.val", "sel", [1, 2]);
         public NumericCode CreateNumericCode(int digits) => new("sel", "123456", [1, 2]);
         public bool TryParse(string rawToken, out string selector, out string validator) { selector = "sel"; validator = "val"; return true; }

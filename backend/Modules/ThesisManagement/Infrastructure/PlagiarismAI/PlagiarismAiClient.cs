@@ -243,6 +243,31 @@ public sealed class PlagiarismAiClient : IPlagiarismAiClient
                 return new ScanJobSubmissionResult(payload.JobId, payload.Status ?? "queued", IsSuccess: true);
             }
 
+            if (response.StatusCode == HttpStatusCode.UnsupportedMediaType)
+            {
+                _logger.LogWarning("File {FileName} is not supported by AI service for corpus indexing", fileName);
+                return new ScanJobSubmissionResult(
+                    Guid.Empty,
+                    "unsupported_format",
+                    IsSuccess: false,
+                    ErrorCode: "UNSUPPORTED_FILE_FORMAT",
+                    ErrorMessage: "Dịch vụ AI chỉ hỗ trợ đánh chỉ mục định dạng .pdf và .docx.");
+            }
+
+            if (response.StatusCode == HttpStatusCode.Conflict)
+            {
+                _logger.LogWarning("Corpus document {SourceId} v{Version} conflict with different file content", sourceId, version);
+                return new ScanJobSubmissionResult(
+                    Guid.Empty,
+                    "conflict",
+                    IsSuccess: false,
+                    ErrorCode: "VERSION_CONFLICT",
+                    ErrorMessage: "Phiên bản tài liệu trong kho ngữ liệu đã tồn tại với nội dung khác.");
+            }
+
+            if ((int)response.StatusCode >= 500 || response.StatusCode == HttpStatusCode.TooManyRequests)
+                return new ScanJobSubmissionResult(Guid.Empty, "unavailable", false, "AI_SERVICE_UNAVAILABLE", "Dịch vụ AI tạm thời không sẵn sàng.");
+
             var errorBody = await response.Content.ReadAsStringAsync(ct);
             _logger.LogError("Corpus document indexing failed: {Status} - {Body}", response.StatusCode, errorBody);
 
@@ -253,6 +278,21 @@ public sealed class PlagiarismAiClient : IPlagiarismAiClient
                 ErrorCode: $"HTTP_{(int)response.StatusCode}",
                 ErrorMessage: errorBody);
         }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogWarning(ex, "HTTP connection failure while calling AI service /api/v1/corpus/documents");
+            return new ScanJobSubmissionResult(
+                Guid.Empty,
+                "connection_failure",
+                IsSuccess: false,
+                ErrorCode: "AI_SERVICE_UNAVAILABLE",
+                ErrorMessage: "Không thể kết nối đến dịch vụ AI (mạng hoặc dịch vụ đang offline).");
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return new ScanJobSubmissionResult(Guid.Empty, "timeout", false, "AI_SERVICE_UNAVAILABLE", "Dịch vụ AI không phản hồi kịp thời.");
+        }
+        catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error indexing corpus document {SourceId}", sourceId);

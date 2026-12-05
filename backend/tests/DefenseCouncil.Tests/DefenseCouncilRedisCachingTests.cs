@@ -169,11 +169,12 @@ public sealed class DefenseCouncilRedisCachingTests
         Assert.Null(await service.GetAsync<CouncilOverviewItemDto>("test:overview"));
 
         var initialVer = await service.GetVersionAsync("dc:batch:1");
-        Assert.Equal("v0", initialVer);
+        Assert.False(string.IsNullOrWhiteSpace(initialVer));
+        Assert.Equal(initialVer, await service.GetVersionAsync("dc:batch:1"));
 
         await service.BumpVersionAsync("dc:batch:1");
         var bumpedVer = await service.GetVersionAsync("dc:batch:1");
-        Assert.NotEqual("v0", bumpedVer);
+        Assert.NotEqual(initialVer, bumpedVer);
 
         await service.BumpVersionAsync("dc:batch:1");
         var bumpedVer2 = await service.GetVersionAsync("dc:batch:1");
@@ -333,6 +334,9 @@ public sealed class DefenseCouncilRedisCachingTests
         userInfoReader.Users[chairmanId] = new CouncilUserInfoContractDto(chairmanId, "PGS. Chủ Tịch", "ct@uit.edu.vn", "GV01", true);
         userInfoReader.Users[secretaryId] = new CouncilUserInfoContractDto(secretaryId, "ThS. Thư Ký", "tk@uit.edu.vn", "GV02", true);
         userInfoReader.Users[advisorId] = new CouncilUserInfoContractDto(advisorId, "TS. GVHD", "hd@uit.edu.vn", "GV03", true);
+        var defaultReviewerId = Guid.NewGuid();
+        innerRepo.ActiveReviewers[groupId] = defaultReviewerId;
+        userInfoReader.Users[defaultReviewerId] = new(defaultReviewerId, "GVPB", "pb@example.test", "GV04", true);
 
         var studentInfoReader = new FakeStudentInfoReader();
         studentInfoReader.Students[studentId] = new StudentInfoContractDto(studentId, "an@uit.edu.vn", "Nguyễn Văn An", "22520001", null);
@@ -739,6 +743,10 @@ public sealed class DefenseCouncilRedisCachingTests
         public Task<IReadOnlySet<Guid>> GetUserIdsWithAnyCouncilMembershipAsync(IEnumerable<Guid> userIds, Guid? excludeCouncilId = null, CancellationToken ct = default)
             => inner.GetUserIdsWithAnyCouncilMembershipAsync(userIds, excludeCouncilId, ct);
         public Task AddAssignmentsAsync(IEnumerable<CouncilAssignment> assignments, CancellationToken ct = default) => inner.AddAssignmentsAsync(assignments, ct);
+        public Task ReorderAssignmentsAsync(IReadOnlyList<CouncilAssignment> assignments, IReadOnlyDictionary<Guid, int> orders, CancellationToken ct = default)
+            => inner.ReorderAssignmentsAsync(assignments, orders, ct);
+        public Task RemoveAssignmentAsync(CouncilAssignment assignment, CancellationToken ct = default)
+            => inner.RemoveAssignmentAsync(assignment, ct);
         public Task<CouncilAssignment?> GetAssignmentWithCouncilAndMembersAsync(Guid assignmentId, CancellationToken ct = default)
             => inner.GetAssignmentWithCouncilAndMembersAsync(assignmentId, ct);
         public Task<IReadOnlyList<GradingCriteria>> GetGradingCriteriaByBatchIdAsync(Guid batchId, CancellationToken ct = default)

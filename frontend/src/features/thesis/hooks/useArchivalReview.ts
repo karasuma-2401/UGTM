@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { academicResultsApi } from '@/features/councils/services/academicResultsApi';
 import type { AcademicResultDetailDto } from '@/features/councils/types/results.types';
-import { getCurrentBatches } from '@/shared/academic-periods/currentBatches';
+import { getPreferredDefaultBatch } from '@/shared/academic-periods/currentBatches';
 import { useAcademicBatches } from '@/shared/academic-periods/useAcademicBatches';
 import { useAuth } from '@/shared/auth';
 import { notify } from '@/shared/notifications';
@@ -21,6 +21,13 @@ import {
 import { getThesisErrorMessage } from '../utils/thesisErrors';
 
 const STALE_TIME_MS = 60_000;
+const CORPUS_POLL_INTERVAL_MS = 15_000;
+const ACTIVE_CORPUS_STATUSES = new Set([
+  'PendingSubmission',
+  'Queued',
+  'Processing',
+  'WaitingForCompute',
+]);
 
 export function useArchivalReview() {
   const queryClient = useQueryClient();
@@ -36,10 +43,10 @@ export function useArchivalReview() {
   const batches = useMemo(() => batchesQuery.data ?? [], [batchesQuery.data]);
 
   const [explicitBatchId, setExplicitBatchId] = useState<string | null>(null);
-  const defaultBatchId = useMemo(() => {
-    const current = getCurrentBatches(batches);
-    return current[0]?.id ?? batches[0]?.id ?? '';
-  }, [batches]);
+  const defaultBatchId = useMemo(
+    () => getPreferredDefaultBatch(batches)?.id ?? '',
+    [batches],
+  );
   const selectedBatchId = explicitBatchId ?? defaultBatchId;
 
   const [filterKey, setFilterKey] = useState<ArchivalFilterKey>('AdvisorConfirmed');
@@ -166,6 +173,19 @@ export function useArchivalReview() {
     refetchOnWindowFocus: false,
   });
 
+  const isSelectedArchived = selectedRow?.status === 'ArchiveConfirmed';
+  const corpusIndexQuery = useQuery({
+    queryKey: ['archival-corpus-index', selectedSubmissionId],
+    queryFn: ({ signal }) => archivalApi.getCorpusIndex(selectedSubmissionId!, signal),
+    enabled: Boolean(selectedSubmissionId && isSelectedArchived && canRead),
+    staleTime: 10_000,
+    refetchOnWindowFocus: false,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status && ACTIVE_CORPUS_STATUSES.has(status) ? CORPUS_POLL_INTERVAL_MS : false;
+    },
+  });
+
   const facultyComment = selectedSubmissionId
     ? (commentsBySubmission[selectedSubmissionId] ?? '')
     : '';
@@ -212,6 +232,7 @@ export function useArchivalReview() {
           queryKey: ['archival-submission-detail', result.submissionId],
         }),
         queryClient.invalidateQueries({ queryKey: ['archival-packages', result.submissionId] }),
+        queryClient.invalidateQueries({ queryKey: ['archival-corpus-index', result.submissionId] }),
         queryClient.invalidateQueries({ queryKey: ['advisor-archival-list'] }),
         queryClient.invalidateQueries({
           queryKey: ['advisor-archival-detail', result.submissionId],
@@ -220,6 +241,32 @@ export function useArchivalReview() {
     },
     onError: (error) => {
       notify.error(getThesisErrorMessage(error, 'Xử lý hồ sơ lưu chiểu chưa thành công.'));
+    },
+  });
+
+  const retryCorpusIndexMutation = useMutation({
+    mutationFn: async (submissionId: string) => archivalApi.retryCorpusIndex(submissionId),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['archival-corpus-index', updated.finalSubmissionId], updated);
+      notify.success('Đã đưa hồ sơ lưu chiểu vào hàng đợi đồng bộ kho AI.');
+    },
+    onError: (error) => {
+      notify.error(getThesisErrorMessage(error, 'Không thể yêu cầu đồng bộ lại kho AI.'));
+    },
+  });
+
+  const backfillCorpusMutation = useMutation({
+    mutationFn: async () => archivalApi.backfillArchivedCorpus(100),
+    onSuccess: async (result) => {
+      if (result.enqueuedCount > 0) {
+        notify.success(`Đã xếp hàng đồng bộ ${result.enqueuedCount} hồ sơ lưu chiểu vào kho AI.`);
+      } else {
+        notify.info('Tất cả hồ sơ lưu chiểu đã nghiệm thu đều đã được đưa vào hàng đợi kho AI.');
+      }
+      await queryClient.invalidateQueries({ queryKey: ['archival-corpus-index'] });
+    },
+    onError: (error) => {
+      notify.error(getThesisErrorMessage(error, 'Không thể đồng bộ hồ sơ lưu chiểu cũ vào kho AI.'));
     },
   });
 
@@ -320,6 +367,14 @@ export function useArchivalReview() {
     commentError,
     pendingAction,
     isConfirming: confirmMutation.isPending,
+    corpusIndex: corpusIndexQuery.data ?? null,
+    isLoadingCorpusIndex: corpusIndexQuery.isLoading,
+    isFetchingCorpusIndex: corpusIndexQuery.isFetching,
+    corpusIndexError: corpusIndexQuery.isError
+      ? getThesisErrorMessage(corpusIndexQuery.error, 'Không tải được trạng thái đồng bộ kho AI.')
+      : null,
+    isRetryingCorpusIndex: retryCorpusIndexMutation.isPending,
+    isBackfillingCorpus: backfillCorpusMutation.isPending,
     isHistoryOpen,
     downloadingKey,
     previewingKey,
@@ -378,6 +433,15 @@ export function useArchivalReview() {
       closePdfPreview: () => setPdfPreviewState((prev) => ({ ...prev, open: false })),
       refresh: () => void listQuery.refetch(),
       refetchDetail: () => void submissionDetailQuery.refetch(),
+      refetchCorpusIndex: () => void corpusIndexQuery.refetch(),
+      retryCorpusIndex: () => {
+        if (selectedSubmissionId) {
+          retryCorpusIndexMutation.mutate(selectedSubmissionId);
+        }
+      },
+      backfillCorpus: () => {
+        backfillCorpusMutation.mutate();
+      },
     },
   };
 }

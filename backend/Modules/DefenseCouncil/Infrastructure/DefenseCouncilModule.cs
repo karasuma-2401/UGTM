@@ -23,12 +23,14 @@ using UGTM.Modules.DefenseCouncil.Application.Councils.CheckCouncilDiscrepancy;
 using UGTM.Modules.DefenseCouncil.Application.Councils.CreateCouncil;
 using UGTM.Modules.DefenseCouncil.Application.Councils.GetCouncilMinuteWorkspace;
 using UGTM.Modules.DefenseCouncil.Application.Councils.GetCouncilMemberCandidates;
+using UGTM.Modules.DefenseCouncil.Application.Councils.GetCouncilGroupCandidates;
 using UGTM.Modules.DefenseCouncil.Application.Councils.GetCouncilSchedule;
 using UGTM.Modules.DefenseCouncil.Application.Councils.RemoveCouncilMember;
 using UGTM.Modules.DefenseCouncil.Application.Councils.SaveCouncilMinute;
 using UGTM.Modules.DefenseCouncil.Application.Councils.SubmitCouncilScore;
 using UGTM.Modules.DefenseCouncil.Application.Councils.Common;
 using UGTM.Modules.DefenseCouncil.Application.Councils.LockCouncilMinute;
+using UGTM.Modules.DefenseCouncil.Application.Councils.ManageCouncilGroups;
 using UGTM.Modules.DefenseCouncil.Application.Councils.UnlockCouncilMinute;
 using UGTM.Modules.DefenseCouncil.Application.Councils.GetCouncilsOverview;
 using UGTM.Modules.DefenseCouncil.Application.Councils.UpdateCouncilMembers;
@@ -42,9 +44,14 @@ using UGTM.Modules.DefenseCouncil.Domain.Grading;
 using UGTM.Modules.DefenseCouncil.Domain.Repositories;
 using UGTM.Modules.DefenseCouncil.Infrastructure.Auditing;
 using UGTM.Modules.DefenseCouncil.Infrastructure.Endpoints;
+using UGTM.Modules.DefenseCouncil.Infrastructure.Notifications;
 using UGTM.Modules.DefenseCouncil.Infrastructure.Persistence;
 using UGTM.Modules.DefenseCouncil.Infrastructure.Persistence.Repositories;
+using UGTM.Modules.DefenseCouncil.Infrastructure.Reminders;
+using UGTM.Modules.DefenseCouncil.Application.Notifications;
+using UGTM.Modules.DefenseCouncil.Contracts.Reminders;
 using UGTM.Modules.Identity.Contracts.Auditing;
+using UGTM.Modules.Notifications.Contracts.Notifications;
 
 namespace UGTM.Modules.DefenseCouncil.Infrastructure;
 
@@ -97,6 +104,9 @@ public sealed class DefenseCouncilModule : IModule
         services.AddScoped<IDefenseCouncilUnitOfWork>(provider => provider.GetRequiredService<DefenseCouncilDbContext>());
         services.AddScoped<IDefenseCouncilAuditOutbox, DefenseCouncilAuditOutbox>();
         services.AddScoped<IAuditIntegrationEventSource, DefenseCouncilAuditEventSource>();
+        services.AddScoped<IDefenseCouncilNotificationOutbox, DefenseCouncilNotificationOutbox>();
+        services.AddScoped<INotificationIntegrationEventSource, DefenseCouncilNotificationEventSource>();
+        services.AddScoped<IDefenseCouncilDeadlineSnapshotReader, DefenseCouncilDeadlineSnapshotReader>();
 
         // Council Use Cases
         services.AddScoped<CreateCouncilHandler>();
@@ -105,6 +115,8 @@ public sealed class DefenseCouncilModule : IModule
         services.AddScoped<UpdateCouncilMembersHandler>();
         services.AddScoped<RemoveCouncilMemberHandler>();
         services.AddScoped<AssignCouncilGroupsHandler>();
+        services.AddScoped<ManageCouncilGroupsHandler>();
+        services.AddScoped<GetCouncilGroupCandidatesHandler>();
         services.AddScoped<ApproveCouncilHandler>();
         services.AddScoped<GetCouncilScheduleHandler>();
         services.AddScoped<SubmitCouncilScoreHandler>();

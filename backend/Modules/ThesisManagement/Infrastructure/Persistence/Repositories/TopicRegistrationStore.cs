@@ -4,12 +4,15 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using UGTM.BuildingBlocks.Domain;
 using UGTM.Modules.AcademicPeriods.Contracts.Batches;
+using UGTM.Modules.Notifications.Contracts.Notifications;
 using UGTM.Modules.ThesisManagement.Application.Common;
+using UGTM.Modules.ThesisManagement.Application.Notifications;
 using UGTM.Modules.ThesisManagement.Application.Persistence;
 using UGTM.Modules.ThesisManagement.Application.TopicRegistrations;
 using UGTM.Modules.ThesisManagement.Application.TopicRegistrations.Dtos;
 using UGTM.Modules.ThesisManagement.Domain.Entities;
 using UGTM.Modules.ThesisManagement.Domain.Enums;
+using UGTM.Modules.TopicCatalog.Contracts.Topics;
 
 namespace UGTM.Modules.ThesisManagement.Infrastructure.Persistence.Repositories;
 
@@ -24,7 +27,9 @@ public sealed record TopicRegistrationDetailsDto(
 public sealed class TopicRegistrationStore(
     ThesisManagementDbContext db,
     IKltnBatchReader batchReader,
-    ITopicRegistrationInvitationOutbox invitationOutbox) : ITopicRegistrationStore
+    ITopicRegistrationInvitationOutbox invitationOutbox,
+    IThesisNotificationOutbox? notificationOutbox = null,
+    ITopicSummaryReader? topicSummaryReader = null) : ITopicRegistrationStore
 {
     private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> TopicLocks = new();
     private static readonly ConcurrentDictionary<Guid, TopicRegistrationDetailsDto> InProcessTestTopics = new();
@@ -82,9 +87,17 @@ public sealed class TopicRegistrationStore(
 
                     if (invitation is not null)
                         EnqueueInvitation(regResult.Value.GroupId, studentBId!.Value, invitation, confirmationWindow, nowUtc);
-                    await db.SaveChangesAsync(cancellationToken);
-                    await transaction.CommitAsync(cancellationToken);
-                    return regResult;
+                    try
+                    {
+                        await db.SaveChangesAsync(cancellationToken);
+                        await transaction.CommitAsync(cancellationToken);
+                        return regResult;
+                    }
+                    catch (ThesisManagementUniqueConstraintException ex)
+                    {
+                        await transaction.RollbackAsync(cancellationToken);
+                        return await MapRegistrationUniqueConflictAsync(ex, topic.BatchId, studentBId, cancellationToken);
+                    }
                 });
             }
             else
@@ -111,8 +124,15 @@ public sealed class TopicRegistrationStore(
 
                 if (invitation is not null)
                     EnqueueInvitation(regResult.Value.GroupId, studentBId!.Value, invitation, confirmationWindow, nowUtc);
-                await db.SaveChangesAsync(cancellationToken);
-                return regResult;
+                try
+                {
+                    await db.SaveChangesAsync(cancellationToken);
+                    return regResult;
+                }
+                catch (ThesisManagementUniqueConstraintException ex)
+                {
+                    return await MapRegistrationUniqueConflictAsync(ex, topic.BatchId, studentBId, cancellationToken);
+                }
             }
         }
         finally
@@ -204,13 +224,25 @@ public sealed class TopicRegistrationStore(
             }
         }
 
-        var alreadyRegistered = await db.StudentGroupMembers.AnyAsync(m =>
-            (m.StudentId == studentAId || (studentBId.HasValue && m.StudentId == studentBId.Value))
-            && m.BatchId == topic.BatchId, cancellationToken);
+        var studentARegistered = await db.StudentGroupMembers.AnyAsync(
+            m => m.StudentId == studentAId && m.BatchId == topic.BatchId,
+            cancellationToken);
 
-        if (alreadyRegistered)
+        if (studentARegistered)
         {
             return Result.Failure<TopicRegistrationResultDto>(TopicRegistrationErrors.StudentAlreadyRegisteredInBatch);
+        }
+
+        if (studentBId.HasValue)
+        {
+            var partnerRegistered = await db.StudentGroupMembers.AnyAsync(
+                m => m.StudentId == studentBId.Value && m.BatchId == topic.BatchId,
+                cancellationToken);
+
+            if (partnerRegistered)
+            {
+                return Result.Failure<TopicRegistrationResultDto>(TopicRegistrationErrors.PartnerAlreadyRegisteredInBatch);
+            }
         }
 
         var group = await db.StudentGroups
@@ -292,6 +324,45 @@ public sealed class TopicRegistrationStore(
             ? "Đăng ký đề tài thành công; thư mời đang chờ gửi tới thành viên cùng nhóm."
             : "Đăng ký đề tài thành công.";
 
+        if (notificationOutbox is not null)
+        {
+            var shortTitle = ThesisNotificationFormatting.Shorten(topic.TitleVi, 65);
+            if (studentBId.HasValue)
+            {
+                notificationOutbox.Enqueue(
+                    new NotificationOutboxEntry(
+                        NotificationType: "TOPIC_REGISTRATION_INVITED",
+                        Title: "Lời mời tham gia nhóm KLTN",
+                        Content: $"Bạn được mời cùng đăng ký đề tài \"{shortTitle}\". Vui lòng kiểm tra email để xác nhận.",
+                        RecipientUserIds: [studentBId.Value],
+                        ResourceType: "StudentGroup",
+                        ResourceId: group.Id,
+                        AcademicBatchId: topic.BatchId,
+                        ActionPath: "/topics/catalog",
+                        Priority: "Normal",
+                        EnqueuePush: true,
+                        EnqueueEmail: false),
+                    nowUtc);
+            }
+            else if (topic.AdvisorId != Guid.Empty)
+            {
+                notificationOutbox.Enqueue(
+                    new NotificationOutboxEntry(
+                        NotificationType: "TOPIC_REGISTRATION_COMPLETED",
+                        Title: "Nhóm mới đăng ký đề tài hướng dẫn",
+                        Content: $"Có nhóm sinh viên vừa đăng ký thành công đề tài \"{shortTitle}\".",
+                        RecipientUserIds: [topic.AdvisorId],
+                        ResourceType: "StudentGroup",
+                        ResourceId: group.Id,
+                        AcademicBatchId: topic.BatchId,
+                        ActionPath: "/topics/advising",
+                        Priority: "Normal",
+                        EnqueuePush: true,
+                        EnqueueEmail: false),
+                    nowUtc);
+            }
+        }
+
         return Result.Success(new TopicRegistrationResultDto(
             group.Id,
             topic.Id,
@@ -333,6 +404,63 @@ public sealed class TopicRegistrationStore(
         }
 
         member.Confirm(nowUtc);
+        if (notificationOutbox is not null)
+        {
+            Guid? advisorId = null;
+            string? topicTitle = null;
+            if (topicSummaryReader is not null)
+            {
+                var topics = await topicSummaryReader.GetByIdsAsync([member.Group.TopicId], cancellationToken);
+                if (topics.TryGetValue(member.Group.TopicId, out var topicSummary))
+                {
+                    advisorId = topicSummary.AdvisorId;
+                    topicTitle = topicSummary.TitleVi;
+                }
+            }
+            else if (InProcessTestTopics.TryGetValue(member.Group.TopicId, out var seeded))
+            {
+                advisorId = seeded.AdvisorId;
+                topicTitle = seeded.TitleVi;
+            }
+
+            var shortTitle = ThesisNotificationFormatting.Shorten(topicTitle, 65);
+            if (member.InvitedByStudentId.HasValue && member.InvitedByStudentId.Value != Guid.Empty)
+            {
+                notificationOutbox.Enqueue(
+                    new NotificationOutboxEntry(
+                        NotificationType: "TOPIC_REGISTRATION_CONFIRMED",
+                        Title: "Bạn cùng nhóm đã xác nhận đăng ký",
+                        Content: $"Thành viên cùng nhóm đã xác nhận đề tài \"{shortTitle}\". Nhóm có thể chuẩn bị nộp đề cương.",
+                        RecipientUserIds: [member.InvitedByStudentId.Value],
+                        ResourceType: "StudentGroup",
+                        ResourceId: member.GroupId,
+                        AcademicBatchId: member.BatchId,
+                        ActionPath: "/thesis/proposal",
+                        Priority: "Normal",
+                        EnqueuePush: true,
+                        EnqueueEmail: false),
+                    nowUtc);
+            }
+
+            if (advisorId.HasValue && advisorId.Value != Guid.Empty)
+            {
+                notificationOutbox.Enqueue(
+                    new NotificationOutboxEntry(
+                        NotificationType: "TOPIC_REGISTRATION_COMPLETED",
+                        Title: "Nhóm hoàn tất đăng ký đề tài hướng dẫn",
+                        Content: $"Nhóm sinh viên đã xác nhận đủ thành viên cho đề tài \"{shortTitle}\".",
+                        RecipientUserIds: [advisorId.Value],
+                        ResourceType: "StudentGroup",
+                        ResourceId: member.GroupId,
+                        AcademicBatchId: member.BatchId,
+                        ActionPath: "/topics/advising",
+                        Priority: "Normal",
+                        EnqueuePush: true,
+                        EnqueueEmail: false),
+                    nowUtc);
+            }
+        }
+
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -409,11 +537,24 @@ public sealed class TopicRegistrationStore(
         Guid studentId,
         CancellationToken cancellationToken = default)
     {
-        var member = await db.StudentGroupMembers
-            .Include(m => m.Group)
-            .Where(m => m.StudentId == studentId)
-            .OrderByDescending(m => m.JoinedAt)
-            .FirstOrDefaultAsync(cancellationToken);
+        var activeOpenBatchId = await batchReader.GetActiveOpenBatchIdAsync(cancellationToken);
+        StudentGroupMember? member;
+        if (activeOpenBatchId.HasValue)
+        {
+            member = await db.StudentGroupMembers
+                .Include(m => m.Group)
+                .Where(m => m.StudentId == studentId && m.BatchId == activeOpenBatchId.Value)
+                .OrderByDescending(m => m.JoinedAt)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+        else
+        {
+            member = await db.StudentGroupMembers
+                .Include(m => m.Group)
+                .Where(m => m.StudentId == studentId)
+                .OrderByDescending(m => m.JoinedAt)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
 
         var penalty = await db.StudentRegistrationPenalties
             .FirstOrDefaultAsync(p => p.StudentId == studentId, cancellationToken);
@@ -452,7 +593,44 @@ public sealed class TopicRegistrationStore(
             ConfirmationExpiresAtUtc: member?.ConfirmationExpiresAtUtc,
             ViolationCount: penalty?.ViolationCount ?? 0,
             IsRegistrationBlocked: penalty?.IsRegistrationBlocked ?? false,
-            BlockedAtUtc: penalty?.BlockedAtUtc);
+            BlockedAtUtc: penalty?.BlockedAtUtc,
+            BatchId: member?.BatchId);
+    }
+
+    private async Task<Result<TopicRegistrationResultDto>> MapRegistrationUniqueConflictAsync(
+        ThesisManagementUniqueConstraintException ex,
+        Guid batchId,
+        Guid? studentBId,
+        CancellationToken cancellationToken)
+    {
+        if (string.Equals(ex.ConstraintName, "ix_student_group_member_student_id_batch_id", StringComparison.OrdinalIgnoreCase))
+        {
+            if (studentBId.HasValue)
+            {
+                var partnerAlreadyInBatch = await db.StudentGroupMembers
+                    .AsNoTracking()
+                    .AnyAsync(m => m.StudentId == studentBId.Value && m.BatchId == batchId, cancellationToken);
+                if (partnerAlreadyInBatch)
+                {
+                    return Result.Failure<TopicRegistrationResultDto>(TopicRegistrationErrors.PartnerAlreadyRegisteredInBatch);
+                }
+            }
+
+            return Result.Failure<TopicRegistrationResultDto>(TopicRegistrationErrors.StudentAlreadyRegisteredInBatch);
+        }
+
+        return Result.Failure<TopicRegistrationResultDto>(TopicRegistrationErrors.ConcurrencyConflict);
+    }
+
+    private static Result<AdvisorTopicRegistrationResultDto> MapAdvisorAssignUniqueConflict(
+        ThesisManagementUniqueConstraintException ex)
+    {
+        if (string.Equals(ex.ConstraintName, "ix_student_group_member_student_id_batch_id", StringComparison.OrdinalIgnoreCase))
+        {
+            return Result.Failure<AdvisorTopicRegistrationResultDto>(TopicRegistrationErrors.StudentAlreadyRegisteredInBatch);
+        }
+
+        return Result.Failure<AdvisorTopicRegistrationResultDto>(TopicRegistrationErrors.ConcurrencyConflict);
     }
 
     public async Task<Result<AdvisorTopicRegistrationResultDto>> AssignTopicStudentsByAdvisorAsync(
@@ -472,7 +650,17 @@ public sealed class TopicRegistrationStore(
                 var topic = await QueryTopicForUpdateAsync(topicId, existingTransaction.GetDbTransaction(), cancellationToken);
                 if (topic is null) return Result.Failure<AdvisorTopicRegistrationResultDto>(TopicRegistrationErrors.TopicNotFound);
                 var result = await ExecuteAdvisorAssignLogicAsync(topic, advisorId, isAdmin, studentIds, nowUtc, cancellationToken);
-                if (result.IsSuccess) await db.SaveChangesAsync(cancellationToken);
+                if (result.IsSuccess)
+                {
+                    try
+                    {
+                        await db.SaveChangesAsync(cancellationToken);
+                    }
+                    catch (ThesisManagementUniqueConstraintException ex)
+                    {
+                        return MapAdvisorAssignUniqueConflict(ex);
+                    }
+                }
                 return result;
             }
 
@@ -503,9 +691,17 @@ public sealed class TopicRegistrationStore(
                         return assignResult;
                     }
 
-                    await db.SaveChangesAsync(cancellationToken);
-                    await transaction.CommitAsync(cancellationToken);
-                    return assignResult;
+                    try
+                    {
+                        await db.SaveChangesAsync(cancellationToken);
+                        await transaction.CommitAsync(cancellationToken);
+                        return assignResult;
+                    }
+                    catch (ThesisManagementUniqueConstraintException ex)
+                    {
+                        await transaction.RollbackAsync(cancellationToken);
+                        return MapAdvisorAssignUniqueConflict(ex);
+                    }
                 });
             }
             else
@@ -529,8 +725,15 @@ public sealed class TopicRegistrationStore(
                     return assignResult;
                 }
 
-                await db.SaveChangesAsync(cancellationToken);
-                return assignResult;
+                try
+                {
+                    await db.SaveChangesAsync(cancellationToken);
+                    return assignResult;
+                }
+                catch (ThesisManagementUniqueConstraintException ex)
+                {
+                    return MapAdvisorAssignUniqueConflict(ex);
+                }
             }
         }
         finally
@@ -677,8 +880,7 @@ public sealed class TopicRegistrationStore(
             .Include(m => m.Group)
             .Where(m => studentIds.Contains(m.StudentId)
                         && m.BatchId == topic.BatchId
-                        && m.Group.TopicId != topic.Id
-                        && m.Group.Status != StudentGroupStatus.Stopped)
+                        && m.Group.TopicId != topic.Id)
             .AnyAsync(cancellationToken);
 
         if (otherRegistrations)

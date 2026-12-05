@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { getApiErrorMessage } from '@/shared/api';
 import { useAuth } from '@/shared/auth';
+import { getPreferredDefaultBatch } from '@/shared/academic-periods/currentBatches';
 import { useAcademicBatches } from '@/shared/academic-periods/useAcademicBatches';
 import { syllabusApi } from '@/features/thesis';
 import { reviewerAssignmentApi } from '../services/reviewerAssignmentApi';
@@ -26,9 +28,7 @@ export function useReviewerAssignment() {
 
   const batches = useMemo(() => batchesQuery.data || [], [batchesQuery.data]);
 
-  const defaultBatch = useMemo(() => {
-    return batches.find((b) => b.status === 'Open') || batches[0] || null;
-  }, [batches]);
+  const defaultBatch = useMemo(() => getPreferredDefaultBatch(batches), [batches]);
 
   const selectedBatchId = userSelectedBatchId || defaultBatch?.id || '';
 
@@ -53,7 +53,9 @@ export function useReviewerAssignment() {
       ),
     enabled: Boolean(user?.id && selectedBatch?.id),
     placeholderData: (previousData, previousQuery) =>
-      previousQuery?.queryKey[1] === user?.id ? previousData : undefined,
+      previousQuery?.queryKey[1] === user?.id && previousQuery?.queryKey[2] === selectedBatch?.id
+        ? previousData
+        : undefined,
   });
 
   const rawItems = useMemo(
@@ -112,7 +114,8 @@ export function useReviewerAssignment() {
 
   const candidatesQuery = useQuery({
     queryKey: ['reviewer-candidates', user?.id, selectedGroupId],
-    queryFn: ({ signal }) => reviewerAssignmentApi.getCandidates(selectedGroupId!, undefined, signal),
+    queryFn: ({ signal }) =>
+      reviewerAssignmentApi.getCandidates(selectedGroupId!, undefined, signal),
     enabled: Boolean(user?.id && selectedGroupId),
   });
 
@@ -129,7 +132,9 @@ export function useReviewerAssignment() {
   const canManage = useMemo(() => {
     const roles = user?.roles || [];
     const isPrivileged = roles.some((r) =>
-      ['Admin', 'Faculty', 'AcademicAffairs'].some((role) => role.toLowerCase() === r.toLowerCase()),
+      ['Admin', 'Faculty', 'AcademicAffairs'].some(
+        (role) => role.toLowerCase() === r.toLowerCase(),
+      ),
     );
     return isPrivileged || hasPermission('thesis.reviewer-assignments.manage');
   }, [user?.roles, hasPermission]);
@@ -158,16 +163,20 @@ export function useReviewerAssignment() {
       setSelectedReviewerId('');
       void queryClient.invalidateQueries({ queryKey: ['reviewer-eligibility'] });
     },
-    onError: (err: Error) => {
-      setErrorMessage(err.message || 'Phân công phản biện thất bại. Vui lòng thử lại.');
+    onError: (err: unknown) => {
+      setErrorMessage(getApiErrorMessage(err, 'Phân công phản biện thất bại. Vui lòng thử lại.'));
     },
   });
 
   return {
     batches,
+    batchesQuery,
     selectedBatch,
     selectedBatchId,
-    setSelectedBatchId: setUserSelectedBatchId,
+    setSelectedBatchId: (batchId: string) => {
+      setUserSelectedBatchId(batchId);
+      handleSelectGroup(null);
+    },
     keyword,
     setKeyword,
     statusFilter,

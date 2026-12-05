@@ -72,6 +72,9 @@ Cookie CSRF là `HttpOnly`; client lấy request token từ body của `/csrf`, 
 | POST | `/activation/complete` | — | — | 5 yêu cầu/10 phút/IP |
 | POST | `/activation/resend` | — | — | 5 yêu cầu/10 phút/IP |
 | GET | `/me` | Có | — | — |
+| PATCH | `/me` | Có | — | — |
+| GET | `/activity` | Có | — | — |
+| GET | `/activity/summary` | Có | — | — |
 | GET | `/sessions` | Có | — | — |
 | DELETE | `/sessions/{sessionId}` | Có | — | — |
 | DELETE | `/sessions` | Có | — | — |
@@ -111,6 +114,12 @@ export interface ApiResponse<T> {
   error: ApiError | null;
 }
 
+export interface UserPermissionDetail {
+  permissionCode: string;
+  permissionName: string | null;
+  module: string | null;
+}
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -118,6 +127,14 @@ export interface UserProfile {
   userCode: string | null;
   roles: string[];
   permissions: string[];
+  mustChangePassword?: boolean;
+  phoneNumber?: string | null;
+  status?: string;
+  createdAt?: string | null;
+  activatedAt?: string | null;
+  lastLoginAt?: string | null;
+  passwordChangedAt?: string | null;
+  permissionDetails?: UserPermissionDetail[] | null;
 }
 
 export interface AuthenticatedSession {
@@ -187,7 +204,8 @@ Mỗi lần gọi có thể thay token đang giữ. Client nên gọi lại sau 
       "fullName": "Nguyễn Văn A",
       "userCode": "24521186",
       "roles": ["Student"],
-      "permissions": []
+      "permissions": [],
+      "mustChangePassword": false
     }
   },
   "error": null
@@ -276,7 +294,35 @@ Các lỗi riêng của luồng kích hoạt:
 
 Header: `Authorization: Bearer <access-token>`
 
-**200 OK:** `ApiResponse<UserProfile>` với cùng cấu trúc `user` của login. Dữ liệu roles và permissions được đọc lại từ database. Backend cũng kiểm tra phiên, trạng thái tài khoản và security stamp trước khi chạy endpoint.
+**200 OK:** `ApiResponse<UserProfile>` với thông tin hồ sơ hiện tại (bao gồm `mustChangePassword`, `phoneNumber`, `status`, `createdAt`, `activatedAt`, `lastLoginAt`, `passwordChangedAt` và `permissionDetails`). Dữ liệu roles, permissions và `mustChangePassword` được đọc lại từ database. Backend cũng kiểm tra phiên, trạng thái tài khoản và security stamp trước khi chạy endpoint. Endpoint này luôn được phép gọi kể cả khi `mustChangePassword = true`.
+
+### `PATCH /me`
+
+Header: `Authorization: Bearer <access-token>`
+
+```json
+{
+  "phoneNumber": "0901234567"
+}
+```
+
+Cho phép người dùng tự cập nhật `phoneNumber` (định dạng 10 chữ số Việt Nam hoặc `null`/rỗng để xóa). Họ tên, email và mã định danh do nhà trường quản lý nên không thay đổi qua endpoint này. Trả `200 OK` kèm `ApiResponse<UserProfile>` mới nhất, hoặc `400 Identity.InvalidPhoneNumber` nếu số điện thoại sai định dạng.
+
+### `GET /activity`
+
+Header: `Authorization: Bearer <access-token>`. Query params: `pageNumber` (mặc định `1`), `pageSize` (tối đa `30`, mặc định `15`), `category` (`all` | `auth` | `password` | `session` | `profile`), `date` (`yyyy-MM-dd` theo UTC+7).
+
+**200 OK:** `ApiResponse<PagedResult<AuditLogDto>>` gồm các sự kiện bảo mật mới nhất của chính người dùng đang đăng nhập.
+
+### `GET /activity/summary`
+
+Header: `Authorization: Bearer <access-token>`. Query params: `days` (mặc định `112`, từ `7` đến `365`).
+
+**200 OK:** `ApiResponse<UserActivitySummaryDto>` gồm mật độ sự kiện theo từng ngày (`date`, `totalCount`, `successCount`, `alertCount`), `totalEvents`, `activeDaysCount` và `recentAlertCount7d`.
+
+> [!IMPORTANT]
+> **Cơ chế ép đổi mật khẩu (`mustChangePassword = true`):**
+> Sau khi Quản trị viên đặt lại mật khẩu (`POST /api/users/{id}/reset-password`), nếu `mustChangePassword = true`, người dùng vẫn có thể đăng nhập bằng mật khẩu tạm/mật khẩu mới nhưng mọi API yêu cầu xác thực khác sẽ trả `403 Forbidden` (`Identity.PasswordChangeRequired`) cho tới khi người dùng hoàn tất `POST /api/identity/auth/change-password` (hoặc `/recovery/reset`). Các endpoint công khai và `GET /api/identity/auth/me`, `POST /api/identity/auth/change-password` luôn được phép truy cập.
 
 ### `GET /sessions`
 
@@ -332,7 +378,7 @@ Logout có tính idempotent: cookie thiếu, sai hoặc phiên đã thu hồi v�
 
 ## Mật khẩu
 
-Chính sách dùng chung cho kích hoạt, đổi và đặt lại mật khẩu: ít nhất 12 ký tự, có chữ hoa, chữ thường, chữ số và ký tự đặc biệt.
+Chính sách dùng chung cho kích hoạt, đổi và đặt lại mật khẩu: từ 12 đến 128 ký tự, có chữ hoa, chữ thường, chữ số và ký tự đặc biệt (không tính khoảng trắng).
 
 ### `POST /change-password`
 
@@ -345,12 +391,13 @@ Header: `Authorization: Bearer <access-token>`
 }
 ```
 
-**200 OK** với `data: null`. Backend đổi security stamp, thu hồi mọi phiên của người dùng và xóa refresh cookie hiện tại. Client phải đăng nhập lại.
+**200 OK** với `data: null`. Backend đổi security stamp, xóa cờ `mustChangePassword` (nếu đang bật), thu hồi mọi phiên của người dùng và xóa refresh cookie hiện tại. Client phải đăng nhập lại. Endpoint này luôn được phép gọi ngay cả khi tài khoản đang ở trạng thái bắt buộc đổi mật khẩu (`mustChangePassword = true`).
 
 | Status | Code | Khi nào xảy ra |
 | --- | --- | --- |
 | 400 | `Identity.CurrentPasswordIncorrect` | Mật khẩu hiện tại sai hoặc rỗng |
 | 400 | `Identity.WeakPassword` | Mật khẩu mới không đạt chính sách |
+| 400 | `Identity.PasswordMustDifferFromCurrent` | Mật khẩu mới trùng với mật khẩu hiện tại |
 | 401 | body rỗng | Bearer token thiếu hoặc không hợp lệ |
 
 ## Khôi phục mật khẩu
@@ -431,6 +478,8 @@ OTP cho phép tối đa 5 lần thử. Verify thành công tiêu thụ OTP và c
 | `Identity.InvalidResetGrant` | 400 | Reset grant không dùng được |
 | `Identity.WeakPassword` | 400 | Mật khẩu không đạt chính sách |
 | `Identity.CurrentPasswordIncorrect` | 400 | Mật khẩu hiện tại sai |
+| `Identity.PasswordMustDifferFromCurrent` | 400 | Mật khẩu mới trùng với mật khẩu hiện tại |
+| `Identity.PasswordChangeRequired` | 403 | Tài khoản bắt buộc phải đổi mật khẩu trước khi gọi các API khác |
 | `Identity.InvalidSession` | 401 | Phiên không còn hợp lệ |
 | `Identity.SessionNotFound` | 404 | Phiên không tồn tại, không còn hoạt động hoặc không thuộc người dùng được phép thao tác |
 | `Identity.RateLimitExceeded` | 429 | Quá nhiều request từ cùng IP |

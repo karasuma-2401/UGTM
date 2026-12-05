@@ -355,6 +355,9 @@ function renderSidebar(roles) {
     'react-router-dom': { NavLink: ({ end: _end, ...props }) => React.createElement(Link, props) },
     'lucide-react': icons,
     '@/lib/utils': { cn: (...parts) => parts.filter(Boolean).join(' ') },
+    '@/components/ui/avatar': {
+      Avatar: ({ name }) => React.createElement('span', null, name?.trim().charAt(0) ?? 'U'),
+    },
     '@/components/ui/badge': {
       Badge: ({ children }) => React.createElement('span', null, children),
     },
@@ -371,6 +374,9 @@ function renderSidebar(roles) {
     '../../../assets/logo_UGTM.svg': { default: '/logo.svg' },
     'lucide-react': icons,
     '@/lib/utils': { cn: (...parts) => parts.filter(Boolean).join(' ') },
+    '@/components/ui/avatar': {
+      Avatar: ({ name }) => React.createElement('span', null, name?.trim().charAt(0) ?? 'U'),
+    },
     '@/components/ui/badge': {
       Badge: ({ children }) => React.createElement('span', null, children),
     },
@@ -391,6 +397,7 @@ function renderSidebar(roles) {
       }),
     },
     '@/shared/auth/identityAccess': { getIdentityAccess: () => ({ canAccess: false }) },
+    '@/shared/notifications': { NotificationBell: () => null },
     '@/shared/theme': {
       ThemeToggle: () => null,
       useTheme: () => ({ theme: 'system', resolvedTheme: 'light', setTheme: () => {}, toggleTheme: () => {} }),
@@ -455,7 +462,8 @@ test('only Draft and NeedRevision permit editing', () => {
 });
 
 test('guidance has two tabs, preserves batch scope and resolves legacy group bookmarks', () => {
-  function render(search = '') {
+  const currentBatches = loadModule('shared/academic-periods/currentBatches.ts');
+  function render(search = '', roles = ['Admin']) {
     const { TopicGuidancePage } = loadModule('features/topics/pages/TopicGuidancePage.tsx', {
       'lucide-react': icons,
       'react/jsx-runtime': jsxRuntime,
@@ -464,6 +472,13 @@ test('guidance has two tabs, preserves batch scope and resolves legacy group boo
       './TopicProposePage': { TopicProposePage: 'TopicProposePage' },
       './TopicAdvisingPage': { TopicAdvisingPage: 'TopicAdvisingPage' },
       '@/components/ui/page-header': { PageHeader: 'PageHeader' },
+      '@/shared/academic-periods/currentBatches': currentBatches,
+      '@/shared/auth': {
+        useAuth: () => ({
+          hasRole: (required) =>
+            (Array.isArray(required) ? required : [required]).some((r) => roles.includes(r)),
+        }),
+      },
       '../types/advising.types': loadModule('features/topics/types/advising.types.ts'),
       '../types/topic.types': loadModule('features/topics/types/topic.types.ts'),
     });
@@ -715,11 +730,24 @@ function proposalPageFixture(options = {}) {
       '@/shared/auth': {
         useAuth: () => ({
           user: { id: 'lecturer-1', fullName: 'Giảng viên' },
+          hasRole: (required) => {
+            const roles = options.roles ?? ['Admin'];
+            return (Array.isArray(required) ? required : [required]).some((role) =>
+              roles.includes(role),
+            );
+          },
           hasPermission: () => options.canReadBatches !== false,
         }),
       },
+      '@/shared/academic-periods/currentBatches': loadModule(
+        'shared/academic-periods/currentBatches.ts',
+      ),
       '@/shared/academic-periods/useAcademicBatches': {
-        useAcademicBatches: () => ({ data: [], isPending: false, isError: false }),
+        useAcademicBatches: () => ({
+          data: options.batches ?? [],
+          isPending: false,
+          isError: false,
+        }),
       },
       '../types/topic.types': loadModule('features/topics/types/topic.types.ts'),
       '../services/topicApi': {
@@ -1687,4 +1715,26 @@ test('student lookup API normalizes MSSV, returns null on 404 and field renders 
   );
   assert.match(markup, /Nguyễn Văn A/);
   assert.match(markup, /Không tìm thấy sinh viên với MSSV này/);
+
+  const conflictMarkup = renderToStaticMarkup(
+    TopicStudentAssignmentField({
+      codes: ['24521605', '24521606'],
+      capacity: 2,
+      studentLookups: {
+        '24521605': {
+          status: 'found',
+          fullName: 'Trần Thị B',
+          isAlreadyRegisteredInBatch: true,
+        },
+        '24521606': {
+          status: 'found',
+          fullName: 'Lê Văn C',
+          isRegistrationBlocked: true,
+        },
+      },
+      onChange() {},
+    }),
+  );
+  assert.match(conflictMarkup, /Trần Thị B.*đã đăng ký hoặc được gán vào đề tài khác/);
+  assert.match(conflictMarkup, /Lê Văn C.*đang bị khóa quyền đăng ký/);
 });

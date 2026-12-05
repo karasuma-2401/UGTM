@@ -65,7 +65,15 @@ export function CouncilMinuteAuditDock({
   onTogglePrintPreview,
   onPrint,
 }: CouncilMinuteAuditDockProps) {
-  const calcErrorText = formatCalculationErrorMessage(calculationPreview.calculationErrorCode);
+  const sourceLabels: Record<string, string> = {
+    Advisor: 'Giảng viên hướng dẫn', Reviewer: 'Giảng viên phản biện',
+    CouncilChairman: 'Chủ tịch Hội đồng', CouncilSecretary: 'Thư ký Hội đồng',
+    CouncilMember: 'Ủy viên Hội đồng', CouncilAverage: 'Điểm Hội đồng',
+  };
+  const calcErrorText = calculationPreview.calculationErrorCode === 'ScoreSummary.MissingRequiredSource'
+    && calculationPreview.missingSources?.length
+    ? `Thiếu đầu điểm: ${calculationPreview.missingSources.map((source) => sourceLabels[source] || source).join(', ')}. Kiểm tra thành viên và phiếu chấm theo cấu hình của đợt.`
+    : formatCalculationErrorMessage(calculationPreview.calculationErrorCode);
   const roundAwayFromZero = (value: number): number => {
     const scaled = Math.abs(value) * 100 + 1e-9;
     const rounded = Math.round(scaled) / 100;
@@ -150,7 +158,7 @@ export function CouncilMinuteAuditDock({
                 {rawScoreDisplay !== null ? rawScoreDisplay.toFixed(2) : '—'}
               </p>
               <p className="mt-1 text-[11px] text-ink-muted tabular-nums">
-                Mẫu số: {calculationPreview.rawDivisor}
+                Mẫu số: {calculationPreview.rawDivisor > 0 ? calculationPreview.rawDivisor : 'Chưa xác định'}
               </p>
             </div>
 
@@ -172,7 +180,7 @@ export function CouncilMinuteAuditDock({
                 )}
               </div>
               <p className="mt-1 text-[11px] text-ink-body tabular-nums">
-                Mẫu số: {calculationPreview.adjustedDivisor}
+                Mẫu số: {calculationPreview.adjustedDivisor > 0 ? calculationPreview.adjustedDivisor : 'Chưa xác định'}
               </p>
             </div>
           </div>
@@ -182,7 +190,7 @@ export function CouncilMinuteAuditDock({
             <div className="flex items-center justify-between text-ink-muted">
               <span className="font-medium text-ink-secondary">Diễn giải phép tính</span>
               {calculationPreview.configurationVersion && (
-                <span className="rounded-md bg-surface-card px-1.5 py-0.5 text-[11px] font-semibold text-ink-secondary ring-1 ring-slate-200/80 tabular-nums">
+                <span className="rounded-md bg-surface-card px-1.5 py-0.5 text-[11px] font-semibold text-ink-secondary ring-1 ring-line/80 tabular-nums">
                   Cấu hình v{calculationPreview.configurationVersion}
                 </span>
               )}
@@ -225,7 +233,7 @@ export function CouncilMinuteAuditDock({
                             <span className="line-through">
                               {formatScoreDecimal(item.score, 2)} × {item.weight}
                             </span>
-                            <span className="rounded bg-tone-danger-bg px-1 py-0.5 text-[10px] font-semibold text-tone-danger-icon ring-1 ring-rose-200/70">
+                            <span className="rounded bg-tone-danger-bg px-1 py-0.5 text-[10px] font-semibold text-tone-danger-icon ring-1 ring-tone-danger-border/70">
                               Loại
                             </span>
                           </span>

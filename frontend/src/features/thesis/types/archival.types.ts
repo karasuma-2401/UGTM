@@ -157,3 +157,40 @@ export interface ArchivalStats {
   needRevision: number;
   archiveConfirmed: number;
 }
+
+export type CorpusIndexStatus =
+  | 'PendingSubmission'
+  | 'Queued'
+  | 'Processing'
+  | 'WaitingForCompute'
+  | 'Completed'
+  | 'Failed'
+  | 'ComputeUnavailable'
+  | 'UnsupportedFormat';
+
+export interface FinalSubmissionCorpusIndexDto {
+  id: string;
+  finalSubmissionId: string;
+  packageId: string;
+  submissionFileId: string;
+  versionNo: number;
+  corpusId: string;
+  sourceId: string;
+  fileName: string | null;
+  jobId: string | null;
+  status: CorpusIndexStatus | string;
+  attemptCount: number;
+  errorCode: string | null;
+  errorMessage: string | null;
+  createdAtUtc: string;
+  lastPolledAtUtc: string | null;
+  nextCheckAfterUtc: string | null;
+  completedAtUtc: string | null;
+}
+
+export interface BackfillArchivedCorpusIndexResult {
+  scannedCount: number;
+  enqueuedCount: number;
+  skippedCount: number;
+  enqueuedSubmissionIds: string[];
+}

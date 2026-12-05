@@ -1,13 +1,22 @@
-FROM python:3.12-slim
+FROM python:3.12-slim-trixie
 
 WORKDIR /service
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
+# The base image can predate Debian's OpenSSL security updates.
 RUN apt-get update \
-    # Refresh zlib from Debian security updates even when the base image is cached.
-    && apt-get install -y --no-install-recommends libgomp1 zlib1g \
+    && apt-get install -y --no-install-recommends \
+        libgomp1 \
+        zlib1g \
+        libzstd1 \
+        libssl3t64 \
+        openssl \
+        openssl-provider-legacy \
+    && for package in libssl3t64 openssl openssl-provider-legacy; do \
+        dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge '3.5.10-1~deb13u1' || exit 1; \
+    done \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .

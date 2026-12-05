@@ -22,13 +22,19 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
+import { InlineAlert } from '@/components/ui/inline-alert';
+import { requireGradingRubric } from '@/features/thesis/utils/gradingRubricValidation';
 import { ListCardHeader } from '@/components/ui/list-card-header';
 import { PageHeader } from '@/components/ui/page-header';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import { Select } from '@/components/ui/select';
 import { StatisticsBar } from '@/components/ui/statistics-bar';
 import { TableFloatingBar } from '@/components/ui/table-floating-bar';
-import { getCurrentBatches } from '@/shared/academic-periods/currentBatches';
+import {
+  canSelectAcademicBatch,
+  getActiveOpenBatch,
+  getPreferredDefaultBatch,
+} from '@/shared/academic-periods/currentBatches';
 import { useAcademicBatches } from '@/shared/academic-periods/useAcademicBatches';
 import { useAuth } from '@/shared/auth';
 import { notify } from '@/shared/notifications';
@@ -120,7 +126,8 @@ function resolveSession(timeSlot: string): 'Sáng' | 'Chiều' {
 }
 
 export function CouncilGradingPage() {
-  const { user } = useAuth();
+  const { user, hasRole } = useAuth();
+  const canSelectBatch = canSelectAcademicBatch(hasRole);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<GroupStatus>('all');
   const [sessionFilter, setSessionFilter] = useState<'all' | CouncilGroup['session']>('all');
@@ -133,6 +140,7 @@ export function CouncilGradingPage() {
   const [savedSnapshotByGroup, setSavedSnapshotByGroup] = useState<Record<string, string>>({});
 
   const [apiCriteria, setApiCriteria] = useState<GradingCriterionDto[] | null>(null);
+  const [rubricError, setRubricError] = useState<string | null>(null);
   const [apiGroups, setApiGroups] = useState<CouncilGroup[]>([]);
   const [loadedRequestKey, setLoadedRequestKey] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -146,9 +154,11 @@ export function CouncilGradingPage() {
   const batchesQuery = useAcademicBatches();
   const activeBatch = useMemo(() => {
     const batches = batchesQuery.data ?? [];
-    const current = getCurrentBatches(batches);
-    return current[0] ?? batches[0] ?? null;
-  }, [batchesQuery.data]);
+    if (!canSelectBatch) {
+      return getActiveOpenBatch(batches);
+    }
+    return getPreferredDefaultBatch(batches);
+  }, [batchesQuery.data, canSelectBatch]);
 
   const sections = useMemo(() => buildRubricSections(apiCriteria), [apiCriteria]);
   const criteria = useMemo(() => sections.flatMap((section) => section.criteria), [sections]);
@@ -161,15 +171,17 @@ export function CouncilGradingPage() {
     const requestKey = currentRequestKey;
 
     async function loadCouncilWorkspace() {
+      let nextRubricError: string | null = null;
       try {
         const [rubric, overviewRows] = await Promise.all([
-          councilGradingApi.getGradingRubric(activeBatch!.id, controller.signal).catch(() => null),
+          councilGradingApi.getGradingRubric(activeBatch!.id, controller.signal)
+            .then((value) => requireGradingRubric(value, activeBatch!.id))
+            .catch((error) => {
+              nextRubricError = getThesisErrorMessage(error, 'Không thể tải barem chấm điểm. Vui lòng thử lại.');
+              return [];
+            }),
           councilGradingApi.getCouncilOverviewRows(activeBatch!.id, controller.signal),
         ]);
-
-        if (rubric?.criteria?.length) {
-          setApiCriteria(rubric.criteria);
-        }
 
         const uniqueCouncilIds = Array.from(
           new Set(overviewRows.filter((r) => r.status === 'Active' || r.status === 'Draft').map((r) => r.id)),
@@ -230,11 +242,15 @@ export function CouncilGradingPage() {
         }
 
         if (!controller.signal.aborted) {
+          setApiCriteria(rubric);
+          setRubricError(nextRubricError);
           setApiGroups(builtGroups);
           setLoadError(null);
         }
       } catch (err) {
         if (!controller.signal.aborted) {
+          setApiCriteria([]);
+          setRubricError(nextRubricError);
           setLoadError(getThesisErrorMessage(err, 'Không thể tải danh sách lịch chấm điểm Hội đồng.'));
         }
       } finally {
@@ -257,6 +273,7 @@ export function CouncilGradingPage() {
 
   const isLoading =
     batchesQuery.isLoading || Boolean(currentRequestKey && loadedRequestKey !== currentRequestKey);
+  const canGrade = Boolean(activeBatch?.id && !isLoading && !rubricError && apiCriteria?.length);
   const resolvedError = batchesQuery.isError
     ? getThesisErrorMessage(batchesQuery.error, 'Không thể tải danh sách đợt khóa luận.')
     : activeBatch?.id
@@ -439,7 +456,7 @@ export function CouncilGradingPage() {
     : [];
 
   const allStudentsComplete =
-    progress.length > 0 && progress.every((student) => student.count === criteria.length);
+    canGrade && progress.length > 0 && progress.every((student) => student.count === criteria.length);
 
   const currentGroupSnapshot = activeGroup
     ? serializeCouncilSnapshot(scoresByGroup[activeGroup.id], comments[activeGroup.id] ?? '')
@@ -490,7 +507,7 @@ export function CouncilGradingPage() {
   }
 
   const updateScore = (studentId: string, criterionId: string, value: string) => {
-    if (!activeGroup || isLocked) return;
+    if (!activeGroup || isLocked || !canGrade) return;
     setScoresByGroup((previous) => ({
       ...previous,
       [activeGroup.id]: {
@@ -501,7 +518,7 @@ export function CouncilGradingPage() {
   };
 
   function handleSaveTempDraft() {
-    if (!activeGroup || isLocked) return;
+    if (!activeGroup || isLocked || !canGrade) return;
     setSavedSnapshotByGroup((prev) => ({
       ...prev,
       [activeGroup.id]: currentGroupSnapshot,
@@ -510,7 +527,7 @@ export function CouncilGradingPage() {
   }
 
   async function handleSubmitCouncilScore() {
-    if (!activeGroup || isLocked) return;
+    if (!activeGroup || isLocked || !canGrade) return;
     if (!allStudentsComplete) {
       notify.error('Vui lòng nhập đầy đủ tất cả tiêu chí cho từng sinh viên trước khi gửi điểm.');
       return;
@@ -560,6 +577,15 @@ export function CouncilGradingPage() {
             : 'Chọn nhóm được phân công trong phiên bảo vệ để bắt đầu chấm điểm.'
         }
       />
+
+      {rubricError && !isLoading && (
+        <InlineAlert
+          title="Chưa thể chấm điểm"
+          action={<Button variant="outline" size="sm" onClick={handleRetryLoad}>Tải lại barem</Button>}
+        >
+          {rubricError}
+        </InlineAlert>
+      )}
 
       {!activeGroup && (
         <section
@@ -889,17 +915,17 @@ export function CouncilGradingPage() {
             </div>
           </section>
 
-          <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-xs" aria-label="Báo cáo phục vụ Hội đồng">
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-card px-5 py-4 shadow-xs" aria-label="Báo cáo phục vụ Hội đồng">
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-slate-900">Báo cáo phục vụ Hội đồng</p>
+              <p className="text-sm font-semibold text-ink-primary">Báo cáo phục vụ Hội đồng</p>
               {revisedReportQuery.isLoading ? (
-                <p className="mt-1 text-sm text-slate-500">Đang kiểm tra bản chỉnh sửa sau phản biện…</p>
+                <p className="mt-1 text-sm text-ink-muted">Đang kiểm tra bản chỉnh sửa sau phản biện…</p>
               ) : revisedReportQuery.isError ? (
-                <p className="mt-1 text-sm text-rose-700">Không thể tải thông tin báo cáo. Vui lòng thử lại.</p>
+                <p className="mt-1 text-sm text-tone-danger-text">Không thể tải thông tin báo cáo. Vui lòng thử lại.</p>
               ) : latestRevisedVersion ? (
-                <p className="mt-1 truncate text-sm text-slate-600">Bản chỉnh sửa v{latestRevisedVersion.versionNo} · {latestRevisedVersion.file.fileName}</p>
+                <p className="mt-1 truncate text-sm text-ink-body">Bản chỉnh sửa v{latestRevisedVersion.versionNo} · {latestRevisedVersion.file.fileName}</p>
               ) : (
-                <p className="mt-1 text-sm text-slate-500">Nhóm chưa nộp bản chỉnh sửa sau phản biện.</p>
+                <p className="mt-1 text-sm text-ink-muted">Nhóm chưa nộp bản chỉnh sửa sau phản biện.</p>
               )}
             </div>
             {revisedReportQuery.isError ? (
@@ -919,7 +945,7 @@ export function CouncilGradingPage() {
               criteriaCount={criteria.length}
               students={progress}
               scores={scores}
-              isLocked={isLocked}
+              isLocked={isLocked || !canGrade}
               onUpdateScore={updateScore}
             >
               <div className="border-t border-line-subtle p-5 sm:p-6">
@@ -936,8 +962,8 @@ export function CouncilGradingPage() {
                 <RichTextEditor
                   id="council-comment"
                   ariaLabelledBy="council-comment-label"
-                  disabled={isLocked}
-                  readOnly={isLocked}
+                  disabled={isLocked || !canGrade}
+                  readOnly={isLocked || !canGrade}
                   value={comments[activeGroup.id] ?? ''}
                   onChange={(nextValue) =>
                     setComments((previous) => ({
@@ -969,7 +995,7 @@ export function CouncilGradingPage() {
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={isSubmitting}
+                      disabled={!canGrade || isSubmitting}
                       onClick={handleSaveTempDraft}
                       className="w-full gap-1.5 rounded-xl text-xs font-semibold"
                     >
@@ -993,7 +1019,7 @@ export function CouncilGradingPage() {
           </div>
 
           <GradingMobileDock
-            visible={!isLocked}
+            visible={canGrade && !isLocked}
             students={progress}
             actions={
               <>
@@ -1001,7 +1027,7 @@ export function CouncilGradingPage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={isSubmitting}
+                  disabled={!canGrade || isSubmitting}
                   onClick={handleSaveTempDraft}
                   className="gap-1.5 rounded-xl text-xs font-semibold"
                 >

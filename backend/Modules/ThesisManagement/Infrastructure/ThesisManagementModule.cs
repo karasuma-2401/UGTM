@@ -10,8 +10,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using UGTM.BuildingBlocks.Application;
 using UGTM.Modules.Identity.Contracts.Auditing;
+using UGTM.Modules.Notifications.Contracts.Notifications;
 using UGTM.Modules.ThesisManagement.Application.Auditing;
+using UGTM.Modules.ThesisManagement.Application.Notifications;
+using UGTM.Modules.ThesisManagement.Contracts.Reminders;
 using UGTM.Modules.ThesisManagement.Infrastructure.Auditing;
+using UGTM.Modules.ThesisManagement.Infrastructure.Reminders;
 using UGTM.Modules.ThesisManagement.Application.Storage;
 using UGTM.Modules.ThesisManagement.Infrastructure.Storage;
 using Amazon.S3;
@@ -92,6 +96,7 @@ public sealed class ThesisManagementModule : IModule
         services.AddScoped<IMidtermReportRepository, MidtermReportRepository>();
         services.AddScoped<IFinalReportRepository, FinalReportRepository>();
         services.AddScoped<IFinalReportPlagiarismScanRepository, FinalReportPlagiarismScanRepository>();
+        services.AddScoped<IFinalSubmissionCorpusIndexRepository, FinalSubmissionCorpusIndexRepository>();
         services.AddOptions<PlagiarismAiOptions>()
             .Bind(configuration.GetSection(PlagiarismAiOptions.SectionName));
         services.AddHttpClient<IPlagiarismAiClient, PlagiarismAiClient>((serviceProvider, client) =>
@@ -114,7 +119,12 @@ public sealed class ThesisManagementModule : IModule
         services.AddScoped<ResumePendingPlagiarismScansHandler>();
         services.AddScoped<IndexFinalReportToCorpusHandler>();
         services.AddScoped<GetCorpusIndexStatusHandler>();
+        services.AddScoped<ExecuteFinalSubmissionCorpusIndexHandler>();
+        services.AddScoped<GetFinalSubmissionCorpusIndexHandler>();
+        services.AddScoped<RetryFinalSubmissionCorpusIndexHandler>();
+        services.AddScoped<BackfillArchivedCorpusIndexHandler>();
         services.AddHostedService<PlagiarismScanWorker>();
+        services.AddHostedService<FinalSubmissionCorpusIndexWorker>();
         services.AddScoped<IAdvisorEvaluationWorkflowContract, AdvisorEvaluationWorkflowContract>();
         services.AddScoped<UGTM.Modules.ThesisManagement.Contracts.ReviewerAssignments.IReviewerAssignmentThesisReader,
             Persistence.Repositories.ReviewerAssignmentThesisReader>();
@@ -157,6 +167,10 @@ public sealed class ThesisManagementModule : IModule
         services.AddScoped<UGTM.Modules.ThesisManagement.Contracts.DefenseCouncils.IAcademicResultsThesisReader, AcademicResultsThesisReader>();
         services.AddScoped<IThesisManagementAuditOutbox, ThesisManagementAuditOutbox>();
         services.AddScoped<IAuditIntegrationEventSource, ThesisManagementAuditEventSource>();
+        services.AddScoped<IThesisNotificationOutbox, ThesisNotificationOutbox>();
+        services.AddScoped<INotificationIntegrationEventSource, ThesisNotificationEventSource>();
+        services.AddScoped<IThesisDeadlineSnapshotReader, ThesisDeadlineSnapshotReader>();
+        services.AddScoped<IThesisDeadlineSnapshotReader, ThesisDeadlineSnapshotReader>();
         services.Configure<S3StorageOptions>(configuration.GetSection(S3StorageOptions.SectionName));
         services.AddOptions<ReviewGateDeadlineEnforcementOptions>()
             .Bind(configuration.GetSection(ReviewGateDeadlineEnforcementOptions.SectionName))
