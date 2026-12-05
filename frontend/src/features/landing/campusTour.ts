@@ -1,17 +1,12 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
-import { campusFlight, campusFlightBeats, campusViews } from './campusJourney';
+import { campusFlight, campusViews, TOUR_DURATION_MS } from './campusJourney';
 
 export function createCampusTour() {
   const camera = new CatmullRomCurve3(
     campusFlight.map((view) => new Vector3(...view.position)),
     true,
   );
-  const look = new CatmullRomCurve3(
-    campusFlight.map((view) => new Vector3(...view.target)),
-    true,
-  );
-  const total = campusFlightBeats.reduce((sum, beat) => sum + beat, 0);
-  const durations = campusFlightBeats.map((beat) => beat / total);
+  const durations = campusFlight.map((shot) => (shot.seconds * 1000) / TOUR_DURATION_MS);
   const stops = [0];
   for (const duration of durations) stops.push(stops[stops.length - 1] + duration);
   camera.arcLengthDivisions = campusFlight.length * 600;
@@ -55,11 +50,16 @@ export function createCampusTour() {
       const arcPhase = arcStops[index] + travel * distances[index];
       const routePhase = camera.getUtoTmapping(Math.max(0, Math.min(1, arcPhase)), 0);
       camera.getPoint(routePhase, position);
-      look.getPoint(routePhase, target);
       const current = campusFlight[index],
         next = campusFlight[(index + 1) % campusFlight.length];
       const blend = (1 - Math.cos(travel * Math.PI)) / 2;
-      return { view: current.view, fov: current.fov + (next.fov - current.fov) * blend };
+      target.fromArray(current.target);
+      return {
+        view: current.view,
+        fill: current.fill + (next.fill - current.fill) * blend,
+        nextPhase: stops[(index + 1) % campusFlight.length],
+        remainingMs: (stops[index + 1] - progress) * TOUR_DURATION_MS,
+      };
     },
   };
 }

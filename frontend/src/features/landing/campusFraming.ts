@@ -3,6 +3,40 @@ import type { Object3D, PerspectiveCamera } from 'three';
 
 export const CAMPUS_OVERVIEW_FOV = 34;
 
+// Fit the projected outline in the fixed player, including the underside.
+// Project into a unit focal plane first so the previous frame's lens cannot
+// feed back into the new fit.
+export function campusFlightLens(
+  camera: PerspectiveCamera,
+  hull: Vector3[],
+  width: number,
+  height: number,
+  fill: number,
+) {
+  camera.updateMatrixWorld();
+  const local = new Vector3();
+  let left = Infinity,
+    right = -Infinity,
+    top = -Infinity,
+    bottom = Infinity;
+  for (const point of hull) {
+    local.copy(point).applyMatrix4(camera.matrixWorldInverse);
+    const x = local.x / -local.z,
+      y = local.y / -local.z;
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+    bottom = Math.min(bottom, y);
+    top = Math.max(top, y);
+  }
+  const tangent = Math.max(((right - left) * height) / width, top - bottom) / (2 * fill);
+  const pixelScale = height / (2 * tangent);
+  return {
+    fov: MathUtils.radToDeg(2 * Math.atan(tangent)),
+    offsetX: ((left + right) * pixelScale) / 2,
+    offsetY: (-(top + bottom) * pixelScale) / 2,
+  };
+}
+
 export function campusFramePoints(model: Object3D) {
   const points: Vector3[] = [];
   model.updateMatrixWorld(true);
