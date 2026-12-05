@@ -8,7 +8,12 @@ import { createCampusWalkers } from './campusWalkers';
 import { createCampusTour } from './campusTour';
 import { CampusLoading } from './CampusLoading';
 import { captureCampusDaylight } from './campusDaylight';
-import { CAMPUS_OVERVIEW_FOV, campusFramePoints, frameCampusOverview } from './campusFraming';
+import {
+  CAMPUS_OVERVIEW_FOV,
+  campusFramePoints,
+  campusFlightLens,
+  frameCampusOverview,
+} from './campusFraming';
 let campusAsset: Promise<THREE.Group> | undefined;
 function loadCampus() {
   campusAsset ??= new GLTFLoader()
@@ -93,17 +98,32 @@ export default function CampusScene({
     sun.shadow.normalBias = 0.035;
     sun.shadow.bias = -0.00015;
     scene.add(fill, sun);
+    // Soft contact shadow below the cutaway. Direct sun shadows stay on
+    // the model, where buildings and trees are close to the receiving surface.
+    const shadowGeometry = new THREE.PlaneGeometry(1, 1, 24, 24);
+    const shadowVertices = shadowGeometry.attributes.position;
+    const shadowColors = [];
+    for (let i = 0; i < shadowVertices.count; i++) {
+      const radius = 2 * Math.hypot(shadowVertices.getX(i), shadowVertices.getY(i));
+      shadowColors.push(1, 1, 1, 1 - THREE.MathUtils.smoothstep(radius, 0.22, 1));
+    }
+    shadowGeometry.setAttribute('color', new THREE.Float32BufferAttribute(shadowColors, 4));
     const shadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(600, 600),
-      new THREE.ShadowMaterial({ opacity: 0.12 }),
+      shadowGeometry,
+      new THREE.MeshBasicMaterial({
+        color: '#48463c',
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.14,
+        depthWrite: false,
+      }),
     );
     shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = -0.92;
-    shadow.receiveShadow = true;
     scene.add(shadow);
     const walkers = createCampusWalkers(scene);
     const tour = createCampusTour();
     let tourRunning = false;
+    let flightView = false;
     let tourPhase = 0;
     let tourChapter = 0;
     let selectedView = -1;
@@ -147,6 +167,7 @@ export default function CampusScene({
     }
     function beginManualView() {
       targetPosition = null;
+      flightView = false;
       if (!overview || !renderer) return;
       // Convert the expanded overview into the fixed interaction viewport without
       // moving a single pixel. Auto-fitting after a dolly would cancel the zoom.
@@ -182,36 +203,34 @@ export default function CampusScene({
       const delta = clock.getDelta();
       const dt = Math.min(delta, 0.05);
       const amount = reduced.matches ? 1 : 1 - Math.exp(-5 * dt);
-      if (tourRunning) {
-        if (!reduced.matches) tourPhase = (tourPhase + (delta * 1000) / TOUR_DURATION_MS) % 1;
+      if (flightView && framing.length && (tourRunning || overviewNeedsFit)) {
+        if (tourRunning && !reduced.matches)
+          tourPhase = (tourPhase + (delta * 1000) / TOUR_DURATION_MS) % 1;
         const pose = tour.sample(tourPhase, tourPosition, tourTarget);
-        if (reduced.matches) {
-          tourPosition.fromArray(campusViews[pose.view].position);
-          tourTarget.fromArray(campusViews[pose.view].target);
-          if (campusViews[pose.view].detailFov) resetViewport();
-        }
-        blendElapsed = Math.min(1, blendElapsed + dt / 0.65);
+        blendElapsed = Math.min(1, blendElapsed + dt / 1.1);
         const blend = reduced.matches
           ? 1
           : blendElapsed ** 3 * (blendElapsed * (blendElapsed * 6 - 15) + 10);
         camera.position.copy(entryPosition).lerp(tourPosition, blend);
         controls.target.copy(entryTarget).lerp(tourTarget, blend);
-        camera.fov =
-          reduced.matches && campusViews[pose.view].detailFov
-            ? (campusViews[pose.view].detailFov ?? CAMPUS_OVERVIEW_FOV)
-            : THREE.MathUtils.lerp(entryFov, pose.fov, blend);
-        if (blend < 1)
-          camera.setViewOffset(
-            viewportWidth,
-            viewportHeight,
-            entryOffsetX * (1 - blend),
-            entryOffsetY * (1 - blend),
-            viewportWidth,
-            viewportHeight,
-          );
-        else camera.clearViewOffset();
-        camera.updateProjectionMatrix();
         camera.lookAt(controls.target);
+        const lens = campusFlightLens(camera, framing, viewportWidth, viewportHeight, pose.fill);
+        camera.fov = THREE.MathUtils.lerp(entryFov, lens.fov, blend);
+        camera.setViewOffset(
+          viewportWidth,
+          viewportHeight,
+          THREE.MathUtils.lerp(entryOffsetX, lens.offsetX, blend),
+          THREE.MathUtils.lerp(entryOffsetY, lens.offsetY, blend),
+          viewportWidth,
+          viewportHeight,
+        );
+        overviewNeedsFit = false;
+        if (tourRunning && reduced.matches && !reducedTourTimer)
+          reducedTourTimer = setTimeout(() => {
+            reducedTourTimer = undefined;
+            tourPhase = pose.nextPhase;
+            requestRender();
+          }, pose.remainingMs);
         if (pose.view !== tourChapter) {
           tourChapter = pose.view;
           viewCallback.current?.(pose.view);
@@ -221,12 +240,9 @@ export default function CampusScene({
         controls.target.lerp(targetLook, amount);
         if (camera.position.distanceTo(targetPosition) < 0.03) targetPosition = null;
       }
-      // OrbitControls must not clamp a cinematic camera that looks upward at E.
+      // The flight owns the camera until the viewer pauses or takes control.
       const changed = tourRunning ? false : controls.update();
-      if (
-        (overview && !tourRunning && (changed || overviewNeedsFit || targetPosition)) ||
-        (tourRunning && reduced.matches && !campusViews[tourChapter].detailFov)
-      ) {
+      if (overview && !tourRunning && (changed || overviewNeedsFit || targetPosition)) {
         const size = frameCampusOverview(
           camera,
           framing,
@@ -259,12 +275,6 @@ export default function CampusScene({
         (tourRunning && !reduced.matches)
       )
         requestRender();
-      else if (tourRunning && reduced.matches && !reducedTourTimer)
-        reducedTourTimer = setTimeout(() => {
-          reducedTourTimer = undefined;
-          tourPhase = tour.phaseForView((tourChapter + 1) % campusViews.length);
-          requestRender();
-        }, TOUR_DURATION_MS / campusViews.length);
     }
     function requestRender() {
       if (!frame) frame = requestAnimationFrame(render);
@@ -324,6 +334,8 @@ export default function CampusScene({
             controls!.enableDamping = !enabled && !reduced.matches;
             if (enabled) {
               overview = false;
+              flightView = true;
+              delete element.dataset.buildingView;
               controls!.maxPolarAngle = Math.PI - 0.08;
               entryPosition.copy(camera.position);
               entryTarget.copy(controls!.target);
@@ -335,7 +347,14 @@ export default function CampusScene({
                 ? camera.view.offsetY + camera.view.height - viewportHeight
                 : 0;
               resetViewport();
-              blendElapsed = 0;
+              // Cut from an interior or opposite-side view instead of crossing
+              // roofs during a straight-line transition to the aerial orbit.
+              tour.sample(tourPhase, tourPosition, tourTarget);
+              blendElapsed =
+                entryPosition.distanceTo(tourPosition) > 90 ||
+                entryTarget.distanceTo(tourTarget) > 45
+                  ? 1
+                  : 0;
               clock.reset();
             }
             requestRender();
@@ -357,9 +376,12 @@ export default function CampusScene({
             selectedView = index;
             selectedKey = key;
             tourRunning = false;
+            flightView = false;
             const selected = campusViews[index] ?? campusViews[0];
             const returningToOverview = !overview && !selected.detailFov;
             overview = !selected.detailFov;
+            if (selected.detailFov) element.dataset.buildingView = 'true';
+            else delete element.dataset.buildingView;
             overviewNeedsFit = overview;
             if (!overview) {
               resetViewport();
@@ -407,8 +429,13 @@ export default function CampusScene({
           }
         });
         scene.add(model);
-        reflections = captureCampusDaylight(renderer, scene, model);
         framing = campusFramePoints(model);
+        const bounds = new THREE.Box3().setFromPoints(framing);
+        const size = bounds.getSize(new THREE.Vector3());
+        bounds.getCenter(shadow.position);
+        shadow.position.y = bounds.min.y - 0.9;
+        shadow.scale.set(size.x * 1.18, size.z * 1.18, 1);
+        reflections = captureCampusDaylight(renderer, scene, model);
         overviewNeedsFit = true;
         setStatus('ready');
         readyCallback.current?.();
@@ -494,7 +521,6 @@ export default function CampusScene({
   return (
     <div
       ref={host}
-      data-building-view={!touring && campusViews[view]?.detailFov ? 'true' : undefined}
       className={`campus-scene ${interactive ? 'is-interactive' : ''}`}
       role={status === 'ready' ? 'img' : undefined}
       aria-busy={status === 'loading'}

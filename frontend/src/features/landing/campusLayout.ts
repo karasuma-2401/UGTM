@@ -19,13 +19,22 @@ export const places = {
   hallA: [12, 13],
   library: [-5.5, 22],
   courtB: [6.9, -17.8],
-  wingC: [31.2, -15.2],
+  wingC: [33.8, -14.4],
   hallD: [42.3, -39.9],
   towerE: [33.3, 6.5],
   services: [-15.1, -36.3],
   flagCourt: [29.7, 18.3],
   gateA: [27.2, 52.9],
   gateB: [36.4, -45.6],
+} as const satisfies Record<string, PlanPoint>;
+
+// Junctions traced on the gate-facing reference. The pavement and its canopy
+// share endpoints so the roof stays over the path when the plan is adjusted.
+export const coveredWalk = {
+  fromA: [22.4, 4.6],
+  junction: [30, -1.7],
+  toC: [35.2, -5.75],
+  toE: [31.8, 2.0],
 } as const satisfies Record<string, PlanPoint>;
 
 // Both the paving in the GLB and the live visitor paths use these centre lines.

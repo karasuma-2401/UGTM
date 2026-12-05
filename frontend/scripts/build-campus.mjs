@@ -1,11 +1,18 @@
 // Procedural reconstruction from the MyUIT site plan and UIT building photographs.
 import { mkdir, writeFile } from 'node:fs/promises';
-import { boundary, campusScale, places, promenades } from '../src/features/landing/campusLayout.ts';
+import {
+  boundary,
+  campusScale,
+  coveredWalk,
+  places,
+  promenades,
+} from '../src/features/landing/campusLayout.ts';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { ConvexHull } from 'three/addons/math/ConvexHull.js';
 import { campusSurfaces, campusTextureWriter } from './campus-textures.mjs';
+import { campusCutaway } from './campus-cutaway.mjs';
 
 globalThis.FileReader = class {
   readAsArrayBuffer(blob) {
@@ -28,6 +35,7 @@ const materials = Object.fromEntries(
     glassDark: '#365e66',
     aLouvres: '#ebe9da',
     aLobby: '#e6e4db',
+    roofEmblem: '#ffffff',
     aBlue: '#4483a3',
     crown: '#ffffff',
     towerGlass: '#eff8ff',
@@ -46,6 +54,7 @@ const materials = Object.fromEntries(
     roof: '#afc1c2',
     paving: '#c1c9bf',
     grass: '#aab297',
+    bedrock: '#ffffff',
     road: '#a0a3a4',
     trunk: '#877663',
     leaf: '#527b61',
@@ -55,6 +64,7 @@ const materials = Object.fromEntries(
     shelterBlue: '#507ba4',
     water: '#94b9bb',
     uitBlue: '#2996ac',
+    roofLattice: '#21adc6',
     skyBlue: '#9abbbb',
     silver: '#b5c1c2',
     sandstone: '#c9b28e',
@@ -77,8 +87,12 @@ materials.towerGlass.roughness = 0.19;
 materials.towerGlass.metalness = 0.22;
 materials.leafSpray.side = THREE.DoubleSide;
 materials.leafSpray.alphaTest = 0.38;
+materials.roofEmblem.transparent = true;
+materials.roofEmblem.depthWrite = false;
 materials.palmFrond.side = THREE.DoubleSide;
 materials.crown.vertexColors = true;
+materials.bedrock.vertexColors = true;
+materials.bedrock.roughness = 1;
 materials.innerCore.side = materials.galleryRear.side = THREE.DoubleSide;
 function mesh(geometry, material, x, y, z, rotation = 0) {
   const object = new THREE.Mesh(geometry, materials[material]);
@@ -194,7 +208,7 @@ function canopy(a, b, width = 2.2, height = 3.6) {
     length + 0.6,
     0.17,
     width + 0.4,
-    'roof',
+    'shelterBlue',
     rotation,
   );
   for (let i = 0; i <= Math.ceil(length / 5); i++) {
@@ -598,7 +612,8 @@ function strip(points, width, y, material) {
 }
 
 building('Landscape', () => {
-  slab(boundary, -0.7, 0.64, 'stone');
+  mesh(campusCutaway(boundary), 'bedrock', 0, 0, 0);
+  slab(boundary, -0.08, 0.02, 'stone');
   slab(boundary, -0.06, 0.06, 'grass');
   const ring = arc(places.courtB, 16, 4.87, 1.92, 32);
   const roads = [
@@ -610,8 +625,8 @@ building('Landscape', () => {
         [53.3, 2],
         [55, -0.5],
         [55.2, -2.5],
-        [54, -5],
-        [28, -35.1],
+        [52.4, -3.8],
+        [26.55, -33.85],
       ],
     },
     {
@@ -670,21 +685,10 @@ building('Landscape', () => {
       [24, 20],
       [28.7, 20],
     ],
-    [
-      [7, -17.8],
-      [15.3, -27.5],
-      [24, -34.5],
-    ],
-    [
-      [7, -17.8],
-      [20.2, -21.2],
-      [29.2, -29.2],
-    ],
-    [
-      [18.6, 1.8],
-      [30.8, -8.5],
-      [35.1, -12.2],
-    ],
+    [places.courtB, [17.4, -27.6], [24, -34.5]],
+    [places.courtB, [12.1, -11.4], [18.1, -1.1], coveredWalk.fromA],
+    [coveredWalk.fromA, coveredWalk.junction, coveredWalk.toC],
+    [coveredWalk.junction, coveredWalk.toE],
     [
       [31.1, 15.1],
       [28, 8.9],
@@ -692,6 +696,8 @@ building('Landscape', () => {
     ],
   ];
   for (const path of walks) strip(path, 1.5, 0.115, 'paving');
+  for (const [x, z] of [coveredWalk.fromA, coveredWalk.toC, coveredWalk.toE])
+    box(x, 0.085, z, 2.2, 0.08, 2.2, 'paving', -0.86);
   slab(
     [
       [22.2, 17],
@@ -706,10 +712,10 @@ building('Landscape', () => {
   );
   slab(
     [
-      [12, -11.8],
-      [22.7, -13.8],
-      [26.1, -8],
-      [18.1, -1.5],
+      [11.7, -11.7],
+      [21.7, -12.8],
+      [27.0, -6.9],
+      [18.2, -0.8],
     ],
     0,
     0.12,
@@ -866,14 +872,12 @@ function aWing(name, center, radius, height) {
       }
       const top = 0.59 + 3 * height;
       cylinder(0, top, 0, 3.65 * radius, 0.065, 'white', 40);
-      // Geometric campus lettering sits flat on each of the two mint roofs.
-      const mark = active.children.length;
-      lettering('UIT', 0, -0.78 * radius, 0, 1.85 * radius, 'blue');
-      const flat = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
-      for (const stroke of active.children.slice(mark)) {
-        stroke.applyMatrix4(flat);
-        stroke.position.y += top + 0.06;
-      }
+      // UIT20-02 includes the anniversary dates and wordmark. Face both
+      // copies toward the entrance and preserve the proportions of the PNG.
+      const width = 6.35 * radius;
+      const emblem = new THREE.PlaneGeometry(width, (width * 500) / 700);
+      emblem.rotateX(-Math.PI / 2);
+      mesh(emblem, 'roofEmblem', 0, top + 0.047, 0);
     },
     center,
   );
@@ -897,153 +901,182 @@ building(
   'B_curved_courtyard',
   () => {
     const center = [0, 0],
-      start = 1.13,
-      end = 3.98,
-      inner = 6.2,
-      outer = 13.25,
+      start = 1.09,
+      end = start + Math.PI;
+    const inner = 6.15,
+      gallery = 8.85,
+      outer = 13.7,
       pitch = 1.04;
-    const floors = 8;
-    for (const angle of [start, end]) {
-      const r = (inner + outer) / 2;
-      const x = r * Math.cos(angle),
-        z = r * Math.sin(angle);
-      const side = angle === start ? -1 : 1;
-      box(
-        x,
-        0.25 + (floors * pitch) / 2,
-        z,
-        outer - inner,
-        floors * pitch,
-        0.19,
-        'facadeBlue',
-        -angle,
-      );
-      for (let floor = 0; floor < floors; floor++) {
-        for (const offset of [-2.2, 0, 2.2]) {
-          const u = (r + offset) * Math.cos(angle) - side * 0.11 * Math.sin(angle);
-          const v = (r + offset) * Math.sin(angle) + side * 0.11 * Math.cos(angle);
-          box(u, 0.88 + floor * pitch, v, 0.94, 0.49, 0.08, 'glassDark', -angle);
+    const bayAngle = (end - start) / 6;
+    // From the A end towards the service hall: six 30-degree bays, stepping
+    // down by one storey each. These fractions trace the courtyard cut-outs.
+    const recesses = [null, [0, 0.68], null, [0, 0.62], [0.68, 1], [0, 0.37]];
+    const polar = (radius, a) => [radius * Math.cos(a), radius * Math.sin(a)];
+    sector(center, inner - 0.3, outer + 0.48, start, end, 0.08, 0.17, 'paving');
+
+    for (const [index, recess] of recesses.entries()) {
+      const a = start + index * bayAngle,
+        b = a + bayAngle;
+      const floors = 10 - index,
+        roofY = 0.25 + floors * pitch;
+      const spans = [];
+      if (recess) {
+        const left = a + recess[0] * bayAngle,
+          right = a + recess[1] * bayAngle;
+        if (left > a) spans.push({ from: a, to: left, radius: inner });
+        spans.push({ from: left, to: right, radius: gallery });
+        if (right < b) spans.push({ from: right, to: b, radius: inner });
+      } else spans.push({ from: a, to: b, radius: inner });
+
+      // The slab, exterior wall and gallery stop at the same height as this bay.
+      sector(center, gallery + 0.65, outer - 0.26, a, b, 0.25, floors * pitch, 'glassDark');
+      for (let level = 0; level < floors; level++) {
+        const y = 0.25 + level * pitch;
+        sector(center, gallery, outer, a, b, y, 0.19, 'stone');
+        sector(center, outer - 0.34, outer - 0.12, a, b, y + 0.18, 0.23, 'facadeBlue');
+        sector(center, outer - 0.13, outer + 0.02, a, b, y + 0.4, 0.085, 'uitBlue');
+      }
+      for (const [u, v] of arc(center, outer - 0.24, a + 0.024, b - 0.024, 5))
+        box(u, (roofY + 0.25) / 2, v, 0.17, roofY - 0.25, 0.17, 'facadeBlue');
+
+      // Stop the side panels below the upper neighbour to avoid coincident faces.
+      for (const [angle, low] of [
+        [a, index === 0 ? 0.25 : roofY],
+        [b, index === 5 ? 0.25 : roofY - pitch],
+      ]) {
+        const h = roofY - low;
+        if (h < 0.001) continue;
+        const r = angle === a ? spans[0].radius : spans.at(-1).radius;
+        const [u, v] = polar((r + outer) / 2, angle);
+        box(u, low + h / 2, v, outer - r, h, 0.12, 'facadeBlue', -angle);
+        const outward = angle === a ? -1 : 1;
+        for (let y = low + 0.58; y < roofY; y += pitch) {
+          const [x, z] = polar(outer - 2.65, angle);
+          box(
+            x - outward * 0.075 * Math.sin(angle),
+            y,
+            z + outward * 0.075 * Math.cos(angle),
+            0.55,
+            0.36,
+            0.06,
+            'glass',
+            -angle,
+          );
         }
       }
-    }
-    sector(center, inner - 0.3, outer + 0.55, start, end, 0.08, 0.18, 'paving');
-    sector(center, inner + 1.1, outer - 0.36, start, end, 0.26, floors * pitch, 'glassDark');
-    for (let level = 0; level < floors; level++) {
-      const y = 0.26 + level * pitch;
-      sector(center, inner, outer, start, end, y, 0.21, 'stone');
-      sector(center, inner, inner + 0.09, start, end, y + 0.48, 0.05, 'mullion');
-      innerFacade(inner + 1.08, start, end, y + 0.21, pitch - 0.21, 'galleryRear', 13);
-      for (const [u, v] of arc(center, inner + 0.025, start, end, 54)) {
-        box(u, y + 0.34, v, 0.027, 0.28, 0.027, 'mullion');
+      for (const { from, to, radius } of spans) {
+        if (radius === gallery) {
+          for (let level = 0; level < floors; level++) {
+            const y = 0.25 + level * pitch;
+            innerFacade(
+              gallery + 0.62,
+              from,
+              to,
+              y + 0.19,
+              pitch - 0.19,
+              'galleryRear',
+              Math.max(1, Math.round((to - from) * 6)),
+            );
+            sector(center, gallery, gallery + 0.075, from, to, y + 0.49, 0.06, 'mullion');
+            for (const [x, z] of arc(center, gallery + 0.05, from, to, 5))
+              box(x, y + 0.34, z, 0.032, 0.29, 0.032, 'mullion');
+          }
+        } else {
+          sector(center, radius, gallery + 0.7, from, to, 0.25, roofY - 0.25, 'facadeBlue');
+          sector(center, radius - 0.04, radius + 0.06, from, to, 0.25, 0.42, 'plinthGreen');
+          if (index === 2) innerFacade(radius - 0.045, from, to, 0.67, roofY - 0.67, 'innerCore');
+          else {
+            const mid = from + 0.33 * (to - from),
+              half = Math.min(0.043, (to - from) * 0.22);
+            sector(
+              center,
+              radius - 0.08,
+              radius - 0.02,
+              mid - half,
+              mid + half,
+              0.67,
+              roofY - 0.65,
+              'glassDark',
+            );
+            for (let level = 0; level < floors; level++) {
+              const y = 0.8 + level * pitch;
+              sector(
+                center,
+                radius - 0.1,
+                radius - 0.06,
+                mid - half,
+                mid + half,
+                y,
+                0.058,
+                'frame',
+              );
+              const wa = from + 0.77 * (to - from),
+                w = Math.min(0.038, (to - from) * 0.12);
+              sector(center, radius - 0.045, radius, wa - w, wa + w, y, 0.32, 'glass');
+            }
+          }
+        }
       }
-      sector(center, outer - 0.34, outer - 0.14, start, end, y + 0.19, 0.25, 'facadeBlue');
-      sector(center, outer - 0.12, outer + 0.02, start, end, y + 0.4, 0.09, 'uitBlue');
-      for (const [r, bays] of [
-        [inner + 0.1, 12],
-        [outer - 0.3, 34],
-      ]) {
-        for (const [u, v] of arc(center, r, start, end, bays))
-          cylinder(u, y + pitch * 0.59, v, 0.095, pitch * 0.82, 'stone', 6);
+
+      // Walk the inner contour in reverse. At each radius change, preserve both
+      // vertices to leave a real opening above the gallery facing the courtyard.
+      const outline = arc(center, outer + 0.06, a, b, 12);
+      for (const { from, to, radius } of [...spans].reverse())
+        outline.push(
+          ...arc(center, radius - 0.045, to, from, Math.max(2, Math.ceil((to - from) * 18))),
+        );
+      slab(outline, roofY, 0.13, 'white');
+      for (let j = 0; j < outline.length; j++) {
+        const [x, z] = outline[j],
+          [u, v] = outline[(j + 1) % outline.length];
+        const length = Math.hypot(u - x, v - z);
+        box(
+          (x + u) / 2,
+          roofY + 0.24,
+          (z + v) / 2,
+          length + 0.015,
+          0.23,
+          0.09,
+          'facadeBlue',
+          -Math.atan2(v - z, u - x),
+        );
       }
-    }
-    const top = 0.26 + floors * pitch;
-    // The courtyard photograph shows tall pale stair cores between gallery bays.
-    for (const angle of [1.42, 2.28, 3.18, 3.82]) {
-      const halfWidth = angle === 2.28 ? 0.28 : 0.23;
-      sector(
-        center,
-        inner - 0.16,
-        inner + 1.2,
-        angle - halfWidth,
-        angle + halfWidth,
-        0.19,
-        top + (angle === 2.28 ? 0.46 : 0.32),
-        'facadeBlue',
-      );
-      sector(
-        center,
-        inner - 0.19,
-        inner + 0.1,
-        angle - halfWidth,
-        angle + halfWidth,
-        0.18,
-        0.47,
-        'plinthGreen',
-      );
-      // The middle core has a stack of inset windows beside the glazed stairwell.
-      if (angle === 2.28) {
-        innerFacade(
-          inner - 0.23,
-          angle - halfWidth,
-          angle + halfWidth,
-          0.19,
-          top + 0.46,
-          'innerCore',
-        );
-        continue;
+
+      if (index === 0) continue;
+      // Blue lattice on raised supports: three concentric rails crossed by
+      // transverse bars. The highest terrace is clear in the reference.
+      const left = a + bayAngle * 0.19,
+        right = b - bayAngle * 0.19;
+      const inside = outer - 2.32,
+        outside = outer - 0.63;
+      const rails = [inside, (inside + outside) / 2, outside];
+      for (const radius of rails) {
+        const points = arc(center, radius, left - 0.017, right + 0.017, 8);
+        for (let k = 1; k < points.length; k++) {
+          const [x, z] = points[k - 1],
+            [u, v] = points[k];
+          box(
+            (x + u) / 2,
+            roofY + 1.2,
+            (z + v) / 2,
+            Math.hypot(u - x, v - z) + 0.01,
+            0.075,
+            0.1,
+            'roofLattice',
+            -Math.atan2(v - z, u - x),
+          );
+        }
       }
-      const windowAngle = angle + 0.12;
-      sector(
-        center,
-        inner - 0.23,
-        inner - 0.17,
-        windowAngle - 0.035,
-        windowAngle + 0.035,
-        0.34,
-        top - 0.15,
-        'glassDark',
-      );
-      for (let floor = 1; floor <= floors; floor++)
-        sector(
-          center,
-          inner - 0.25,
-          inner - 0.19,
-          windowAngle - 0.036,
-          windowAngle + 0.036,
-          floor * pitch,
-          0.065,
-          'frame',
-        );
-      for (const offset of [-0.035, 0, 0.035])
-        sector(
-          center,
-          inner - 0.25,
-          inner - 0.19,
-          windowAngle + offset - 0.002,
-          windowAngle + offset + 0.002,
-          0.34,
-          top - 0.15,
-          'frame',
-        );
-    }
-    // Broad piers break the outer ribbon into classroom bays. The inner face
-    // remains an open gallery overlooking the stepped stage.
-    for (let i = 0; i <= 32; i++) {
-      const angle = start + ((end - start) * i) / 32;
-      box(
-        Math.cos(angle) * (outer - 0.3),
-        top / 2,
-        Math.sin(angle) * (outer - 0.3),
-        0.48,
-        top,
-        0.23,
-        'facadeBlue',
-        Math.PI / 2 - angle,
-      );
-    }
-    sector(center, inner - 0.07, outer + 0.12, start, end, top, 0.19, 'roof');
-    for (let i = 0; i < 5; i++) {
-      const from = start + (i * (end - start)) / 5 + 0.04,
-        to = from + 0.28;
-      sector(center, inner + 1.3, outer - 1, from, to, top + 0.18, 0.2, 'white');
-      for (let rib = 0; rib <= 5; rib++) {
-        const a = from + ((to - from) * rib) / 5;
-        beam(
-          [Math.cos(a) * (outer - 3), top + 0.46, Math.sin(a) * (outer - 3)],
-          [Math.cos(a) * (outer - 0.9), top + 0.28, Math.sin(a) * (outer - 0.9)],
-          0.065,
-          'uitBlue',
-        );
+      for (let k = 0; k <= 8; k++) {
+        const angle = left + ((right - left) * k) / 8;
+        const [x, z] = polar((inside + outside) / 2, angle);
+        box(x, roofY + 1.24, z, outside - inside + 0.46, 0.065, 0.082, 'roofLattice', -angle);
+        if (k % 4 === 0) {
+          for (const radius of [inside, outside]) {
+            const [u, v] = polar(radius, angle);
+            box(u, roofY + 0.66, v, 0.094, 1.06, 0.094, 'silver');
+          }
+        }
       }
     }
     for (let i = 0; i < 5; i++)
@@ -1057,7 +1090,8 @@ building(
         0.15 + i * 0.13,
         'paving',
       );
-    cylinder(0, 0.16, 0, 2.15, 0.26, 'paving', 48);
+    cylinder(0, 0.07, 0, 4.38, 0.13, 'road', 72);
+    cylinder(0, 0.2, 0, 2.15, 0.15, 'paving', 64);
     // Low planted bed at the foot of the courtyard terraces.
     const hedge = new THREE.SphereGeometry(1, 64, 16);
     const hedgePoints = hedge.attributes.position;
@@ -1163,35 +1197,81 @@ building(
   'C_long_teaching_wing',
   () => {
     const pitch = 1.14;
-    for (const [u, length] of [
-      [-12.2, 9.2],
-      [5.5, 15.8],
-      [16.5, 5.2],
-    ]) {
-      box(u, 1.8, 0, length, 3.6, 4.7, 'stone');
-      for (const side of [-1, 1]) {
-        for (let floor = 0; floor < 3; floor++) {
-          const y = 0.35 + floor * pitch;
-          const bays = Math.round(length / 1.5);
-          for (let bay = 0; bay < bays; bay++) {
-            const x = u - length / 2 + ((bay + 0.5) * length) / bays;
-            box(x, y + 0.54, side * 2.37, 0.95, 0.67, 0.09, 'glassDark');
-          }
-          box(u, y, side * 2.65, length + 0.16, 0.15, 1, 'white');
-          box(u, y + 0.19, side * 3.11, length, 0.11, 0.12, 'uitBlue');
-        }
-        for (let x = u - length / 2 + 0.25; x < u + length / 2; x += 2.8)
-          box(x, 1.9, side * 3.08, 0.15, 3.65, 0.15, 'uitBlue');
-      }
-      box(u, 3.72, 0, length + 0.2, 0.19, 6.3, 'mintRoof');
-    }
-    // Galleries on either side leave the planted atrium open to the sky.
+    // The two classroom bars face a long court. Their galleries and the short
+    // cross wings enclose it, while the central roof opening exposes the pool.
+    const length = 36.4,
+      axis = 3.25,
+      classroomDepth = 2.5;
+    const frontWalls = [
+      [-length / 2, -10.9],
+      [-7.3, 5.7],
+      [8.9, length / 2],
+    ];
     for (const side of [-1, 1]) {
-      for (let floor = 1; floor <= 3; floor++) {
-        box(-5.15, floor * pitch, side * 2.65, 5.7, 0.17, 1.44, 'white');
-        box(-5.15, floor * pitch + 0.22, side * 2, 5.7, 0.35, 0.13, 'facadeBlue');
+      const z = side * axis;
+      if (side === 1) {
+        // Leave entrances at the cross wing and where the E canopy reaches C.
+        for (const [from, to] of frontWalls) {
+          box((from + to) / 2, 0.66, z, to - from, 1.2, classroomDepth, 'stone');
+        }
+        box(0, 2.43, z, length, 2.34, classroomDepth, 'stone');
+      } else {
+        box(0, 1.83, z, length, 3.54, classroomDepth, 'stone');
       }
-      for (const u of [-7.2, -3.1]) box(u, 1.85, side * 2.09, 0.22, 3.7, 0.25, 'uitBlue');
+      for (let floor = 0; floor < 3; floor++) {
+        const y = 0.26 + floor * pitch;
+        for (const face of [-1, 1]) {
+          const wall = z + face * (classroomDepth / 2 + 0.04);
+          for (let bay = 0; bay < 23; bay++) {
+            const x = (bay - 11) * 1.54;
+            if (
+              side === 1 &&
+              floor === 0 &&
+              !frontWalls.some(([from, to]) => x - 0.53 >= from && x + 0.53 <= to)
+            )
+              continue;
+            box(x, y + 0.55, wall, 1.06, 0.66, 0.075, 'glassDark');
+            box(x, y + 0.55, wall + face * 0.045, 0.045, 0.66, 0.04, 'frame');
+          }
+        }
+        const gallery = side * 1.67;
+        box(0, y, gallery, length, 0.14, 0.78, 'stone');
+        if (floor > 0) box(0, y + 0.29, side * 1.34, length, 0.23, 0.1, 'facadeBlue');
+        if (side === 1 && floor === 0) {
+          for (const [from, to] of frontWalls)
+            box((from + to) / 2, y + 0.13, side * 4.55, to - from, 0.13, 0.2, 'uitBlue');
+        } else {
+          box(0, y + 0.13, side * 4.55, length, 0.13, 0.2, 'uitBlue');
+        }
+      }
+      for (let bay = -8; bay <= 8; bay++)
+        box(bay * 2.12, 1.86, side * 1.4, 0.13, 3.57, 0.13, 'uitBlue');
+      box(0, 3.71, side * 3.04, length + 0.32, 0.22, 3.35, 'mintRoof');
+      box(0, 3.83, side * 4.68, length + 0.32, 0.13, 0.09, 'white');
+    }
+    // Broad cross wing towards gate B; a shorter end block closes the E end.
+    for (const [x, width] of [
+      [-9.1, 5.4],
+      [16.5, 3.7],
+    ]) {
+      for (let floor = 0; floor < 3; floor++) {
+        const y = 0.26 + floor * pitch;
+        box(x, y, 0, width, 0.18, 9.24, 'stone');
+        for (const end of [-1, 1]) {
+          const z = end * 4.63;
+          if (floor === 0 && x < 0 && end === 1) {
+            for (const side of [-1, 1])
+              box(x + side * (width / 2 - 0.2), y + 0.54, z, 0.34, 1.08, 0.48, 'facadeBlue');
+            box(x, y + 1.02, z + 0.32, width + 0.32, 0.17, 1.05, 'roof');
+          } else {
+            box(x, y + 0.58, z, width, 0.93, 0.12, 'facadeBlue');
+            box(x, y + 0.59, z + end * 0.09, width - 0.62, 0.58, 0.11, 'glass');
+          }
+        }
+      }
+      for (const dx of [-1, 1])
+        box(x + dx * (width / 2 - 0.12), 1.9, 0, 0.19, 3.7, 2.7, 'facadeBlue');
+      box(x, 3.93, 0, width + 0.32, 0.27, 9.65, 'terracotta');
     }
     const pool = cylinder(-5.15, 0.18, 0, 1.62, 0.28, 'graphite', 32);
     pool.scale.z = 0.64;
@@ -1205,17 +1285,7 @@ building(
       mesh(new THREE.DodecahedronGeometry(size), 'graphite', -5.15 + du, 0.56, dv);
       mesh(new THREE.IcosahedronGeometry(size * 0.75, 0), 'leaf', -5.15 + du, 0.86, dv);
     }
-    {
-      const u = 16.4,
-        w = 3.2;
-      box(u, 1.94, 0, w, 3.88, 6.85, 'skyBlue');
-      for (let floor = 0; floor < 3; floor++) {
-        box(u, 0.78 + floor * pitch, 3.46, w - 0.7, 0.68, 0.08, 'glass');
-        box(u, 1.02 + floor * pitch, -3.46, w - 0.7, 0.2, 0.08, 'uitBlue');
-      }
-      box(u, 3.99, 0, w + 0.32, 0.18, 7.12, 'terracotta');
-    }
-    steps(-5.1, 4.05, 4.4, 3, 0.11);
+    steps(-9.1, 5.15, 4.4, 3, 0.11);
   },
   places.wingC,
   -0.86,
@@ -1394,12 +1464,12 @@ building('Parking_shelters', () => {
 });
 
 building('Covered_walkways_and_event_square', () => {
-  canopy([21.9, 4.7], [35.4, -6.8], 1.55, 1.76);
-  canopy([30.7, -1.9], [33.3, 1.2], 1.45, 1.76);
+  canopy(coveredWalk.fromA, coveredWalk.toC, 1.55, 1.76);
+  canopy(coveredWalk.junction, coveredWalk.toE, 1.45, 1.76);
   for (const [u, v, color] of [
-    [16.1, -9.1, 'ochre'],
-    [19.1, -9.8, 'ochre'],
-    [21.7, -7.4, 'railRed'],
+    [17.2, -10.4, 'ochre'],
+    [20.8, -11.0, 'ochre'],
+    [20.4, -5.1, 'railRed'],
   ]) {
     const rim = mesh(new THREE.TorusGeometry(1.23, 0.045, 5, 32), color, u, 1.65, v);
     rim.rotation.x = Math.PI / 2;
@@ -1497,11 +1567,11 @@ building(
     const circle = mesh(new THREE.TorusGeometry(1.1, 0.035, 4, 24), 'white', 0, 0.17, 0);
     circle.rotation.x = Math.PI / 2;
   },
-  [38.8, -28.8],
-  -0.85,
+  [40.2, -30.0],
+  Math.PI / 2 - 0.86,
 );
-sportsCourt('Sports_behind_C_1', [46.1, -20], 3.9, 7.4, -0.85, 'volleyball');
-sportsCourt('Sports_behind_C_2', [51.4, -14.4], 3.9, 7.4, -0.85, 'basketball');
+sportsCourt('Sports_behind_C_1', [47.4, -21.2], 3.9, 7.4, -0.85, 'volleyball');
+sportsCourt('Sports_behind_C_2', [52.6, -15.5], 3.9, 7.4, -0.85, 'basketball');
 
 // Each species variant shares its exported meshes across the grounds. The crown
 // has shaded interior foliage and pierced leaf sprays around its outer branches.
