@@ -291,7 +291,7 @@
   color: #5a6d7d;
 }
 .hero-campus {
-  --campus-reference-height: 560px;
+  --campus-reference-height: 400px;
   position: relative;
   isolation: isolate;
   height: var(--campus-reference-height);
@@ -362,7 +362,7 @@
 }
 .hero-campus-disc {
   position: absolute;
-  inset: 15% 0 12% 9%;
+  inset: 28% 0 5% 9%;
   border-radius: 50%;
   background: #e3ece5;
   opacity: 0.7;
@@ -1091,7 +1091,7 @@
     min-height: 760px;
   }
   .hero-campus {
-    --campus-reference-height: 620px;
+    --campus-reference-height: 460px;
   }
 }
 @media (max-width: 1100px) {
@@ -1112,7 +1112,7 @@
     font-size: 56px;
   }
   .hero-campus {
-    --campus-reference-height: 500px;
+    --campus-reference-height: 355px;
     margin-right: -20px;
     margin-left: -20px;
   }
@@ -1200,7 +1200,7 @@
     width: 16px;
   }
   .hero-campus {
-    --campus-reference-height: 390px;
+    --campus-reference-height: clamp(210px, 58vw, 350px);
     margin: 0 -15px;
   }
   .hero-campus-explorer {
@@ -1231,7 +1231,7 @@
     font-size: 11px !important;
   }
   .hero-campus-disc {
-    inset: 13% 5% 12%;
+    inset: 27% 5% 5%;
     border-radius: 50%;
   }
   .hero-bottom-line {
@@ -1524,4 +1524,8 @@
   .public-site .public-button:hover {
     transform: none;
   }
+}
+.campus-scene[data-building-view] canvas {
+  background: linear-gradient(to bottom, #a8cde5, #d7e6e8 64%, #dce3d9);
+  border-radius: 8px;
 }

@@ -7,6 +7,7 @@ import { campusViews, TOUR_DURATION_MS } from './campusJourney';
 import { createCampusWalkers } from './campusWalkers';
 import { createCampusTour } from './campusTour';
 import { CampusLoading } from './CampusLoading';
+import { captureCampusDaylight } from './campusDaylight';
 import { CAMPUS_OVERVIEW_FOV, campusFramePoints, frameCampusOverview } from './campusFraming';
 let campusAsset: Promise<THREE.Group> | undefined;
 function loadCampus() {
@@ -69,6 +70,7 @@ export default function CampusScene({
       visible = false,
       frame = 0;
     let renderer: THREE.WebGLRenderer | undefined;
+    let reflections: THREE.WebGLCubeRenderTarget | undefined;
     let controls: OrbitControls | undefined;
     let observer: ResizeObserver | undefined;
     let targetPosition: THREE.Vector3 | null = new THREE.Vector3(...campusViews[0].position);
@@ -77,24 +79,26 @@ export default function CampusScene({
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(CAMPUS_OVERVIEW_FOV, 1, 0.25, 700);
     camera.position.copy(targetPosition);
-    const fill = new THREE.HemisphereLight('#eef7ff', '#92977f', 3.1);
-    const sun = new THREE.DirectionalLight('#fff3dd', 3.8);
-    sun.position.set(-60, 100, 65);
+    const fill = new THREE.HemisphereLight('#dbeaff', '#808468', 1.35);
+    const sun = new THREE.DirectionalLight('#fff0d7', 3.05);
+    sun.position.set(-88, 83, 45);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
+    const shadowSize = innerWidth < 700 ? 1024 : 2048;
+    sun.shadow.mapSize.set(shadowSize, shadowSize);
     sun.shadow.camera.left = -100;
     sun.shadow.camera.right = 100;
     sun.shadow.camera.top = 100;
     sun.shadow.camera.bottom = -100;
     sun.shadow.camera.far = 260;
-    sun.shadow.normalBias = 0.1;
+    sun.shadow.normalBias = 0.035;
+    sun.shadow.bias = -0.00015;
     scene.add(fill, sun);
     const shadow = new THREE.Mesh(
       new THREE.PlaneGeometry(600, 600),
       new THREE.ShadowMaterial({ opacity: 0.12 }),
     );
     shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = -3.5;
+    shadow.position.y = -0.92;
     shadow.receiveShadow = true;
     scene.add(shadow);
     const walkers = createCampusWalkers(scene);
@@ -184,6 +188,7 @@ export default function CampusScene({
         if (reduced.matches) {
           tourPosition.fromArray(campusViews[pose.view].position);
           tourTarget.fromArray(campusViews[pose.view].target);
+          if (campusViews[pose.view].detailFov) resetViewport();
         }
         blendElapsed = Math.min(1, blendElapsed + dt / 0.65);
         const blend = reduced.matches
@@ -191,7 +196,10 @@ export default function CampusScene({
           : blendElapsed ** 3 * (blendElapsed * (blendElapsed * 6 - 15) + 10);
         camera.position.copy(entryPosition).lerp(tourPosition, blend);
         controls.target.copy(entryTarget).lerp(tourTarget, blend);
-        camera.fov = THREE.MathUtils.lerp(entryFov, pose.fov, blend);
+        camera.fov =
+          reduced.matches && campusViews[pose.view].detailFov
+            ? (campusViews[pose.view].detailFov ?? CAMPUS_OVERVIEW_FOV)
+            : THREE.MathUtils.lerp(entryFov, pose.fov, blend);
         if (blend < 1)
           camera.setViewOffset(
             viewportWidth,
@@ -217,14 +225,14 @@ export default function CampusScene({
       const changed = tourRunning ? false : controls.update();
       if (
         (overview && !tourRunning && (changed || overviewNeedsFit || targetPosition)) ||
-        (tourRunning && reduced.matches)
+        (tourRunning && reduced.matches && !campusViews[tourChapter].detailFov)
       ) {
         const size = frameCampusOverview(
           camera,
           framing,
           viewportWidth,
           viewportHeight,
-          innerWidth - 10,
+          Math.min(viewportWidth, innerWidth - 10),
         );
         setRenderSize(size.width, size.height);
         const bounds = element.getBoundingClientRect();
@@ -272,7 +280,7 @@ export default function CampusScene({
         renderer.setClearColor(0x000000, 0);
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.15;
+        renderer.toneMappingExposure = 0.95;
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFShadowMap;
         renderer.domElement.setAttribute('aria-hidden', 'true');
@@ -349,15 +357,28 @@ export default function CampusScene({
             selectedView = index;
             selectedKey = key;
             tourRunning = false;
-            overview = true;
-            overviewNeedsFit = true;
+            const selected = campusViews[index] ?? campusViews[0];
+            const returningToOverview = !overview && !selected.detailFov;
+            overview = !selected.detailFov;
+            overviewNeedsFit = overview;
+            if (!overview) {
+              resetViewport();
+              camera.fov = selected.detailFov ?? CAMPUS_OVERVIEW_FOV;
+              camera.updateProjectionMatrix();
+            }
             controls!.enableDamping = !reduced.matches;
-            controls!.maxPolarAngle = 1.35;
+            controls!.minDistance = selected.detailFov ? 7 : 35;
+            controls!.maxPolarAngle = selected.detailFov ? Math.PI / 2 + 0.12 : 1.35;
             tourPhase = tour.phaseForView(index);
             tourChapter = index;
-            const selected = campusViews[index] ?? campusViews[0];
             targetPosition = new THREE.Vector3(...selected.position);
             targetLook.set(selected.target[0], selected.target[1], selected.target[2]);
+            // The parcel can straddle the near plane at a courtyard viewpoint.
+            // Fit its silhouette only after the camera is back outside the grounds.
+            if (returningToOverview) {
+              camera.position.copy(targetPosition);
+              controls!.target.copy(targetLook);
+            }
             requestRender();
           },
         };
@@ -386,6 +407,7 @@ export default function CampusScene({
           }
         });
         scene.add(model);
+        reflections = captureCampusDaylight(renderer, scene, model);
         framing = campusFramePoints(model);
         overviewNeedsFit = true;
         setStatus('ready');
@@ -437,6 +459,8 @@ export default function CampusScene({
       shadow.geometry.dispose();
       walkers.dispose();
       sun.shadow.dispose();
+      scene.environment = null;
+      reflections?.dispose();
       (shadow.material as THREE.Material).dispose();
       renderer?.domElement.removeEventListener('webglcontextlost', contextLost);
       renderer?.dispose();
@@ -470,6 +494,7 @@ export default function CampusScene({
   return (
     <div
       ref={host}
+      data-building-view={!touring && campusViews[view]?.detailFov ? 'true' : undefined}
       className={`campus-scene ${interactive ? 'is-interactive' : ''}`}
       role={status === 'ready' ? 'img' : undefined}
       aria-busy={status === 'loading'}

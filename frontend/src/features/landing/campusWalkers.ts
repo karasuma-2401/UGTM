@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { visitorSeed, walkingPose } from './campusJourney';
+import { campusScale } from './campusLayout';
 
 const shirts = ['#2054a5', '#e57c43', '#458270', '#8262a3', '#d2aa49'];
 
@@ -28,7 +29,8 @@ export function createCampusWalkers(scene: THREE.Scene) {
   const position = new THREE.Vector3();
   const quaternion = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
-  const scale = new THREE.Vector3(1.2, 1.2, 1.2);
+  // At this plan scale a standing figure is about two-thirds of a classroom storey.
+  const scale = new THREE.Vector3().setScalar(0.38 * campusScale);
   const color = new THREE.Color();
 
   function clearMeshes() {
@@ -95,7 +97,11 @@ export function createCampusWalkers(scene: THREE.Scene) {
       if (!meshes.length) return;
       seeds.forEach((seed, index) => {
         const pose = walkingPose(seed, time);
-        position.set(pose.x, 0.25 + (animate ? Math.abs(pose.stride) * 0.06 : 0), pose.z);
+        position.set(
+          pose.x,
+          0.12 * campusScale + (animate ? Math.abs(pose.stride) * 0.025 : 0),
+          pose.z,
+        );
         quaternion.setFromAxisAngle(up, pose.heading);
         root.compose(position, quaternion, scale);
         part(meshes[0], index, 0, 1.2, 0);

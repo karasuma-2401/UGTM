@@ -1,10 +1,11 @@
-// Reproducible reference model, in metres only for internal consistency.
-// Relative placement follows UIT's 2026 DGNL guide; dimensions are not surveyed.
-// Architecture reference: UIT building guide, 2026; see docs/landing-page.md.
+// Procedural reconstruction from the MyUIT site plan and UIT building photographs.
 import { mkdir, writeFile } from 'node:fs/promises';
+import { boundary, campusScale, places, promenades } from '../src/features/landing/campusLayout.ts';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { ConvexHull } from 'three/addons/math/ConvexHull.js';
+import { campusSurfaces, campusTextureWriter } from './campus-textures.mjs';
 
 globalThis.FileReader = class {
   readAsArrayBuffer(blob) {
@@ -16,43 +17,69 @@ globalThis.FileReader = class {
 };
 const root = new THREE.Group();
 root.name = 'UIT_reference_campus';
+root.rotation.y = -Math.PI / 2;
+root.scale.setScalar(campusScale);
 const materials = Object.fromEntries(
   Object.entries({
-    stone: '#f0ede3',
+    stone: '#e4dfce',
     white: '#f8f7ee',
     blue: '#366b94',
-    glass: '#7cb8ba',
-    glassDark: '#497e8c',
+    glass: '#5a8987',
+    glassDark: '#365e66',
+    aLouvres: '#ebe9da',
+    aLobby: '#e6e4db',
+    aBlue: '#4483a3',
+    crown: '#ffffff',
+    towerGlass: '#eff8ff',
+    entrance: '#f7f4ed',
+    galleryRear: '#b3c0c3',
+    innerCore: '#eff7ff',
+    clippedLeaf: '#ecf0d7',
+    leafSpray: '#f5ffd5',
+    palmFrond: '#4e7445',
+    mullion: '#36576a',
+    facadeBlue: '#9acde4',
+    plinthGreen: '#83bc93',
+    graphite: '#526068',
+    ochre: '#daa744',
     frame: '#dbe5dd',
-    roof: '#bdcacc',
-    paving: '#deded0',
-    grass: '#a6b394',
-    road: '#b4bbae',
+    roof: '#afc1c2',
+    paving: '#c1c9bf',
+    grass: '#aab297',
+    road: '#a0a3a4',
     trunk: '#877663',
     leaf: '#527b61',
     leafLight: '#799571',
-    orange: '#dc8253',
+    mintRoof: '#809f91',
+    terracotta: '#bd8975',
+    shelterBlue: '#507ba4',
     water: '#94b9bb',
-    uitBlue: '#61a9ce',
-    skyBlue: '#a0ccdd',
+    uitBlue: '#2996ac',
+    skyBlue: '#9abbbb',
     silver: '#b5c1c2',
     sandstone: '#c9b28e',
     gold: '#d1bb7b',
-    courtBlue: '#5a8db5',
+    courtBlue: '#507fa9',
     courtGreen: '#73a58e',
     railRed: '#b96259',
-    shadeYellow: '#d9b967',
   }).map(([name, color]) => [
     name,
     new THREE.MeshStandardMaterial({
+      name,
       color,
       roughness: name.startsWith('glass') ? 0.24 : 0.85,
       metalness: name.startsWith('glass') ? 0.25 : 0,
     }),
   ]),
 );
-let active = new THREE.Group();
-root.add(active);
+let active;
+materials.towerGlass.roughness = 0.19;
+materials.towerGlass.metalness = 0.22;
+materials.leafSpray.side = THREE.DoubleSide;
+materials.leafSpray.alphaTest = 0.38;
+materials.palmFrond.side = THREE.DoubleSide;
+materials.crown.vertexColors = true;
+materials.innerCore.side = materials.galleryRear.side = THREE.DoubleSide;
 function mesh(geometry, material, x, y, z, rotation = 0) {
   const object = new THREE.Mesh(geometry, materials[material]);
   object.position.set(x, y, z);
@@ -79,7 +106,7 @@ function beam(a, b, width, material, depth = width) {
   object.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), end.sub(start).normalize());
   return object;
 }
-function steps(x, z, width, count = 5, rise = 0.18, rotation = 0) {
+function steps(x, z, width, count = 5, rise = 0.18, rotation = 0, material = 'stone') {
   for (let i = 0; i < count; i++) {
     const offset = new THREE.Vector3(0, 0, -i * 0.32).applyAxisAngle(
       new THREE.Vector3(0, 1, 0),
@@ -92,7 +119,7 @@ function steps(x, z, width, count = 5, rise = 0.18, rotation = 0) {
       width,
       (i + 1) * rise,
       0.8,
-      'stone',
+      material,
       rotation,
     );
   }
@@ -108,6 +135,41 @@ function bench(x, z, rotation = 0) {
   local(0, 0.55, 0, 2.6, 0.18, 0.7, 'white');
   local(0, 0.95, -0.3, 2.6, 0.65, 0.15, 'white');
   for (const xx of [-0.85, 0.85]) local(xx, 0.23, 0, 0.22, 0.46, 0.6, 'stone');
+}
+
+// Splayed pairs of leaflets follow the drooping midrib of each entrance palm.
+function palm(x, z, height, twist) {
+  cylinder(x, height / 2, z, 0.14, height, 'trunk', 10);
+  const vertices = [];
+  for (let j = 0; j < 9; j++) {
+    const a = twist + j * 2.4,
+      dx = Math.cos(a),
+      dz = Math.sin(a);
+    const point = (t) => [
+      x + dx * t * 2.4,
+      height + 1.5 * Math.sin(t * 2.3) - 1.55 * t * t,
+      z + dz * t * 2.4,
+    ];
+    for (let i = 1; i <= 13; i++) {
+      const t = i / 14,
+        base = point(t),
+        next = point(t + 0.035);
+      for (const side of [-1, 1]) {
+        const span = side * (0.16 + 0.55 * Math.sin(Math.PI * t));
+        vertices.push(
+          ...base,
+          ...next,
+          base[0] + dx * 0.32 - dz * span,
+          base[1] - Math.abs(span) * 0.62,
+          base[2] + dz * 0.32 + dx * span,
+        );
+      }
+    }
+  }
+  const blades = new THREE.BufferGeometry();
+  blades.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  blades.computeVertexNormals();
+  mesh(blades, 'palmFrond', 0, 0, 0);
 }
 function planter(x, z, w = 3, d = 2, rotation = 0) {
   box(x, 0.22, z, w, 0.44, d, 'white', rotation);
@@ -419,9 +481,12 @@ function lettering(text, x, y, z, height, material = 'blue', rotation = 0) {
         beam(points[j - 1], points[j], height * 0.055, material, height * 0.07);
     }
 }
-function building(name, fn) {
+function building(name, fn, [u, v] = [0, 0], rotation = 0, scale = 1) {
   active = new THREE.Group();
   active.name = name;
+  active.position.set(u, 0, v);
+  active.rotation.y = rotation;
+  active.scale.setScalar(scale);
   root.add(active);
   fn();
   // Merge per material so thousands of façade elements remain a handful of draw calls.
@@ -429,6 +494,36 @@ function building(name, fn) {
   for (const object of active.children) {
     object.updateMatrix();
     const geometry = object.geometry.clone().applyMatrix4(object.matrix);
+    const surface = object.material.name;
+    if (Object.hasOwn(campusSurfaces, surface)) {
+      const uv = geometry.attributes.uv,
+        positions = geometry.attributes.position;
+      const tileSize = { paving: 1.1, road: 3.5 }[surface];
+      for (let i = 0; i < uv.count; i++) {
+        if (surface === 'grass') {
+          // One continuous lawn across the entire parcel, including variations
+          // in cover visible from gate A. Keep UVs inside its photographed detail.
+          uv.setXY(i, (positions.getX(i) + 53) / 120, (positions.getZ(i) + 62) / 120);
+        } else if (tileSize) {
+          const normal = geometry.attributes.normal;
+          const vertical = Math.abs(normal.getY(i)) < 0.5;
+          const along =
+            vertical && Math.abs(normal.getX(i)) > Math.abs(normal.getZ(i))
+              ? positions.getZ(i)
+              : positions.getX(i);
+          uv.setXY(
+            i,
+            along / tileSize,
+            (vertical ? positions.getY(i) : positions.getZ(i)) / tileSize,
+          );
+        } else if (surface === 'clippedLeaf') {
+          uv.setXY(i, uv.getX(i) * 15, (1 - uv.getY(i)) * 4);
+        } else uv.setY(i, 1 - uv.getY(i));
+      }
+    }
+    if (!geometry.index) {
+      geometry.setIndex(Array.from({ length: geometry.attributes.position.count }, (_, i) => i));
+    }
     const bucket = buckets.get(object.material) ?? [];
     bucket.push(geometry);
     buckets.set(object.material, bucket);
@@ -443,769 +538,1115 @@ function building(name, fn) {
   }
 }
 
-// Digitized centres in UIT's schematic, transformed into local site axes.
-function plan(px, py) {
-  const dx = px - 90,
-    dy = py - 526;
-  return [(dx * 0.809 + dy * 0.588 - 333) * 0.19, (315 - (dx * 0.588 - dy * 0.809)) * 0.19];
+// A closed horizontal outline, extruded upward from its specified elevation.
+function slab(outline, bottom, height, material) {
+  const shape = new THREE.Shape(outline.map(([u, v]) => new THREE.Vector2(u, -v)));
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
+  geometry.rotateX(-Math.PI / 2);
+  return mesh(geometry, material, 0, bottom, 0);
 }
-const planRotation = Math.atan2(0.588, 0.809);
-function place(name, from, to, scale = 1) {
-  const matrix = new THREE.Matrix4()
-    .makeTranslation(to[0], 0, to[1])
-    .multiply(new THREE.Matrix4().makeRotationY(planRotation))
-    .multiply(new THREE.Matrix4().makeScale(scale, 1, scale))
-    .multiply(new THREE.Matrix4().makeTranslation(-from[0], 0, -from[1]));
-  root.getObjectByName(name).children.forEach((object) => object.geometry.applyMatrix4(matrix));
+
+function arc(center, radius, start, end, segments = 24) {
+  return Array.from({ length: segments + 1 }, (_, i) => {
+    const a = start + ((end - start) * i) / segments;
+    return [center[0] + radius * Math.cos(a), center[1] + radius * Math.sin(a)];
+  });
 }
+
+function sector(center, inner, outer, start, end, y, h, material) {
+  const segments = Math.max(2, Math.ceil(Math.abs(end - start) * 9));
+  return slab(
+    [...arc(center, outer, start, end, segments), ...arc(center, inner, end, start, segments)],
+    y,
+    h,
+    material,
+  );
+}
+
+function innerFacade(radius, from, to, y, height, surface, bays = 1) {
+  const geometry = new THREE.CylinderGeometry(
+    radius,
+    radius,
+    height,
+    Math.ceil((to - from) * 18),
+    1,
+    true,
+    Math.PI / 2 - to,
+    to - from,
+  );
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, (1 - uv.getX(i)) * bays);
+  mesh(geometry, surface, 0, y + height / 2, 0);
+}
+
+// Mitred turns keep each road and its pavement continuous through bends.
+function strip(points, width, y, material) {
+  const normals = points.slice(1).map(([u, v], i) => {
+    const [a, b] = points[i];
+    return new THREE.Vector2(b - v, u - a).normalize();
+  });
+  const edges = [-1, 1].map((side) =>
+    points.map(([u, v], i) => {
+      const before = normals[Math.max(0, i - 1)],
+        after = normals[Math.min(i, normals.length - 1)];
+      const miter = before.clone().add(after).normalize();
+      const offset = (side * width) / (2 * miter.dot(after));
+      return [u + miter.x * offset, v + miter.y * offset];
+    }),
+  );
+  slab([...edges[0], ...edges[1].reverse()], y - 0.06, 0.06, material);
+}
+
 building('Landscape', () => {
-  box(0, -1.9, 0, 128, 3, 126, 'stone');
-  box(0, -0.3, 0, 127.8, 0.3, 125.8, 'grass');
-  const road = (points, width = 4) => {
-    for (let i = 1; i < points.length; i++) {
-      const a = plan(...points[i - 1]),
-        b = plan(...points[i]);
-      const dx = b[0] - a[0],
-        dz = b[1] - a[1];
-      box(
-        (a[0] + b[0]) / 2,
-        0.05,
-        (a[1] + b[1]) / 2,
-        Math.hypot(dx, dz) + width,
-        0.2,
-        width,
-        'road',
-        -Math.atan2(dz, dx),
-      );
-    }
-  };
-  road(
+  slab(boundary, -0.7, 0.64, 'stone');
+  slab(boundary, -0.06, 0.06, 'grass');
+  const ring = arc(places.courtB, 16, 4.87, 1.92, 32);
+  const roads = [
+    { width: 4.6, path: [places.gateA, [27.5, 45], [29.7, 22.5], [40.5, 13]] },
+    {
+      width: 3.4,
+      path: [
+        [29.7, 22.5],
+        [53.3, 2],
+        [55, -0.5],
+        [55.2, -2.5],
+        [54, -5],
+        [28, -35.1],
+      ],
+    },
+    {
+      width: 2.6,
+      path: [
+        [-45.6, 36.7],
+        [-39.7, 37.1],
+        [26.8, 44.2],
+      ],
+    },
+    {
+      width: 2.3,
+      path: [
+        [-47.7, 51.3],
+        [-41.4, -16.6],
+        [-40.8, -18.3],
+        [-39, -19.2],
+        [-8.7, -19.1],
+      ],
+    },
+    {
+      width: 2.6,
+      path: [
+        [-38, -34.5],
+        [-26.6, -20.1],
+        [-24.7, -19.3],
+      ],
+    },
+    {
+      width: 2.9,
+      path: [
+        places.gateB,
+        [28.9, -39.6],
+        [22, -33.5],
+        [15.3, -28],
+        ...ring,
+        [1.6, -0.2],
+        [-9.5, 9.6],
+        [-12.1, 14],
+        [-39.7, 37.1],
+      ],
+    },
+  ];
+  for (const { path, width } of roads) strip(path, width + 1.35, 0.045, 'paving');
+  for (const { path, width } of roads) strip(path, width, 0.08, 'road');
+
+  const walks = [
+    ...promenades,
     [
-      [130, 535],
-      [470, 55],
+      [6.3, 22.5],
+      [3.8, 32.2],
+      [10.6, 40.6],
     ],
-    8,
-  );
-  road([
-    [300, 410],
-    [350, 465],
-    [430, 520],
-    [685, 520],
-    [710, 700],
-    [650, 750],
-    [530, 800],
-    [370, 670],
-    [350, 515],
-  ]);
-  road(
     [
-      [350, 465],
-      [405, 330],
-      [530, 155],
+      [18.3, 19.1],
+      [24, 20],
+      [28.7, 20],
     ],
-    5,
-  );
-  road([
-    [405, 330],
-    [490, 410],
-    [570, 455],
-    [610, 480],
-  ]);
-  road(
     [
-      [570, 155],
-      [560, 340],
-      [575, 445],
-      [650, 445],
-      [785, 460],
+      [7, -17.8],
+      [15.3, -27.5],
+      [24, -34.5],
     ],
-    3,
-  );
-  road(
     [
-      [490, 510],
-      [490, 596],
+      [7, -17.8],
+      [20.2, -21.2],
+      [29.2, -29.2],
     ],
-    3,
-  );
-  road(
     [
-      [475, 575],
-      [665, 575],
-      [710, 615],
+      [18.6, 1.8],
+      [30.8, -8.5],
+      [35.1, -12.2],
     ],
-    3,
+    [
+      [31.1, 15.1],
+      [28, 8.9],
+      [25, 6.1],
+    ],
+  ];
+  for (const path of walks) strip(path, 1.5, 0.115, 'paving');
+  slab(
+    [
+      [22.2, 17],
+      [28.8, 11.8],
+      [35.6, 16],
+      [30.7, 21.5],
+      [23, 20.3],
+    ],
+    0,
+    0.135,
+    'paving',
   );
-  road([
-    [710, 615],
-    [760, 615],
-    // End inside gate B; the old endpoint projected beyond the campus island.
-    [775, 690],
-  ]);
-  const plaza = plan(697, 547);
-  cylinder(plaza[0], 0.17, plaza[1], 12.3, 0.14, 'paving', 64);
-  cylinder(plaza[0], 0.28, plaza[1], 6, 0.06, 'stone', 64);
-  box(-48, 0.03, 20, 30, 0.12, 7, 'road');
+  slab(
+    [
+      [12, -11.8],
+      [22.7, -13.8],
+      [26.1, -8],
+      [18.1, -1.5],
+    ],
+    0,
+    0.12,
+    'paving',
+  );
+  slab(
+    [
+      [-45.8, 39],
+      [26.6, 46.5],
+      [13, 50.8],
+      [-47.1, 45.2],
+    ],
+    0,
+    0.07,
+    'road',
+  );
+  slab(
+    [
+      [-42.4, -30.2],
+      [-37.7, -34.1],
+      [-28.6, -21],
+      [-41.5, -20.1],
+    ],
+    0,
+    0.07,
+    'paving',
+  );
 });
 
-building('E_glass_tower', () => {
-  const x = -28,
-    z = 13,
-    w = 24,
-    d = 12,
-    h = 42;
-  box(x, h / 2, z, w, h, d, 'glass');
-  box(x, 1.8, z + 0.2, w + 1, 3.6, d + 0.6, 'stone');
-  for (let level = 1; level <= 11; level++) {
-    const y = level * 3.6;
-    box(x, y, z + d / 2 + 0.05, w + 0.3, 0.24, 0.25, 'frame');
-    box(x, y, z - d / 2 - 0.05, w + 0.3, 0.24, 0.25, 'frame');
-    for (let col = 0; col < 12; col++) {
-      const xx = x - w / 2 + 1 + col * 2;
-      box(xx, y - 1.7, z + d / 2 + 0.06, 0.12, 3.4, 0.18, 'frame');
-      box(
-        xx,
-        y - 2.7,
-        z + d / 2 + 0.08,
-        1.78,
-        1.05,
-        0.12,
-        (level + col) % 4 === 0 ? 'glassDark' : 'glass',
-      );
-    }
-    box(x + w / 2 + 0.05, y, z, 0.24, 0.24, d, 'frame');
-  }
-  // Rounded white circulation core visible in UIT's front façade.
-  cylinder(x - 15, 21.5, z, 3.5, 43, 'white', 24);
-  for (let i = 0; i < 11; i++) {
-    box(x - 15, 3 + i * 3.6, z + 3.46, 1.8, 1.2, 0.18, 'blue');
-    box(x + 14, 2.5 + i * 3.6, z, 3.5, 0.35, d + 0.5, 'white');
-    box(x + 15.2, 3.8 + i * 3.6, z, 0.3, 2.4, d + 0.5, 'frame');
-    box(x + 14, 3.5 + i * 3.6, z + (i % 2 ? 1.7 : -1.7), 2.7, 0.35, 7, 'stone').rotation.x =
-      i % 2 ? -0.37 : 0.37;
-  }
-  box(x, 42.2, z, w + 1, 0.5, d + 1, 'white');
-  box(x, 43, z, w - 2, 1, d - 2, 'roof');
-  box(x, 4, z + 8, 16, 0.45, 5, 'white');
-  for (const xx of [-34, -22]) cylinder(xx, 2, z + 9.2, 0.38, 4, 'silver', 12);
-  steps(x, z + 11.5, 9, 10, 0.17);
-  for (const side of [-1, 1]) {
-    lettering(
-      'TRUONG DAI HOC CONG NGHE THONG TIN',
-      x,
-      43.6,
-      z + side * 6.6,
-      0.85,
-      'blue',
-      side === 1 ? 0 : Math.PI,
-    );
-    for (const xx of [-35, -21]) box(xx, 43.3, z + side * 6.4, 0.1, 1.5, 0.1, 'silver');
-  }
-  for (let i = 0; i < 6; i++) box(x - 5 + i * 2, 1.8, z + 6.37, 1.65, 3.1, 0.12, 'glassDark');
-});
-
-building('A_teaching_block', () => {
-  for (const [px, py, r] of [
-    [492, 445, 11.5],
-    [514, 350, 7.5],
-  ]) {
-    const [x, z] = plan(px, py);
-    cylinder(x, 5.25, z, r, 10.5, 'skyBlue', 8);
-    cylinder(x, 0.35, z, r + 0.1, 0.7, 'stone', 8);
-    for (let floor = 0; floor < 3; floor++) {
-      cylinder(x, 3.4 + floor * 3.4, z, r + 0.5, 0.35, 'white', 8);
-      for (let side = 0; side < 8; side++) {
-        const a = (side * Math.PI) / 4;
+// Ring windows and recessed slab edges follow the actual footprint on every side.
+function scaledOutline(outline, scale) {
+  return outline.map(([u, v]) => [u * scale, v * scale]);
+}
+function bandedBlock(outline, floors, pitch, roofMaterial, wallMaterial = 'stone') {
+  slab(scaledOutline(outline, 1.04), 0.07, 0.18, 'paving');
+  slab(scaledOutline(outline, 0.97), 0.25, floors * pitch, 'glass');
+  for (let level = 0; level < floors; level++) {
+    const y = 0.25 + level * pitch;
+    slab(outline, y, pitch * 0.4, wallMaterial);
+    slab(outline, y + pitch * 0.4, 0.07, 'uitBlue');
+    for (let i = 0; i < outline.length; i++) {
+      const [u, v] = outline[i];
+      const [a, b] = outline[(i + 1) % outline.length];
+      const bays = Math.ceil(Math.hypot(a - u, b - v) / 1.45);
+      for (let j = 0; j < bays; j++) {
+        const t = j / bays;
         box(
-          x + Math.sin(a) * (r * 0.925),
-          1.5 + floor * 3.4,
-          z + Math.cos(a) * (r * 0.925),
-          r * 0.6,
-          2.1,
-          0.15,
-          'silver',
-          a,
+          (u + (a - u) * t) * 0.972,
+          y + pitch * 0.72,
+          (v + (b - v) * t) * 0.972,
+          0.075,
+          pitch * 0.56,
+          0.075,
+          'frame',
         );
-        for (let slat = 0; slat < 8; slat++)
+      }
+    }
+  }
+  const top = 0.25 + floors * pitch;
+  slab(scaledOutline(outline, 1.025), top, 0.22, 'white');
+  slab(scaledOutline(outline, 1.018), top + 0.22, 0.11, roofMaterial);
+}
+
+const aOutline = [
+  [-2.6, -11.2],
+  [2.7, -11.2],
+  [4.4, -9.6],
+  [4.5, -7.8],
+  [8.1, -3.9],
+  [10.4, -3.8],
+  [11.4, -2.6],
+  [11.4, 2.9],
+  [10.1, 4],
+  [8.1, 4],
+  [4, 8],
+  [3.9, 10.1],
+  [2.6, 11.2],
+  [-2.5, 11.2],
+  [-4.1, 9.6],
+  [-4.1, 8.1],
+  [-8.2, 4.1],
+  [-11.3, 4],
+  [-11.4, -3.5],
+  [-8.1, -4],
+  [-4.1, -8],
+  [-4.1, -9.6],
+];
+function aWing(name, center, radius, height) {
+  building(
+    name,
+    () => {
+      const outline = scaledOutline(aOutline, radius);
+      bandedBlock(outline, 3, height, 'mintRoof', 'facadeBlue');
+      // The photographed frontage has recessed louvre panels separated by blue
+      // concrete piers, with a thin projecting ledge casting shade above each bay.
+      for (let i = 0; i < outline.length; i++) {
+        const [u, v] = outline[i],
+          [a, b] = outline[(i + 1) % outline.length];
+        const length = Math.hypot(a - u, b - v),
+          rotation = -Math.atan2(b - v, a - u);
+        box(
+          (u + a) * 0.508,
+          0.71 + 3 * height,
+          (v + b) * 0.508,
+          length * 1.018,
+          0.24,
+          0.14,
+          'stone',
+          rotation,
+        );
+        if (length < 2.4) continue;
+        const bays = Math.max(1, Math.round(length / 1.5));
+        for (let level = 0; level < 3; level++) {
+          const y = 0.25 + level * height;
           box(
-            x + Math.sin(a) * (r * 0.925 + 0.1),
-            0.55 + floor * 3.4 + slat * 0.27,
-            z + Math.cos(a) * (r * 0.925 + 0.1),
-            r * 0.62,
-            0.075,
-            0.14,
-            'white',
-            a,
+            (u + a) * 0.505,
+            y + 0.96 * height,
+            (v + b) * 0.505,
+            length,
+            0.105,
+            0.26,
+            'aBlue',
+            rotation,
           );
+          for (let bay = 0; bay < bays; bay++) {
+            const t = (bay + 0.5) / bays;
+            if (level === 0 && i === 12 && bay === Math.floor(bays / 2)) continue;
+            box(
+              (u + (a - u) * t) * 0.987,
+              y + 0.67 * height,
+              (v + (b - v) * t) * 0.987,
+              (length / bays) * 0.86,
+              0.51 * height,
+              0.12,
+              'aLouvres',
+              rotation,
+            );
+          }
+        }
       }
-      cylinder(x, 3.15 + floor * 3.4, z, r + 0.2, 0.35, 'uitBlue', 8);
+      if (name === 'A_teaching_block') {
+        // Projecting entrance canopy, blue piers and raised threshold in photo 19.
+        const front = 11.2;
+        mesh(new THREE.PlaneGeometry(4.0, 1.18), 'aLobby', 0, 0.84, front + 0.07);
+        for (const side of [-1, 1]) {
+          box(side * 2.12, 0.9, front + 0.4, 0.3, 1.34, 0.96, 'facadeBlue');
+          box(side * 2.66, 0.21, front + 1.15, 0.73, 0.33, 2.4, 'stone');
+          box(side * 2.66, 0.42, front + 1.15, 0.62, 0.19, 2.24, 'clippedLeaf');
+        }
+        box(0, 1.6, front + 0.89, 4.88, 0.22, 1.96, 'silver');
+        box(0, 0.2, front + 0.66, 4.42, 0.2, 1.45, 'graphite');
+        steps(0, front + 2.04, 4.45, 3, 0.09, 0, 'graphite');
+        box(0, 0.055, front + 3.26, 4.6, 0.085, 2.45, 'paving');
+      }
+      const top = 0.59 + 3 * height;
+      cylinder(0, top, 0, 3.65 * radius, 0.065, 'white', 40);
+      // Geometric campus lettering sits flat on each of the two mint roofs.
+      const mark = active.children.length;
+      lettering('UIT', 0, -0.78 * radius, 0, 1.85 * radius, 'blue');
+      const flat = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
+      for (const stroke of active.children.slice(mark)) {
+        stroke.applyMatrix4(flat);
+        stroke.position.y += top + 0.06;
+      }
+    },
+    center,
+  );
+}
+aWing('A_teaching_block', places.hallA, 1, 1.19);
+aWing('A_library', places.library, 0.68, 0.92);
+building(
+  'A_connecting_wing',
+  () => {
+    for (let i = 0; i < 3; i++) {
+      box(0, 0.69 + i * 0.93, 0, 8.5, 0.86, 3.1, 'glass');
+      box(0, 1.05 + i * 0.93, 0, 8.6, 0.31, 3.35, 'stone');
     }
-    for (let side = 0; side < 8; side += 2) {
-      const a = (side * Math.PI) / 4;
-      cylinder(x + Math.sin(a) * r, 5.3, z + Math.cos(a) * r, 0.23, 10.6, 'silver', 8);
-    }
-    box(x - r, 1.5, z, 0.2, 2.7, r * 0.8, 'glassDark');
-    box(x - r - 1, 3.05, z, 2.8, 0.28, r * 0.85, 'silver');
-    steps(x - r - 2.4, z, r * 0.8, 5, 0.16, -Math.PI / 2);
-    cylinder(x, 10.8, z, r + 0.8, 0.5, 'roof', 8);
-  }
-  const [x, z] = plan(506, 392);
-  box(x, 5.2, z, 5, 10.4, 9, 'skyBlue', planRotation);
-});
+    box(0, 3.13, 0, 8.8, 0.25, 3.5, 'mintRoof');
+  },
+  [2.7, 18.8],
+  0.51,
+);
 
-building('B_curved_courtyard', () => {
-  // Faceted curved teaching wings: B's recognizable stepped amphitheatre shape.
-  const centerX = 31,
-    centerZ = -10,
-    r = 24,
-    sections = 13;
-  for (let i = 0; i < sections; i++) {
-    const a = Math.PI * (0.12 + (i / (sections - 1)) * 0.76);
-    const x = centerX + Math.cos(a) * r,
-      z = centerZ - Math.sin(a) * r;
-    const angle = a - Math.PI / 2;
-    const floors = i < 2 || i > 10 ? 5 : 6;
-    const normal = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
-    // Recess the solid classrooms; the inner ring is a genuinely open gallery.
-    box(
-      x - normal.x * 1.2,
-      floors * 1.65,
-      z - normal.z * 1.2,
-      6.5,
-      floors * 3.3,
-      7.2,
-      'skyBlue',
-      angle,
-    );
-    box(x, 0.3, z, 6.5, 0.6, 10, 'courtGreen', angle);
-    for (let floor = 0; floor < floors; floor++) {
-      const inward = new THREE.Vector3(0, 0, 5.1).applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
-      box(x, 0.16 + floor * 3.3, z, 6.6, 0.3, 10.4, 'white', angle);
+building(
+  'B_curved_courtyard',
+  () => {
+    const center = [0, 0],
+      start = 1.13,
+      end = 3.98,
+      inner = 6.2,
+      outer = 13.25,
+      pitch = 1.04;
+    const floors = 8;
+    for (const angle of [start, end]) {
+      const r = (inner + outer) / 2;
+      const x = r * Math.cos(angle),
+        z = r * Math.sin(angle);
+      const side = angle === start ? -1 : 1;
       box(
-        x + normal.x * 2.48,
-        1.5 + floor * 3.3,
-        z + normal.z * 2.48,
-        2.8,
-        2.4,
-        0.12,
-        'glassDark',
-        angle,
+        x,
+        0.25 + (floors * pitch) / 2,
+        z,
+        outer - inner,
+        floors * pitch,
+        0.19,
+        'facadeBlue',
+        -angle,
       );
-      for (const xx of [-2.9, 2.9]) {
-        const offset = new THREE.Vector3(xx, 0, 5).applyAxisAngle(
-          new THREE.Vector3(0, 1, 0),
-          angle,
-        );
-        box(x + offset.x, 1.65 + floor * 3.3, z + offset.z, 0.25, 3.3, 0.3, 'white', angle);
+      for (let floor = 0; floor < floors; floor++) {
+        for (const offset of [-2.2, 0, 2.2]) {
+          const u = (r + offset) * Math.cos(angle) - side * 0.11 * Math.sin(angle);
+          const v = (r + offset) * Math.sin(angle) + side * 0.11 * Math.cos(angle);
+          box(u, 0.88 + floor * pitch, v, 0.94, 0.49, 0.08, 'glassDark', -angle);
+        }
       }
-      for (const y of [0.55, 1.05])
-        box(x + inward.x, y + floor * 3.3, z + inward.z, 6.2, 0.065, 0.07, 'silver', angle);
-      for (let rail = -2.7; rail <= 2.8; rail += 0.9) {
-        const offset = new THREE.Vector3(rail, 0, 5.1).applyAxisAngle(
-          new THREE.Vector3(0, 1, 0),
-          angle,
-        );
-        box(x + offset.x, 0.65 + floor * 3.3, z + offset.z, 0.045, 1.1, 0.055, 'silver', angle);
+    }
+    sector(center, inner - 0.3, outer + 0.55, start, end, 0.08, 0.18, 'paving');
+    sector(center, inner + 1.1, outer - 0.36, start, end, 0.26, floors * pitch, 'glassDark');
+    for (let level = 0; level < floors; level++) {
+      const y = 0.26 + level * pitch;
+      sector(center, inner, outer, start, end, y, 0.21, 'stone');
+      sector(center, inner, inner + 0.09, start, end, y + 0.48, 0.05, 'mullion');
+      innerFacade(inner + 1.08, start, end, y + 0.21, pitch - 0.21, 'galleryRear', 13);
+      for (const [u, v] of arc(center, inner + 0.025, start, end, 54)) {
+        box(u, y + 0.34, v, 0.027, 0.28, 0.027, 'mullion');
       }
-      box(x + inward.x, 3.1 + floor * 3.3, z + inward.z, 6.6, 0.22, 0.6, 'uitBlue', angle);
-      const back = new THREE.Vector3(0, 0, -4.85).applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
-      box(x + back.x, 1.7 + floor * 3.3, z + back.z, 3.4, 1.6, 0.12, 'white', angle);
-      box(
-        x + back.x * 1.01,
-        1.7 + floor * 3.3,
-        z + back.z * 1.01,
-        2.95,
-        1.3,
-        0.12,
+      sector(center, outer - 0.34, outer - 0.14, start, end, y + 0.19, 0.25, 'facadeBlue');
+      sector(center, outer - 0.12, outer + 0.02, start, end, y + 0.4, 0.09, 'uitBlue');
+      for (const [r, bays] of [
+        [inner + 0.1, 12],
+        [outer - 0.3, 34],
+      ]) {
+        for (const [u, v] of arc(center, r, start, end, bays))
+          cylinder(u, y + pitch * 0.59, v, 0.095, pitch * 0.82, 'stone', 6);
+      }
+    }
+    const top = 0.26 + floors * pitch;
+    // The courtyard photograph shows tall pale stair cores between gallery bays.
+    for (const angle of [1.42, 2.28, 3.18, 3.82]) {
+      const halfWidth = angle === 2.28 ? 0.28 : 0.23;
+      sector(
+        center,
+        inner - 0.16,
+        inner + 1.2,
+        angle - halfWidth,
+        angle + halfWidth,
+        0.19,
+        top + (angle === 2.28 ? 0.46 : 0.32),
+        'facadeBlue',
+      );
+      sector(
+        center,
+        inner - 0.19,
+        inner + 0.1,
+        angle - halfWidth,
+        angle + halfWidth,
+        0.18,
+        0.47,
+        'plinthGreen',
+      );
+      // The middle core has a stack of inset windows beside the glazed stairwell.
+      if (angle === 2.28) {
+        innerFacade(
+          inner - 0.23,
+          angle - halfWidth,
+          angle + halfWidth,
+          0.19,
+          top + 0.46,
+          'innerCore',
+        );
+        continue;
+      }
+      const windowAngle = angle + 0.12;
+      sector(
+        center,
+        inner - 0.23,
+        inner - 0.17,
+        windowAngle - 0.035,
+        windowAngle + 0.035,
+        0.34,
+        top - 0.15,
         'glassDark',
-        angle,
+      );
+      for (let floor = 1; floor <= floors; floor++)
+        sector(
+          center,
+          inner - 0.25,
+          inner - 0.19,
+          windowAngle - 0.036,
+          windowAngle + 0.036,
+          floor * pitch,
+          0.065,
+          'frame',
+        );
+      for (const offset of [-0.035, 0, 0.035])
+        sector(
+          center,
+          inner - 0.25,
+          inner - 0.19,
+          windowAngle + offset - 0.002,
+          windowAngle + offset + 0.002,
+          0.34,
+          top - 0.15,
+          'frame',
+        );
+    }
+    // Broad piers break the outer ribbon into classroom bays. The inner face
+    // remains an open gallery overlooking the stepped stage.
+    for (let i = 0; i <= 32; i++) {
+      const angle = start + ((end - start) * i) / 32;
+      box(
+        Math.cos(angle) * (outer - 0.3),
+        top / 2,
+        Math.sin(angle) * (outer - 0.3),
+        0.48,
+        top,
+        0.23,
+        'facadeBlue',
+        Math.PI / 2 - angle,
       );
     }
-    if ([2, 6, 10].includes(i)) {
-      box(
-        x + normal.x * 4.5,
-        floors * 1.65,
-        z + normal.z * 4.5,
-        1.4,
-        floors * 3.3,
-        1.25,
-        'white',
-        angle,
+    sector(center, inner - 0.07, outer + 0.12, start, end, top, 0.19, 'roof');
+    for (let i = 0; i < 5; i++) {
+      const from = start + (i * (end - start)) / 5 + 0.04,
+        to = from + 0.28;
+      sector(center, inner + 1.3, outer - 1, from, to, top + 0.18, 0.2, 'white');
+      for (let rib = 0; rib <= 5; rib++) {
+        const a = from + ((to - from) * rib) / 5;
+        beam(
+          [Math.cos(a) * (outer - 3), top + 0.46, Math.sin(a) * (outer - 3)],
+          [Math.cos(a) * (outer - 0.9), top + 0.28, Math.sin(a) * (outer - 0.9)],
+          0.065,
+          'uitBlue',
+        );
+      }
+    }
+    for (let i = 0; i < 5; i++)
+      sector(
+        center,
+        3.15 + i * 0.61,
+        3.81 + i * 0.61,
+        start - 0.08,
+        end + 0.13,
+        0,
+        0.15 + i * 0.13,
+        'paving',
       );
-      box(
-        x + normal.x * 5.15,
-        floors * 1.65,
-        z + normal.z * 5.15,
+    cylinder(0, 0.16, 0, 2.15, 0.26, 'paving', 48);
+    // Low planted bed at the foot of the courtyard terraces.
+    const hedge = new THREE.SphereGeometry(1, 64, 16);
+    const hedgePoints = hedge.attributes.position;
+    for (let i = 0; i < hedgePoints.count; i++) {
+      const t = hedgePoints.getX(i);
+      const angle = -0.55 + 1.45 * t;
+      const radius = 1.85 - 0.44 * hedgePoints.getZ(i);
+      const crest = 0.23 + 0.055 * Math.cos(14 * t) + 0.025 * Math.sin(31 * t);
+      hedgePoints.setXYZ(
+        i,
+        radius * Math.cos(angle),
+        0.34 + crest * hedgePoints.getY(i),
+        radius * Math.sin(angle),
+      );
+    }
+    hedge.computeVertexNormals();
+    mesh(hedge, 'clippedLeaf', 0, 0, 0);
+  },
+  places.courtB,
+);
+
+building(
+  'E_glass_tower',
+  () => {
+    const x = 0,
+      z = 0,
+      w = 24,
+      d = 12,
+      h = 42;
+    const glazing = box(x, h / 2, z, w, h, d, 'towerGlass');
+    const glassUV = glazing.geometry.attributes.uv;
+    for (let i = 0; i < glassUV.count; i++)
+      glassUV.setXY(i, glassUV.getX(i) * 4, glassUV.getY(i) * 5.5);
+    box(x, 0.86, z + 0.2, w + 1, 1.72, d + 0.6, 'graphite');
+    for (let bay = 0; bay <= 14; bay++)
+      box(-w / 2 + (w * bay) / 14, h / 2, d / 2 + 0.075, 0.072, h, 0.085, 'mullion');
+    for (let level = 1; level <= 11; level++) {
+      const y = level * 3.6;
+      box(x, y - 1.5, d / 2 + 0.08, w, 0.06, 0.1, 'mullion');
+      box(x, y, z + d / 2 + 0.05, w + 0.3, 0.24, 0.25, 'frame');
+      box(x, y, z - d / 2 - 0.05, w + 0.3, 0.24, 0.25, 'frame');
+      box(x + w / 2 + 0.05, y, z, 0.24, 0.24, d, 'frame');
+    }
+    for (const end of [-1, 1]) {
+      box(x + end * (w / 2 - 0.18), h / 2, z + d / 2 + 0.08, 0.38, h, 0.21, 'white');
+    }
+    // Rounded white circulation core visible in UIT's front façade.
+    cylinder(x - 15, 21.5, z, 3.5, 43, 'white', 24);
+    for (let i = 0; i < 11; i++) {
+      box(x - 15, 3 + i * 3.6, z + 3.46, 1.8, 1.2, 0.18, 'blue');
+      box(x + 14, 2.5 + i * 3.6, z, 3.5, 0.35, d + 0.5, 'white');
+      box(x + 15.2, 3.8 + i * 3.6, z, 0.3, 2.4, d + 0.5, 'frame');
+      box(x + 14, 3.5 + i * 3.6, z + (i % 2 ? 1.7 : -1.7), 2.7, 0.35, 7, 'stone').rotation.x =
+        i % 2 ? -0.37 : 0.37;
+    }
+    box(x, 42.2, z, w + 1, 0.5, d + 1, 'white');
+    box(x, 43, z, w - 2, 1, d - 2, 'roof');
+    box(x, 6.6, z + 7.2, 22, 0.42, 2.8, 'silver');
+    for (const xx of [-9, -3, 3, 9]) cylinder(xx, 3.3, z + 8.1, 0.31, 6.6, 'silver', 16);
+    steps(x, z + 11.5, 5.4, 10, 0.17, 0, 'graphite');
+    for (const side of [-1, 1]) {
+      beam([side * 2.82, 0.85, 11.6], [side * 2.82, 2.48, 8.45], 0.1, 'silver');
+      palm(side * 4.6, 9.65, 4.2, side * 0.7);
+      cylinder(side * 4.7, 0.65, 11.2, 0.14, 1.3, 'trunk', 8);
+      const clippedShrub = new THREE.LatheGeometry(
+        [
+          [0, 0],
+          [0.96, 0.12],
+          [1.22, 0.38],
+          [1.26, 0.7],
+          [1.04, 1.51],
+          [0.68, 2.23],
+          [0.24, 2.58],
+          [0, 2.61],
+        ].map(([radius, y]) => new THREE.Vector2(radius, y)),
+        16,
+      );
+      mesh(clippedShrub, 'clippedLeaf', side * 4.7, 0.65, 11.2);
+    }
+    for (const side of [-1, 1]) {
+      lettering(
+        'TRUONG DAI HOC CONG NGHE THONG TIN',
+        x,
+        43.6,
+        z + side * 6.6,
         0.85,
-        floors * 3.3 - 0.6,
-        0.12,
-        'glass',
-        angle,
+        'blue',
+        side === 1 ? 0 : Math.PI,
       );
-      for (let floor = 1; floor < floors; floor++)
-        box(x + normal.x * 5.22, floor * 3.3, z + normal.z * 5.22, 1, 0.12, 0.08, 'white', angle);
+      for (const xx of [-7, 7]) box(xx, 43.3, z + side * 6.4, 0.1, 1.5, 0.1, 'silver');
     }
-    box(x, floors * 3.3 + 0.2, z, 6.8, 0.4, 10.5, 'roof', angle);
-  }
-});
+    mesh(new THREE.PlaneGeometry(5.5, 2.85), 'entrance', x, 3.1, z + 6.2);
+    box(x, 1.58, z + 7.35, 5.6, 0.24, 2.4, 'graphite');
+    for (const side of [-1, 1]) box(side * 2.81, 2.98, z + 6.85, 0.12, 2.56, 1.3, 'silver');
+    box(x, 4.56, z + 6.85, 5.7, 0.16, 1.3, 'silver');
+  },
+  places.towerE,
+  -0.86,
+  0.36,
+);
 
-building('C_long_teaching_wing', () => {
-  const x = -32,
-    z = -36;
-  // Open central atrium with two teaching wings, rather than hiding the pond in a solid box.
-  for (const side of [-1, 1]) {
-    box(x + side * 14.5, 5.2, z, 18, 10.4, 10, 'skyBlue');
-    box(x + side * 14.5, 10.8, z, 19, 0.5, 12, 'roof');
-  }
-  box(x, 5.2, z - 4.3, 11, 10.4, 1.4, 'skyBlue');
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 15; col++) {
-      if (col >= 6 && col <= 8) continue;
-      box(x - 21.8 + col * 3.1, 1.6 + row * 3.4, z + 5.06, 2.1, 2.1, 0.12, 'glassDark');
-      box(x - 23 + col * 3.2, 5.2, z + 6.2, 0.32, 10.4, 0.4, 'blue');
+building(
+  'C_long_teaching_wing',
+  () => {
+    const pitch = 1.14;
+    for (const [u, length] of [
+      [-12.2, 9.2],
+      [5.5, 15.8],
+      [16.5, 5.2],
+    ]) {
+      box(u, 1.8, 0, length, 3.6, 4.7, 'stone');
+      for (const side of [-1, 1]) {
+        for (let floor = 0; floor < 3; floor++) {
+          const y = 0.35 + floor * pitch;
+          const bays = Math.round(length / 1.5);
+          for (let bay = 0; bay < bays; bay++) {
+            const x = u - length / 2 + ((bay + 0.5) * length) / bays;
+            box(x, y + 0.54, side * 2.37, 0.95, 0.67, 0.09, 'glassDark');
+          }
+          box(u, y, side * 2.65, length + 0.16, 0.15, 1, 'white');
+          box(u, y + 0.19, side * 3.11, length, 0.11, 0.12, 'uitBlue');
+        }
+        for (let x = u - length / 2 + 0.25; x < u + length / 2; x += 2.8)
+          box(x, 1.9, side * 3.08, 0.15, 3.65, 0.15, 'uitBlue');
+      }
+      box(u, 3.72, 0, length + 0.2, 0.19, 6.3, 'mintRoof');
     }
-    for (const side of [-1, 1])
-      box(x + side * 14.5, 3.3 + row * 3.4, z + 5.9, 19, 0.3, 2.2, 'white');
-    box(x, 3.3 + row * 3.4, z - 3.6, 11, 0.25, 2, 'white');
-    for (const side of [-1, 1])
-      box(x + side * 14.5, 1.6 + row * 3.4, z - 5.05, 16, 1.9, 0.15, 'glassDark');
-  }
-  box(x, 4.1, z + 6.1, 12, 0.45, 3.5, 'white');
-  for (const side of [-1, 1]) box(x + side * 5.1, 2, z + 7, 0.5, 4, 0.5, 'uitBlue');
-  steps(x, z + 8.4, 11, 5, 0.16);
-  const rim = cylinder(x, 0.26, z, 2.6, 0.5, 'silver', 32);
-  rim.scale.set(1.75, 1, 0.9);
-  const water = cylinder(x, 0.53, z, 2.35, 0.06, 'water', 32);
-  water.scale.set(1.75, 1, 0.9);
-  for (const [xx, zz, r] of [
-    [0, 0, 1.1],
-    [-1, 0.4, 0.7],
-    [0.8, -0.5, 0.6],
-  ]) {
-    mesh(new THREE.ConeGeometry(r, r * 2.4, 5), 'stone', x + xx, 0.5 + r, z + zz);
-    mesh(new THREE.IcosahedronGeometry(r * 0.7, 0), 'leaf', x + xx, 1.1 + r, z + zz);
-  }
-});
+    // Galleries on either side leave the planted atrium open to the sky.
+    for (const side of [-1, 1]) {
+      for (let floor = 1; floor <= 3; floor++) {
+        box(-5.15, floor * pitch, side * 2.65, 5.7, 0.17, 1.44, 'white');
+        box(-5.15, floor * pitch + 0.22, side * 2, 5.7, 0.35, 0.13, 'facadeBlue');
+      }
+      for (const u of [-7.2, -3.1]) box(u, 1.85, side * 2.09, 0.22, 3.7, 0.25, 'uitBlue');
+    }
+    const pool = cylinder(-5.15, 0.18, 0, 1.62, 0.28, 'graphite', 32);
+    pool.scale.z = 0.64;
+    const water = cylinder(-5.15, 0.33, 0, 1.44, 0.04, 'water', 32);
+    water.scale.z = 0.61;
+    for (const [du, dv, size] of [
+      [-0.4, 0, 0.58],
+      [0.25, -0.15, 0.72],
+      [0.5, 0.24, 0.32],
+    ]) {
+      mesh(new THREE.DodecahedronGeometry(size), 'graphite', -5.15 + du, 0.56, dv);
+      mesh(new THREE.IcosahedronGeometry(size * 0.75, 0), 'leaf', -5.15 + du, 0.86, dv);
+    }
+    {
+      const u = 16.4,
+        w = 3.2;
+      box(u, 1.94, 0, w, 3.88, 6.85, 'skyBlue');
+      for (let floor = 0; floor < 3; floor++) {
+        box(u, 0.78 + floor * pitch, 3.46, w - 0.7, 0.68, 0.08, 'glass');
+        box(u, 1.02 + floor * pitch, -3.46, w - 0.7, 0.2, 0.08, 'uitBlue');
+      }
+      box(u, 3.99, 0, w + 0.32, 0.18, 7.12, 'terracotta');
+    }
+    steps(-5.1, 4.05, 4.4, 3, 0.11);
+  },
+  places.wingC,
+  -0.86,
+);
 
-building('Student_services', () => {
-  box(55, 2.5, 25, 12, 5, 9, 'skyBlue');
-  box(55, 5.2, 25, 13, 0.4, 10, 'white');
-  for (let i = 0; i < 5; i++) box(50.5 + i * 2.2, 2.7, 29.6, 1.5, 2.6, 0.12, 'glassDark');
-});
+function lowHall(name, center, width, depth, angle, roof) {
+  building(
+    name,
+    () => {
+      box(0, 0.75, 0, width, 1.5, depth, 'stone');
+      for (const side of [-1, 1]) {
+        for (let u = -width / 2 + 0.8; u < width / 2 - 0.3; u += 1.25)
+          box(u, 0.86, side * (depth / 2 + 0.02), 0.87, 0.75, 0.08, 'glassDark');
+        box(0, 1.34, side * (depth / 2 + 0.08), width, 0.1, 0.18, 'uitBlue');
+      }
+      box(0, 1.58, 0, width + 0.3, 0.15, depth + 0.3, roof);
+    },
+    center,
+    angle,
+  );
+}
+lowHall('D_student_union', places.hallD, 8.6, 4.75, -0.44, 'roof');
+lowHall('Canteen_and_student_dining', [17.7, -34.8], 8.2, 3.3, 0.7, 'shelterBlue');
 
-building('Trees_and_paths', () => {
-  let seed = 83;
-  const rand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  };
-  function tree(x, z, size = 1) {
-    cylinder(x, 1.5 * size, z, 0.26 * size, 3 * size, 'trunk', 6);
-    mesh(
-      new THREE.IcosahedronGeometry(2.1 * size, 1),
-      rand() > 0.5 ? 'leaf' : 'leafLight',
-      x,
-      4.2 * size,
-      z,
-    );
-    mesh(
-      new THREE.IcosahedronGeometry(1.8 * size, 1),
-      'leafLight',
-      x + size,
-      3.7 * size,
-      z + size * 0.5,
-    );
-  }
-  for (let i = 0; i < 20; i++) {
-    const z = -54 + i * 5.7;
-    if (Math.abs(z - 20) > 10) tree(-59, z, 0.8 + rand() * 0.45);
-    if (Math.abs(z - 7) > 10) tree(59, z, 0.8 + rand() * 0.45);
-  }
-  for (let i = 0; i < 18; i++) {
-    const x = -55 + i * 6.4;
-    tree(x, -57, 0.8 + rand() * 0.3);
-    tree(x, 57, 0.8 + rand() * 0.3);
-  }
-  for (const [x, z] of [
-    [-40, 5],
-    [-38, 38],
-    [4, -50],
-    [18, -39],
-    [-23, 50],
-    [-10, 47],
-  ])
-    tree(x, z);
-  for (const [x, z] of [
-    [-48, 4],
-    [-37, -7],
-    [-34, 30],
-    [-41, 43],
-    [-22, -34],
-    [2, -35],
-    [6, -46],
-    [43, 46],
-    [49, 33],
-    [-8, 47],
-    [56, 40],
-    [39, 7],
-    [17, -29],
-  ])
-    tree(x, z, 0.9 + rand() * 0.4);
-});
+building(
+  'Student_services',
+  () => {
+    // The low salmon-roofed building by the courts has a rounded end and rear wing.
+    const outline = [
+      [-6, -2],
+      [-2, -6],
+      [-1.5, -9.7],
+      [4.2, -9.7],
+      [4.2, -4.6],
+      [5.7, -2.5],
+      ...arc([3.1, 1.7], 4.3, -0.65, 2.18, 16),
+      [-2.8, 5.7],
+      [-6.5, 1.7],
+    ];
+    bandedBlock(outline, 3, 0.98, 'terracotta');
+  },
+  places.services,
+  -0.09,
+);
 
 building('Gate_A_and_UIT_landmark', () => {
-  for (const z of [10, 30]) {
-    box(-61, 1.7, z, 1.1, 3.4, 1.1, 'sandstone');
-    box(-61, 3.45, z, 1.35, 0.2, 1.35, 'white');
-  }
-  // Folded sliding leaves leave the main entrance open, as in the reference photograph.
-  for (const start of [10.6, 24]) {
-    for (let i = 0; i < 7; i++) {
-      const z = start + i * 0.8;
-      beam([-61, 0.3, z], [-61, 1.8, z + 0.8], 0.065, 'silver');
-      beam([-61, 1.8, z], [-61, 0.3, z + 0.8], 0.065, 'silver');
-      cylinder(-61, 0.95, z, 0.035, 1.7, 'silver', 6);
+  const [u, v] = places.gateA;
+  for (const side of [-1, 1]) {
+    const post = u + side * 4.5;
+    box(post, 0.76, v - 0.65, 0.42, 1.52, 0.48, 'sandstone');
+    box(post, 1.55, v - 0.65, 0.52, 0.1, 0.56, 'white');
+    railing([post, v - 0.65], [post + side * 3, v - 1.9], 0.74);
+    for (let i = 0; i < 4; i++) {
+      const start = post - side * i * 0.31;
+      beam([start, 0.12, v - 0.65], [start - side * 0.31, 0.73, v - 0.65], 0.04, 'silver');
+      beam([start, 0.73, v - 0.65], [start - side * 0.31, 0.12, v - 0.65], 0.04, 'silver');
     }
   }
-  box(-61.2, 1.2, 36, 1.3, 2.4, 9, 'sandstone');
-  lettering('UIT', -61.9, 0.65, 36, 1.1, 'blue', -Math.PI / 2);
-  for (const range of [
-    [-55, 9],
-    [41, 54],
+  railing([-49, 51.6], [18.8, 52.6], 0.65);
+  railing([35.2, 52.8], [53.1, 53.6], 0.65);
+  box(u + 4.5, 0.75, v - 3.2, 1.45, 1.5, 1.5, 'stone');
+  pitchedRoof(u + 4.5, v - 3.2, 1.8, 1.9, 1.55, 'shelterBlue');
+  const [f, g] = places.flagCourt;
+  box(f, 0.23, g - 1.2, 6, 0.31, 0.85, 'stone');
+  // Freestanding, open-outline letters in the flag court photograph.
+  const letters = [
+    [
+      [-1.8, 2.82],
+      [-1.8, 1.75],
+      [-1.65, 1.41],
+      [-1.34, 1.28],
+      [-0.99, 1.41],
+      [-0.84, 1.75],
+      [-0.84, 2.82],
+      [-1.07, 2.82],
+      [-1.07, 1.78],
+      [-1.17, 1.56],
+      [-1.38, 1.5],
+      [-1.57, 1.61],
+      [-1.57, 2.82],
+      [-1.8, 2.82],
+    ],
+    [
+      [-0.42, 1.28],
+      [-0.42, 2.82],
+      [-0.15, 2.82],
+      [-0.15, 1.28],
+      [-0.42, 1.28],
+    ],
+    [
+      [0.27, 2.82],
+      [1.75, 2.82],
+      [1.75, 2.56],
+      [1.16, 2.56],
+      [1.16, 1.28],
+      [0.88, 1.28],
+      [0.88, 2.56],
+      [0.27, 2.56],
+      [0.27, 2.82],
+    ],
+  ];
+  for (const outline of letters) {
+    for (let i = 1; i < outline.length; i++) {
+      const [a, b] = outline[i - 1],
+        [c, d] = outline[i];
+      beam([f + a, b, g - 1], [f + c, d, g - 1], 0.055, 'gold');
+    }
+  }
+  for (const offset of [-1.34, -0.28, 1.02])
+    cylinder(f + offset, 0.83, g - 1.02, 0.045, 0.9, 'silver', 8);
+  lettering('UNIVERSITY OF INFORMATION TECHNOLOGY', f, 0.46, g - 0.94, 0.21, 'gold');
+  for (let i = 0; i < 4; i++) {
+    cylinder(f - 1.7 + i * 1.1, 1.85, g - 2.15, 0.035, 3.7, 'silver', 8);
+    box(f - 1.46 + i * 1.1, 3.31, g - 2.15, 0.49, 0.33, 0.03, i === 1 ? 'railRed' : 'white');
+  }
+  for (let i = 0; i < 6; i++) {
+    const x = f - 2.4 + i * 0.72;
+    strip(
+      [
+        [x, g + 2.5],
+        [x, g + 1],
+        [x + 0.32, g + 0.65],
+        [x + 0.32, g - 0.2],
+      ],
+      0.045,
+      0.15,
+      'silver',
+    );
+  }
+});
+
+building(
+  'Gate_B',
+  () => {
+    for (const u of [-2.6, 2.6]) {
+      box(u, 0.78, 0, 0.42, 1.56, 0.45, 'sandstone');
+      railing([u, 0], [u * 1.75, 0], 0.82);
+    }
+    box(3.25, 0.61, 0.9, 1, 1.22, 1.22, 'white');
+    box(3.25, 1.3, 0.9, 1.25, 0.19, 1.45, 'shelterBlue');
+  },
+  places.gateB,
+  -0.45,
+);
+
+building('Parking_shelters', () => {
+  function shelter(u, v, width, depth, angle) {
+    const roof = box(u, 1.2, v, width, 0.12, depth, 'shelterBlue', angle);
+    roof.rotateX(0.07);
+    for (let i = 0; i <= Math.ceil(width / 3.5); i++) {
+      const x = width * (i / Math.ceil(width / 3.5) - 0.5);
+      for (const z of [-depth * 0.44, depth * 0.44]) {
+        const p = new THREE.Vector3(x, 0, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+        box(u + p.x, 0.6, v + p.z, 0.1, 1.2, 0.1, 'silver');
+      }
+    }
+  }
+  shelter(-26.4, 43.7, 36.4, 4.3, -0.103);
+  shelter(-43.5, 41.6, 4.3, 5.5, -0.103);
+  for (const [u, v] of [
+    [-38.4, -29.5],
+    [-35.8, -26.1],
+    [-37.1, -23.5],
   ])
-    for (let z = range[0]; z < range[1]; z += 1.1) {
-      box(-61.7, 0.85, z, 0.12, 1.7, 0.12, 'white');
-      box(-61.7, 1.2, z + 0.5, 0.12, 0.1, 1.15, 'white');
-    }
-  box(-56, 1.5, 31, 4.5, 3, 4, 'white');
-  pitchedRoof(-56, 31, 5.1, 4.6, 3.25, 'roof');
-  box(-58.3, 1.9, 31, 0.1, 1, 2.6, 'glass');
-  box(-24.5, 0.28, 29, 2.1, 0.56, 14, 'stone');
-  lettering('UIT', -24.6, 1.0, 29, 4.2, 'gold', -Math.PI / 2);
-  for (const [index, z] of [23.2, 27.2, 31.2, 35.2].entries()) {
-    cylinder(-21.4, 4.7, z, 0.055, 9.4, 'silver', 8);
-    box(-21.4, 8.1, z + 0.9, 0.04, 1.15, 1.8, index === 1 ? 'railRed' : 'white');
-  }
-  for (const z of [19.6, 38.5]) planter(-25.5, z, 2.4, 2.4);
+    shelter(u, v, 3.7, 2.1, -0.89);
+  slab(
+    [
+      [-45.3, 26],
+      [-38.5, 13.7],
+      [-42.8, 0.1],
+    ],
+    1.08,
+    0.12,
+    'shelterBlue',
+  );
 });
 
 building('Covered_walkways_and_event_square', () => {
-  box(12, 0.1, 10, 19, 0.18, 11, 'paving');
-  for (let x = 3; x <= 21; x += 2) box(x, 0.205, 10, 0.025, 0.012, 11, 'stone');
-  for (let z = 5; z <= 15; z += 2) box(12, 0.205, z, 19, 0.012, 0.025, 'stone');
-  const routes = [
-    [
-      // Include the 0.3 m roof overhang so the end aligns with E's left glass edge.
-      [-17.4, 16.8],
-      [7, 16.8],
-    ],
-    [
-      [7, 16.8],
-      [10, 7],
-    ],
-    [
-      [10, 7],
-      [24, 7],
-    ],
-    [
-      [24, 7],
-      [39, 0],
-    ],
-    [
-      [39, 0],
-      [44, 9],
-    ],
-    [
-      [44, 9],
-      [51, 17],
-    ],
-    [
-      [-30, -1],
-      [-40, -21],
-    ],
-    [
-      [-40, -21],
-      [-41, -34],
-    ],
-  ];
-  for (const [a, b] of routes) canopy(a, b);
-  for (const [x, z, color] of [
-    [5, 10, 'shadeYellow'],
-    [16, 12, 'railRed'],
-    [22, 9, 'shadeYellow'],
+  canopy([21.9, 4.7], [35.4, -6.8], 1.55, 1.76);
+  canopy([30.7, -1.9], [33.3, 1.2], 1.45, 1.76);
+  for (const [u, v, color] of [
+    [16.1, -9.1, 'ochre'],
+    [19.1, -9.8, 'ochre'],
+    [21.7, -7.4, 'railRed'],
   ]) {
-    for (let i = -6; i <= 6; i++) {
-      const dz = i * 0.36,
-        half = Math.sqrt(Math.max(0, 2.5 ** 2 - dz ** 2)) * 1.2;
-      box(x, 4.15, z + dz, half * 2, 0.11, 0.11, color);
+    const rim = mesh(new THREE.TorusGeometry(1.23, 0.045, 5, 32), color, u, 1.65, v);
+    rim.rotation.x = Math.PI / 2;
+    for (let i = -5; i <= 5; i++) {
+      const offset = i * 0.215;
+      box(u, 1.65, v + offset, 2 * Math.sqrt(1.23 ** 2 - offset ** 2), 0.05, 0.075, color);
     }
-    for (const [dx, dz] of [
-      [-2, -1],
-      [2, -1],
-      [0, 2],
+    for (const [du, dv] of [
+      [-1, 0.54],
+      [1, 0.54],
+      [0, -1.16],
     ])
-      cylinder(x + dx, 2.05, z + dz, 0.07, 4.1, color, 6);
+      cylinder(u + du, 0.86, v + dv, 0.045, 1.62, color, 8);
   }
-  for (const [x, z, r] of [
-    [3, 7, Math.PI / 2],
-    [3, 13, Math.PI / 2],
-    [11, 4, 0],
-    [19, 4, 0],
-    [24, 12, -Math.PI / 2],
-    [-30, -4, -Math.PI / 2],
-    [-32, -12, -Math.PI / 2],
+  for (const [u, v] of [
+    [15.2, -9.7],
+    [18.1, -10.2],
+    [21, -11],
+  ]) {
+    bench(u, v, 0.17);
+  }
+  for (const [u, v] of [
+    [27.4, 13.4],
+    [33.4, 12],
+    [22.7, -15.6],
+    [26.5, -10.9],
   ])
-    bench(x, z, r);
-  for (const [x, z, w, d] of [
-    [4, 16, 3, 1.2],
-    [13, 16, 5, 1.2],
-    [22, 16, 3, 1.2],
-    [-30, 4, 2, 4],
-    [-32, -17, 2, 3],
-  ])
-    planter(x, z, w, d);
-  steps(32, -13, 16, 7, 0.13);
-  planter(21, -12, 2, 4);
-  planter(43, -8, 2, 4);
-  bench(25, -9, Math.PI / 2);
-  bench(40, -7, -Math.PI / 2);
+    planter(u, v, 1.8, 0.8, -0.85);
 });
 
-building('Palms_and_garden_furniture', () => {
-  for (const [x, z] of [
-    [-23, 22],
-    [-23, 38],
-    [-29, 25],
-    [-29, 34],
-    [-42, 7],
-    [-38, 35],
-  ]) {
-    cylinder(x, 2.2, z, 0.17, 4.4, 'trunk', 7);
-    for (let i = 0; i < 7; i++) {
-      const a = (i * Math.PI * 2) / 7;
-      const leaf = mesh(
-        new THREE.ConeGeometry(0.55, 3, 4),
-        'leaf',
-        x + Math.cos(a) * 1.1,
-        4.5,
-        z + Math.sin(a) * 1.1,
-      );
-      leaf.quaternion.setFromUnitVectors(
-        new THREE.Vector3(0, 1, 0),
-        new THREE.Vector3(Math.cos(a), -0.25, Math.sin(a)).normalize(),
-      );
-    }
-    cylinder(x, 0.28, z, 0.9, 0.5, 'white', 12);
-  }
-  for (const [x, z] of [
-    [-48, 10],
-    [-48, -2],
-    [-37, -24],
-    [-30, 42],
-    [9, -35],
-    [5, -46],
-    [38, 48],
-    [52, 40],
-  ]) {
-    bench(x + 2, z, Math.PI / 2);
-    planter(x, z, 2, 2);
-  }
-  for (const [x, z] of [
-    [-52, 22],
-    [-39, 19],
-    [-31, -26],
-    [1, 20],
-    [25, 16],
-    [44, 17],
-    [48, -32],
-    [15, 46],
-  ]) {
-    cylinder(x, 2.7, z, 0.055, 5.4, 'silver', 6);
-    cylinder(x, 5.45, z, 0.38, 0.16, 'white', 10);
-  }
-});
-
-building('Sports_annex_ground', () => {
-  // User-marked area is beyond the existing rear tree line, beside the low dining
-  // house. Add a joined island extension instead of occupying its interior lawn.
-  box(32, -1.9, -82, 58, 3, 38, 'stone');
-  box(32, -0.3, -82, 57.8, 0.3, 37.8, 'grass');
-  box(18.5, 0.05, -54.5, 3, 0.2, 33, 'paving');
-  box(32, 0.05, -67, 54, 0.2, 3, 'paving');
-  railing([4, -100], [60, -100]);
-  railing([4, -100], [4, -64]);
-  railing([60, -100], [60, -64]);
-  for (const [x, z] of [
-    [6, -68],
-    [58, -96],
-  ]) {
-    cylinder(x, 2.7, z, 0.055, 5.4, 'silver', 6);
-    cylinder(x, 5.45, z, 0.38, 0.16, 'white', 10);
-  }
-});
-
-building('Sports_courts', () => {
-  // Move the courts and every associated prop together onto the annex. The old
-  // rear boundary (z = -63) remains an internal tree-lined divider.
-  active.position.z = -37;
-  function court(x, z, w, d, basketball = false) {
-    box(x, 0.12, z, w + 1, 0.24, d + 1, 'courtGreen');
-    box(x, 0.25, z, w, 0.04, d, 'courtBlue');
+function sportsCourt(name, center, w, d, turn, kind) {
+  building(
+    name,
+    () => {
+      box(0, 0.05, 0, w + 1.35, 0.14, d + 1.4, 'courtGreen');
+      box(0, 0.14, 0, w, 0.08, d, kind === 'pickleball' ? 'terracotta' : 'courtBlue');
+      for (const side of [-1, 1]) {
+        box((side * w) / 2, 0.19, 0, 0.07, 0.025, d, 'white');
+        box(0, 0.19, (side * d) / 2, w, 0.025, 0.07, 'white');
+      }
+      box(0, 0.19, 0, w, 0.025, 0.065, 'white');
+      if (kind === 'basketball') {
+        const circle = arc([0, 0], w * 0.16, 0, Math.PI * 2, 24);
+        for (let i = 1; i < circle.length; i++)
+          beam(
+            [circle[i - 1][0], 0.2, circle[i - 1][1]],
+            [circle[i][0], 0.2, circle[i][1]],
+            0.055,
+            'white',
+          );
+        for (const side of [-1, 1]) {
+          const end = side * (d / 2 - 0.65);
+          box(0, 0.19, side * (d / 2 - 0.83), w * 0.38, 0.025, 1.6, 'terracotta');
+          cylinder(0, 0.88, end + side * 0.72, 0.05, 1.75, 'silver', 7);
+          box(0, 1.65, end, w * 0.24, 0.48, 0.12, 'white');
+          const hoop = mesh(
+            new THREE.TorusGeometry(0.2, 0.027, 5, 14),
+            'railRed',
+            0,
+            1.5,
+            end - side * 0.19,
+          );
+          hoop.rotation.x = Math.PI / 2;
+        }
+      } else {
+        for (const side of [-1, 1]) box(0, 0.2, side * d * 0.24, w, 0.025, 0.05, 'white');
+        if (kind === 'pickleball') box(0, 0.2, 0, 0.06, 0.025, d, 'white');
+        for (const side of [-1, 1]) cylinder((side * w) / 2, 0.58, 0, 0.035, 1.16, 'silver', 6);
+        box(0, 1, 0, w, 0.06, 0.05, 'white');
+      }
+    },
+    center,
+    turn,
+  );
+}
+sportsCourt('Sports_basketball', [-25.6, -28.2], 4.15, 11.7, 0.69, 'basketball');
+sportsCourt('Sports_pickleball', [-21.6, -31.7], 3.6, 9.1, 0.69, 'pickleball');
+sportsCourt('Sports_rear_pair_1', [-32.6, -37.6], 3.15, 7.2, 0.69, 'volleyball');
+sportsCourt('Sports_rear_pair_2', [-29.2, -40.4], 3.15, 7.2, 0.69, 'volleyball');
+sportsCourt('Sports_volleyball', [-33.6, -10], 4.2, 9.8, -0.02, 'volleyball');
+// The onsite map places the football pitch between gate B and the volleyball court.
+building(
+  'Sports_football',
+  () => {
+    const width = 7.4,
+      length = 13.2;
+    box(0, 0.07, 0, width + 0.9, 0.14, length + 0.9, 'courtGreen');
     for (const side of [-1, 1]) {
-      box(x + (side * w) / 2, 0.28, z, 0.075, 0.025, d, 'white');
-      box(x, 0.28, z + (side * d) / 2, w, 0.025, 0.075, 'white');
+      box((side * width) / 2, 0.16, 0, 0.08, 0.025, length, 'white');
+      box(0, 0.16, (side * length) / 2, width, 0.025, 0.08, 'white');
+      for (const x of [-1.1, 1.1]) cylinder(x, 0.65, (side * length) / 2, 0.055, 1.14, 'white', 8);
+      box(0, 1.23, (side * length) / 2, 2.3, 0.1, 0.1, 'white');
     }
-    box(x, 0.28, z, w, 0.025, 0.07, 'white');
-    if (basketball) {
-      for (let i = 0; i < 32; i++) {
-        const a = (i * Math.PI) / 16,
-          b = ((i + 1) * Math.PI) / 16;
-        beam(
-          [x + Math.cos(a) * 2, 0.28, z + Math.sin(a) * 2],
-          [x + Math.cos(b) * 2, 0.28, z + Math.sin(b) * 2],
-          0.065,
-          'white',
-          0.025,
+    box(0, 0.16, 0, width, 0.025, 0.08, 'white');
+    const circle = mesh(new THREE.TorusGeometry(1.1, 0.035, 4, 24), 'white', 0, 0.17, 0);
+    circle.rotation.x = Math.PI / 2;
+  },
+  [38.8, -28.8],
+  -0.85,
+);
+sportsCourt('Sports_behind_C_1', [46.1, -20], 3.9, 7.4, -0.85, 'volleyball');
+sportsCourt('Sports_behind_C_2', [51.4, -14.4], 3.9, 7.4, -0.85, 'basketball');
+
+// Each species variant shares its exported meshes across the grounds. The crown
+// has shaded interior foliage and pierced leaf sprays around its outer branches.
+const treeForms = [];
+for (let form = 0; form < 5; form++) {
+  building('Tree_form_' + form, () => {
+    cylinder(0, 1.04, 0, 0.12, 2.08, 'trunk', 9);
+    const shade = new THREE.Color(['#344f3a', '#405b38', '#415c41', '#4a6039', '#40573a'][form]);
+    const tips = new THREE.Color(['#809460', '#92a15b', '#799467', '#93a267', '#77915a'][form]);
+    for (let limb = 0; limb < 8; limb++) {
+      const angle = limb * 2.4 + form * 1.7;
+      const reach = 0.58 + 0.59 * Math.cos(limb * 0.87 + form) ** 2;
+      const x = reach * Math.cos(angle),
+        z = reach * Math.sin(angle);
+      const y = 2.9 + 0.52 * Math.sin(limb + form);
+      beam([0, 1.52, 0], [x, y, z], 0.1, 'trunk');
+      const crown = new THREE.SphereGeometry(1, 16, 10);
+      const pos = crown.attributes.position;
+      const colors = [];
+      for (let i = 0; i < pos.count; i++) {
+        const xx = pos.getX(i),
+          yy = pos.getY(i),
+          zz = pos.getZ(i);
+        const variation = Math.sin(xx * 6 + yy * 9 + zz * 5 + limb) * 0.12;
+        pos.setXYZ(i, xx * (0.91 + variation), yy * (0.66 + variation), zz * (0.88 + variation));
+        shade
+          .clone()
+          .lerp(tips, THREE.MathUtils.clamp(0.5 + yy * 0.4 + variation, 0, 1))
+          .toArray(colors, 3 * i);
+      }
+      crown.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      // Retain smooth radial normals across the UV seam as the silhouette varies.
+      mesh(crown, 'crown', x, y + 0.36, z, angle);
+      for (let twig = 0; twig < 4; twig++) {
+        const turn = angle + twig * 1.91;
+        const spray = mesh(
+          new THREE.PlaneGeometry(1.45, 1.68),
+          'leafSpray',
+          x + 0.57 * Math.cos(turn),
+          y + 0.55,
+          z + 0.57 * Math.sin(turn),
+          turn,
         );
-      }
-      for (const side of [-1, 1]) {
-        box(x, 0.285, z + side * (d / 2 - 2.2), 5, 0.03, 4.3, 'orange');
-        cylinder(x, 1.65, z + side * (d / 2 - 0.3), 0.07, 3.3, 'silver', 7);
-        box(x, 3.3, z + side * (d / 2 - 1), 1.9, 1.1, 0.12, 'white');
-        const hoop = mesh(
-          new THREE.TorusGeometry(0.35, 0.035, 4, 12),
-          'railRed',
-          x,
-          2.95,
-          z + side * (d / 2 - 1.4),
-        );
-        hoop.rotation.x = Math.PI / 2;
-      }
-    } else {
-      for (const xx of [-w / 2, w / 2]) cylinder(x + xx, 0.9, z, 0.045, 1.8, 'uitBlue', 6);
-      for (const y of [0.6, 1, 1.4]) beam([x - w / 2, y, z], [x + w / 2, y, z], 0.025, 'white');
-      for (let xx = -w / 2; xx <= w / 2; xx += 0.5)
-        beam([x + xx, 0.6, z], [x + xx, 1.4, z], 0.015, 'silver');
-      for (const side of [-1, 1]) box(x, 0.29, z + side * d * 0.22, w, 0.025, 0.045, 'white');
-      box(x, 0.29, z, 0.045, 0.025, d, 'white');
-    }
-  }
-  // Local layout of the cluster, before the annex translation above.
-  court(49.5, -44, 13, 20, true);
-  court(31, -55, 12, 7);
-  court(14.5, -50, 12, 7);
-  const fence = [
-    [42, -55],
-    [57, -55],
-    [57, -33],
-    [42, -33],
-    [42, -55],
-  ];
-  for (let i = 1; i < fence.length; i++) {
-    const a = fence[i - 1],
-      b = fence[i];
-    railing(a, b, 4.5);
-    for (const y of [1, 2, 3, 4]) beam([a[0], y, a[1]], [b[0], y, b[1]], 0.025, 'silver');
-    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.7);
-    for (let j = 0; j <= n; j++)
-      beam(
-        [a[0] + ((b[0] - a[0]) * j) / n, 0.2, a[1] + ((b[1] - a[1]) * j) / n],
-        [a[0] + ((b[0] - a[0]) * j) / n, 4.5, a[1] + ((b[1] - a[1]) * j) / n],
-        0.018,
-        'silver',
-      );
-  }
-  railing([8, -45], [21, -45], 1, 'railRed');
-  for (const x of [10, 16, 20]) bench(x, -44);
-  cylinder(21.5, 1, -58, 0.35, 2, 'silver', 12);
-  cylinder(21.5, 2.6, -58, 0.075, 1.3, 'silver', 8);
-  const waterShade = cylinder(21.5, 3.3, -58, 1.6, 0.12, 'roof', 20);
-  waterShade.scale.z = 0.7;
-});
-
-building('Parking_shelters', () => {
-  for (const [x, z, w, d] of [
-    [-43, -40, 28, 11],
-    [-43, -17, 24, 9],
-  ]) {
-    box(x, 0.02, z, w, 0.1, d, 'road');
-    pitchedRoof(x, z, w + 1, d + 1, 3.7);
-    for (let xx = -w / 2; xx <= w / 2; xx += w / 4)
-      for (const side of [-1, 1])
-        cylinder(x + xx, 1.8, z + (side * d) / 2, 0.08, 3.6, 'uitBlue', 6);
-    for (let i = 0; i < 10; i++) {
-      const xx = x - w / 2 + 1.5 + (i * (w - 3)) / 9;
-      box(xx, 0.09, z, 0.05, 0.02, d - 1, 'white');
-      for (const side of [-1, 1]) {
-        cylinder(xx, 0.45, z + side * 2, 0.23, 0.12, 'glassDark', 8).rotation.z = Math.PI / 2;
-        cylinder(xx, 0.45, z + side * 3.2, 0.23, 0.12, 'glassDark', 8).rotation.z = Math.PI / 2;
-        box(xx, 0.72, z + side * 2.6, 0.48, 0.45, 1.5, i % 3 ? 'silver' : 'railRed');
-        box(xx, 0.98, z + side * 2.6, 0.4, 0.12, 0.8, 'glassDark');
+        spray.rotateX(0.48 + 0.22 * twig);
       }
     }
-  }
-  box(-30, 0.98, -29, 2.6, 1.9, 8, 'white');
-  box(-30, 2, -29, 2.45, 0.7, 7.4, 'glass');
-  for (const side of [-1, 1])
-    for (const z of [-31.5, -26.5])
-      cylinder(-30 + side * 1.25, 0.45, z, 0.45, 0.2, 'glassDark', 10).rotation.z = Math.PI / 2;
-});
+  });
+  treeForms.push(active);
+  active.removeFromParent();
+}
 
-building('Canteen_and_student_dining', () => {
-  for (const [x, z, w, d, dining] of [
-    [31, -44, 18, 10, true],
-    [51, -23, 14, 11, false],
-  ]) {
-    box(x, 2.4, z, w, 4.8, d, 'skyBlue');
-    pitchedRoof(x, z, w + 1, d + 1, 5.1, dining ? 'roof' : 'white');
-    box(x, 3.6, z + d / 2 + 0.8, w, 0.22, 2, 'white');
-    for (let i = 0; i < 6; i++)
-      box(
-        x - w / 2 + 1.4 + (i * (w - 2.8)) / 5,
-        2,
-        z + d / 2 + 0.04,
-        (w - 3) / 6,
-        2.9,
-        0.12,
-        'glass',
-      );
-    lettering(dining ? 'NHA AN' : 'CANTEEN', x, 3.9, z + d / 2 + 0.1, 0.55, 'blue');
-    for (const side of [-1, 1]) planter(x + side * (w / 2 - 0.9), z + d / 2 + 1.7, 1.6, 1.6);
-    for (const xx of [-w / 3, 0, w / 3]) {
-      box(x + xx, 0.85, z + d / 2 + 3, 2, 0.15, 1, 'white');
-      for (const side of [-1, 1])
-        box(x + xx, 0.48, z + d / 2 + 3 + side * 0.9, 2, 0.16, 0.35, 'stone');
-    }
+const trees = new THREE.Group();
+trees.name = 'Trees_and_paths';
+root.add(trees);
+function plant(u, v, size) {
+  const index = Math.abs(Math.round(u * 7 + v * 3)) % treeForms.length;
+  const tree = treeForms[index].clone();
+  tree.position.set(u, 0, v);
+  tree.rotation.y = u * 1.7 + v;
+  tree.scale.set(size * (1 + 0.1 * Math.sin(v)), size, size * (1 + 0.08 * Math.cos(u)));
+  trees.add(tree);
+}
+// Rows follow the campus sign plan. Keep the central lawn and the sight lines
+// to the sports courts open. Individual trunk locations are approximate.
+function treeRow(from, to, count, size) {
+  for (let i = 0; i < count; i++) {
+    const t = i / (count - 1);
+    plant(
+      from[0] + (to[0] - from[0]) * t + 0.36 * Math.sin(i * 3.7),
+      from[1] + (to[1] - from[1]) * t + 0.44 * Math.sin(i * 4.3),
+      size * (0.9 + 0.16 * Math.sin(i * 1.8 + from[0])),
+    );
   }
-  canopy([43, -15], [58, -15], 2.3, 3.3);
-  railing([22, -37], [40, -37], 1.1);
-});
+}
+treeRow([-43, 49], [15, 51], 10, 1.43);
+treeRow([36, 50], [49, 51], 4, 1.55);
+treeRow([-45, 32], [-41, -13], 8, 1.22);
+treeRow([-35.8, 29], [-15, 12], 6, 1.45);
+treeRow([-35, 36], [-8, 39], 6, 1.27);
+treeRow([-32, -43], [-4, -52], 6, 1.31);
+treeRow([4, -48], [22, -48], 4, 1.25);
+treeRow([51, 36], [57, 6], 6, 1.5);
+treeRow([49, -35], [56, -21], 4, 1.18);
+treeRow([22.1, 40], [24, 25.5], 4, 1.65);
+treeRow([33.4, 38], [34.2, 24], 4, 1.64);
+for (const [u, v, size] of [
+  [-29.4, -23.9, 1.3],
+  [-34.8, -29.9, 1.15],
+  [-16.6, -26.1, 1.25],
+  [16.9, -25.3, 1.2],
+  [20.9, -21.3, 1.26],
+  [24.8, -16.6, 1.36],
+  [27.4, -13.2, 1.22],
+  [29.6, -10.4, 1.26],
+  [22, -13.3, 1.18],
+  [23.5, -11.1, 1.28],
+  [25.1, -9.1, 1.18],
+  [26.8, 8.1, 1.22],
+  [28.1, 9.9, 1.32],
+  [33.5, 11.1, 1.2],
+  [35.2, 13.1, 1.32],
+  [36.6, 14.4, 1.28],
+  [13.1, -30.5, 1.25],
+  [16.6, -27.9, 1.22],
+  [19.9, -24.8, 1.18],
+  [-0.7, -2.7, 1.38],
+  [3.4, -4.2, 1.39],
+  [-9.4, 2.4, 1.45],
+  [-15.3, 23.6, 1.2],
+])
+  plant(u, v, size);
 
-building('Gate_B', () => {
-  for (const z of [1, 13]) {
-    box(61, 1.8, z, 1.15, 3.6, 1.15, 'sandstone');
-    cylinder(61, 3.75, z, 0.3, 0.2, 'white', 8);
+// A rectangular bound includes empty corners outside the angled parcel. Store
+// its actual silhouette once so orbit and responsive framing only project the hull.
+const hull = new ConvexHull().setFromObject(root);
+const extremes = new Set();
+for (const face of hull.faces) {
+  let edge = face.edge;
+  do {
+    extremes.add(edge.head().point);
+    edge = edge.next;
+  } while (edge !== face.edge);
+}
+root.userData.framingHull = [...extremes].map((point) =>
+  root.worldToLocal(point.clone()).toArray(),
+);
+// Bake the outline above with each tree in place, then submit repeated crowns,
+// trunks and leaf sprays to the GPU once per geometry instead of once per tree.
+const treeBatches = new Map();
+for (const tree of trees.children) {
+  for (const part of tree.children) {
+    const batch = treeBatches.get(part.geometry) ?? { material: part.material, transforms: [] };
+    batch.transforms.push(new THREE.Matrix4().multiplyMatrices(tree.matrix, part.matrix));
+    treeBatches.set(part.geometry, batch);
   }
-  for (const start of [1.6, 8])
-    for (let i = 0; i < 5; i++) cylinder(61, 1.3, start + i * 0.85, 0.035, 2.6, 'gold', 6);
-  for (const y of [0.4, 2.1])
-    for (const [a, b] of [
-      [1.6, 5],
-      [8, 12],
-    ])
-      beam([61, y, a], [61, y, b], 0.07, 'gold');
-  box(61, 1.15, -4.2, 1.1, 2.3, 8, 'sandstone');
-  lettering('CONG B', 61.6, 0.7, -4.2, 0.8, 'blue', Math.PI / 2);
-  box(57, 1.4, 16, 4, 2.8, 3.5, 'white');
-  box(57, 2.95, 16, 4.6, 0.25, 4.1, 'roof');
-  box(59.05, 1.8, 16, 0.1, 1.2, 2.4, 'glass');
-  box(57, 0.03, 7, 13, 0.1, 5.5, 'road');
-});
-
-place('E_glass_tower', [-28, 13], plan(420, 565), 0.72);
-place('B_curved_courtyard', [31, -10], plan(697, 547), 0.72);
-place('C_long_teaching_wing', [-32, -36], plan(545, 630));
-const buffer = await new GLTFExporter().parseAsync(root, { binary: true, onlyVisible: true });
+}
+trees.clear();
+for (const [geometry, { material, transforms }] of treeBatches) {
+  const instances = new THREE.InstancedMesh(geometry, material, transforms.length);
+  transforms.forEach((matrix, index) => instances.setMatrixAt(index, matrix));
+  trees.add(instances);
+}
+const buffer = await new GLTFExporter()
+  .register(campusTextureWriter)
+  .parseAsync(root, { binary: true, onlyVisible: true });
 const out = new URL('../public/models/', import.meta.url);
 await mkdir(out, { recursive: true });
 await writeFile(new URL('uit-campus.glb', out), Buffer.from(buffer));
