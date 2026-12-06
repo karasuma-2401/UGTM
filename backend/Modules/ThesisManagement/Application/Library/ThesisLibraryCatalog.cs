@@ -5,8 +5,8 @@ using UGTM.BuildingBlocks.Domain;
 
 namespace UGTM.Modules.ThesisManagement.Application.Library;
 
-// This is an explicit editorial publication, never a projection of every archived submission.
-// Only approved display metadata belongs here; identifiers used to locate private files stay server-side.
+// Archived metadata does not grant document access. Only an explicitly configured
+// publication may bind a private file; those identifiers stay server-side.
 public sealed class ThesisLibraryPublication
 {
     public string Slug { get; set; } = "";
@@ -45,20 +45,27 @@ public sealed record PublicThesisPageDto(IReadOnlyList<PublicThesisDto> Items, i
     IReadOnlyList<string> Years, IReadOnlyList<string> Semesters, IReadOnlyList<string> Departments);
 public sealed record ThesisLibraryQuery(string? Q = null, string? Year = null, string? Semester = null,
     string? Department = null, string Sort = "newest", int Page = 1, int PageSize = 12);
-public interface IThesisLibraryCatalog { IReadOnlyList<ThesisLibraryPublication> Publications { get; } }
+public interface IThesisLibraryCatalog
+{
+    Task<IReadOnlyList<ThesisLibraryPublication>> GetPublicationsAsync(CancellationToken token);
+}
 
 public static class ThesisLibrarySearch
 {
     public static readonly Error InvalidQuery = Error.Validation("ThesisLibrary.InvalidQuery", "Bộ lọc hoặc trang tra cứu không hợp lệ.");
     public static readonly Error NotFound = Error.NotFound("ThesisLibrary.NotFound", "Không tìm thấy khóa luận được công bố.");
-    public static IReadOnlyList<ThesisLibraryPublication> Published(IThesisLibraryCatalog catalog, DateTimeOffset now)
-        => catalog.Publications.Where(p => p.PublishedAt <= now).ToArray();
-    public static Result<PublicThesisPageDto> Search(IThesisLibraryCatalog catalog, ThesisLibraryQuery query, DateTimeOffset now)
+    public static IReadOnlyList<ThesisLibraryPublication> Published(IReadOnlyList<ThesisLibraryPublication> publications, DateTimeOffset now)
+        => publications.Where(p => p.PublishedAt <= now).ToArray();
+    public static bool IsValid(ThesisLibraryQuery query)
+        => query.Q?.Length is not > 200 && query.Year?.Length is not > 100
+            && query.Semester?.Length is not > 100 && query.Department?.Length is not > 100
+            && query.Sort is "newest" or "title" && query.Page is >= 1 and <= 1000000
+            && query.PageSize is >= 1 and <= 24;
+    public static Result<PublicThesisPageDto> Search(IReadOnlyList<ThesisLibraryPublication> publications, ThesisLibraryQuery query, DateTimeOffset now)
     {
-        if (query.Q?.Length > 200 || query.Year?.Length > 100 || query.Semester?.Length > 100 || query.Department?.Length > 100
-            || query.Sort is not ("newest" or "title") || query.Page is < 1 or > 1000000 || query.PageSize is < 1 or > 24)
+        if (!IsValid(query))
             return Result.Failure<PublicThesisPageDto>(InvalidQuery);
-        var all = Published(catalog, now);
+        var all = Published(publications, now);
         var normalized = Fold(query.Q ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var filtered = all.Where(p => (string.IsNullOrEmpty(query.Year) || p.AcademicYear == query.Year)
             && (string.IsNullOrEmpty(query.Semester) || p.Semester == query.Semester)
@@ -69,9 +76,9 @@ public static class ThesisLibrarySearch
             : filtered.OrderByDescending(p => p.PublishedAt).ThenBy(p => p.Slug, StringComparer.Ordinal);
         var items = ordered.Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).Select(p => p.ToPublic()).ToArray();
         return Result.Success(new PublicThesisPageDto(items, filtered.Length, query.Page, query.PageSize,
-            all.Select(p => p.AcademicYear).Distinct().OrderDescending(StringComparer.Ordinal).ToArray(),
-            all.Select(p => p.Semester).Distinct().Order(StringComparer.Ordinal).ToArray(),
-            all.Select(p => p.Department).Distinct().Order(StringComparer.Create(CultureInfo.GetCultureInfo("vi-VN"), false)).ToArray()));
+            all.Select(p => p.AcademicYear).Where(y => !string.IsNullOrWhiteSpace(y)).Distinct().OrderDescending(StringComparer.Ordinal).ToArray(),
+            all.Select(p => p.Semester).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct().Order(StringComparer.Ordinal).ToArray(),
+            all.Select(p => p.Department).Where(d => !string.IsNullOrWhiteSpace(d)).Distinct().Order(StringComparer.Create(CultureInfo.GetCultureInfo("vi-VN"), false)).ToArray()));
     }
     private static bool Matches(ThesisLibraryPublication publication, string[] terms)
     {
