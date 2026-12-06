@@ -214,18 +214,20 @@ export function ThesisSearch({ preview = false }: { preview?: boolean }) {
           {data?.items.map((thesis) => (
             <article className="thesis-result" key={thesis.slug}>
               <div className="thesis-result-year">
-                <span>{thesis.academicYear}</span>
-                <small>{thesis.semester}</small>
+                <span>{thesis.academicYear || 'Chưa rõ năm học'}</span>
+                {thesis.semester && <small>{thesis.semester}</small>}
               </div>
               <div className="thesis-result-body">
-                <span className="thesis-department">{thesis.department}</span>
+                {thesis.department && (
+                  <span className="thesis-department">{thesis.department}</span>
+                )}
                 <h3>
                   <Link to={`/library/${thesis.slug}`}>{thesis.title}</Link>
                 </h3>
-                <p className="thesis-result-abstract">{thesis.abstract}</p>
+                {thesis.abstract && <p className="thesis-result-abstract">{thesis.abstract}</p>}
                 <p className="thesis-result-people">
                   {thesis.authors.join(', ')}
-                  <span>GVHD: {thesis.advisor}</span>
+                  {thesis.advisor && <span>GVHD: {thesis.advisor}</span>}
                 </p>
                 <div className="thesis-keywords">
                   {thesis.keywords.slice(0, 4).map((keyword) => (

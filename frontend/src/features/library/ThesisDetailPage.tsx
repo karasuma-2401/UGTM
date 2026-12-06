@@ -49,33 +49,43 @@ export function ThesisDetailPage() {
         thesis && (
           <>
             <div className="thesis-detail-heading">
-              <p>
-                {thesis.department} <span>·</span> {thesis.academicYear} <span>·</span>{' '}
-                {thesis.semester}
-              </p>
+              {[thesis.department, thesis.academicYear, thesis.semester].some(Boolean) && (
+                <p>
+                  {[thesis.department, thesis.academicYear, thesis.semester]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              )}
               <h1>{thesis.title}</h1>
             </div>
             <div className="thesis-detail-grid">
               <article>
                 <h2>Tóm tắt nghiên cứu</h2>
-                <p className="thesis-full-abstract">{thesis.abstract}</p>
-                <h2>Từ khóa</h2>
-                <div className="thesis-keywords">
-                  {thesis.keywords.map((keyword) => (
-                    <span key={keyword}>{keyword}</span>
-                  ))}
-                </div>
+                <p className="thesis-full-abstract">
+                  {thesis.abstract || 'Chưa có thông tin tóm tắt.'}
+                </p>
+                {thesis.keywords.length > 0 && (
+                  <>
+                    <h2>Từ khóa</h2>
+                    <div className="thesis-keywords">
+                      {thesis.keywords.map((keyword) => (
+                        <span key={keyword}>{keyword}</span>
+                      ))}
+                    </div>
+                  </>
+                )}
               </article>
               <aside className="thesis-document-panel">
                 <h2>Thông tin khóa luận</h2>
                 <dl>
                   <dt>Sinh viên thực hiện</dt>
-                  <dd>{thesis.authors.join(', ')}</dd>
+                  <dd>{thesis.authors.join(', ') || 'Chưa cập nhật'}</dd>
                   <dt>Giảng viên hướng dẫn</dt>
-                  <dd>{thesis.advisor}</dd>
+                  <dd>{thesis.advisor || 'Chưa cập nhật'}</dd>
                   <dt>Năm học · Học kỳ / Đợt</dt>
                   <dd>
-                    {thesis.academicYear} · {thesis.semester}
+                    {[thesis.academicYear, thesis.semester].filter(Boolean).join(' · ') ||
+                      'Chưa cập nhật'}
                   </dd>
                 </dl>
                 <ThesisDocumentAccess

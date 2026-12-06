@@ -137,7 +137,7 @@ public sealed class ThesisManagementModule : IModule
             .Bind(configuration.GetSection(Library.ThesisLibraryOptions.SectionName))
             .Validate(options => options.IsValid(), "ThesisLibrary contains invalid or duplicate publications.")
             .ValidateOnStart();
-        services.AddSingleton<UGTM.Modules.ThesisManagement.Application.Library.IThesisLibraryCatalog, Library.ConfiguredThesisLibraryCatalog>();
+        services.AddScoped<UGTM.Modules.ThesisManagement.Application.Library.IThesisLibraryCatalog, Library.DatabaseThesisLibraryCatalog>();
         services.AddScoped<UGTM.Modules.ThesisManagement.Application.Library.ThesisLibraryDocumentHandler>();
         services.AddScoped<UGTM.Modules.ThesisManagement.Application.FinalSubmissions.ConfirmFinalSubmissionHandler>();
         services.AddScoped<UGTM.Modules.ThesisManagement.Contracts.FinalSubmissions.IFinalSubmissionArchiveProofContract, FinalSubmissionArchiveProofContract>();
