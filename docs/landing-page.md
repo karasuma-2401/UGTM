@@ -12,9 +12,33 @@ Chạy frontend: `npm --prefix frontend run dev`. API dùng `VITE_API_BASE_URL`,
 
 ## Công bố metadata và tài liệu
 
-Backend đọc danh sách biên tập `ThesisLibrary:Publications` từ cấu hình ASP.NET hiện có. Mặc định rỗng. Không tự đưa mọi hồ sơ `ArchiveConfirmed` ra công khai, không đưa dữ liệu mẫu vào production và không sửa quyền của API lưu chiểu.
+Backend đọc metadata từ database nghiệp vụ: hồ sơ `ArchiveConfirmed` có thời điểm xác nhận không ở tương lai tự xuất hiện trên landing page và `/library`. Metadata gồm tên đề tài, tóm tắt/từ khóa tiếng Việt, tên thành viên đã xác nhận, GVHD, năm học và học kỳ của đợt. Hồ sơ chưa được Khoa xác nhận không xuất hiện. Hồ sơ thiếu đề tài, năm học, tóm tắt hoặc tên tác giả chưa đủ để hiển thị. Schema hiện chưa có khoa/ngành nên trường đó để trống, không tự suy đoán. Link công khai dùng slug ổn định không chứa ID hồ sơ gốc.
 
-Mỗi entry là một quyết định công bố metadata được người vận hành phê duyệt. Các trường dưới đây là bản thông tin đã duyệt để xuất hiện công khai. Không điền MSSV, email, số điện thoại, điểm hay nhận xét nội bộ. `PublishedAt` ở tương lai chưa xuất hiện trong danh sách và facets.
+Việc hiển thị không phụ thuộc vào database vector, trạng thái indexing hay dịch vụ AI. Database AI tiếp tục phục vụ kiểm tra tương đồng. Bản sửa hỗ trợ khóa luận lịch sử cần migration `20261206085940_AddImportedThesisPublications` trước khi chạy API mới.
+
+Công khai metadata **không cấp thêm quyền đọc tài liệu**: entry tự sinh có `hasDocument: false`; người có quyền với hồ sơ vẫn dùng API lưu chiểu hiện có. Chỉ các entry có binding tài liệu được phê duyệt như dưới đây mới cấp PDF qua API thư viện.
+
+Danh sách biên tập `ThesisLibrary:Publications` vẫn được hỗ trợ để giữ các link cũ và quyền đọc PDF đã cấp. Mặc định danh sách này rỗng; không cần nhập nó để metadata lưu chiểu xuất hiện. Entry đã đến ngày công bố và có `SubmissionId` thay thế metadata tự sinh của cùng hồ sơ, tránh kết quả trùng.
+
+### Khóa luận lịch sử chỉ có trong kho AI
+
+Metadata lịch sử được nhập vào `thesis.imported_thesis_publication`, không tạo nhóm, tài khoản hay hồ sơ lưu chiểu giả. API đọc bảng này cùng metadata lưu chiểu và danh sách biên tập. Chỉ row có `published_at` không null và không ở tương lai xuất hiện; dữ liệu vẫn đọc được khi AI không hoạt động. Mã corpus, source key, version và SHA-256 chỉ dùng nội bộ để đối chiếu/chống trùng, không xuất trong DTO công khai. Entry nhập không có binding PDF và không mở thêm quyền đọc tài liệu.
+
+Chuẩn bị bản nhập từ **metadata nguồn active đã được phép xuất**, không lấy vectors hoặc nội dung chunks:
+
+```powershell
+./scripts/Invoke-SkillPython.ps1 ./scripts/prepare_legacy_library_import.py `
+  --sources-json ./artifacts/legacy-library-sources.json `
+  --overrides-json ./artifacts/legacy-library-metadata-overrides.json `
+  --plan-out ./artifacts/legacy-library-import-plan.json `
+  --sql-out ./artifacts/legacy-library-import.sql
+```
+
+`--overrides-json` tùy chọn, chỉ điền metadata đã đối chiếu tài liệu gốc. Tool không kết nối database: nó đọc export, tách tên đề tài/tác giả từ tên hiển thị, tạo plan và SQL để review. Tên file hash đơn thuần, metadata mơ hồ, mã sinh viên/email trong trường tác giả hoặc nhiều version của cùng source được đưa vào `needs_review`; exit khác 0 và không sinh SQL mới khi còn mục cần review. Năm học/học kỳ, GVHD, khoa, tóm tắt và từ khóa thiếu được giữ rỗng; không suy ra từ ngày index. UI hiện trạng thái thiếu thông tin và không tạo lựa chọn bộ lọc rỗng.
+
+Review plan, backup database, áp migration và triển khai theo runbook production sau khi được phép. SQL nhập chạy trong transaction, tạo slug ổn định, bỏ qua bản nhập lại giống hệt và từ chối khi metadata/version/hash xung đột với row hiện có. Không cập nhật/xóa dữ liệu cũ hoặc sửa kho AI. Không commit export/plan/SQL chứa metadata thật trong `artifacts/`. Muốn tạm ẩn nhóm vừa nhập, đặt `published_at` về null cho đúng các source key trong plan; giữ metadata để đối chiếu thay vì downgrade migration xóa bảng.
+
+Mỗi entry cấu hình là một quyết định biên tập được người vận hành phê duyệt. Không điền MSSV, email, số điện thoại, điểm hay nhận xét nội bộ. `PublishedAt` ở tương lai chưa xuất hiện trong danh sách và facets; hồ sơ lưu chiểu đủ điều kiện vẫn có metadata tự sinh trong thời gian chờ đó.
 
 Ví dụ cấu trúc **để điền thông tin thật đã được duyệt**, không phải dữ liệu được tự động nạp:
 
@@ -39,7 +63,7 @@ Ví dụ cấu trúc **để điền thông tin thật đã được duyệt**, 
 
 Nếu chỉ có metadata, bỏ cả ba trường binding tài liệu. Để cho **mọi tài khoản UGTM đang Active** đọc PDF của entry đã được duyệt, thêm đủ `SubmissionId`, `PackageVersion`, `ManifestSha256` lấy từ hồ sơ lưu chiểu đã xác nhận. Đây là quyền đọc theo danh sách công bố, độc lập với quyền quản lý hồ sơ gốc. Không nhập object key hoặc URL tài liệu vào cấu hình.
 
-API download kiểm tra xác thực, trạng thái tài khoản hiện tại, entry đã công bố, trạng thái lưu chiểu, phiên bản, archive proof, manifest và file PDF. Chỉ cấp URL private TTL 300 giây; không cấp DOCX, bản cũ hoặc tài liệu ngoài danh sách. Bỏ binding để ngừng cấp URL mới; URL đã cấp tồn tại tối đa đến hết TTL. Thay đổi danh sách cần khởi động lại API (`IOptions` snapshot), không có màn hình biên tập trong phạm vi landing page này. Cấu hình sai/slug trùng làm validation khởi động thất bại.
+API download kiểm tra xác thực, trạng thái tài khoản hiện tại, entry đã công bố, trạng thái lưu chiểu, phiên bản, archive proof, manifest và file PDF. Chỉ cấp URL private TTL 300 giây; không cấp DOCX, bản cũ hoặc tài liệu ngoài danh sách. Bỏ binding để ngừng cấp URL mới; URL đã cấp tồn tại tối đa đến hết TTL. Metadata từ database được đọc lại mỗi request; frontend giữ cache danh sách tối đa 60 giây trước khi cần refetch. Thay đổi danh sách cấu hình cần khởi động lại API (`IOptions` snapshot), không có màn hình biên tập trong phạm vi landing page này. Cấu hình sai/slug trùng làm validation khởi động thất bại.
 
 ## API
 
@@ -75,6 +99,8 @@ Envelope dùng `ApiResponse<T>` hiện có. UI phân biệt loading, rỗng, kh�
 ## Kiểm tra
 
 `npm --prefix frontend run test:auth`, `node --test frontend/test/thesis-library.test.mjs`, lint, build; `dotnet test backend/tests/ThesisManagement.Tests/UGTM.Modules.ThesisManagement.Tests.csproj --filter FullyQualifiedName~ThesisLibraryTests -m:1`.
+
+Integration test thư viện: `dotnet test backend/tests/ThesisManagement.Tests/UGTM.Modules.ThesisManagement.Tests.csproj --filter "FullyQualifiedName~Library_reads_confirmed_metadata|FullyQualifiedName~Library_preserves_editorial" -m:1`. Cần Docker cho PostgreSQL/MinIO tạm. Kiểm tra metadata trước/sau xác nhận của Khoa, bộ lọc/phân trang, không phụ thuộc indexing AI, không lộ dữ liệu nội bộ và giữ nguyên quyền đọc PDF.
 
 Presence/tour: `node --test frontend/test/campus-journey.test.mjs`; `dotnet test backend/tests/ThesisManagement.Tests/UGTM.Modules.ThesisManagement.Tests.csproj --filter "FullyQualifiedName~CampusPresenceTests|FullyQualifiedName~CampusRedisPresenceTests" -m:1`. Redis test dùng container tạm `redis:7-alpine`, cần Docker. HTTP test kiểm tra input, phiên không hợp lệ và metadata ẩn danh; store tests kiểm tra nhiều khách/tab, guest → login, logout, hết hạn và cạnh tranh.
 

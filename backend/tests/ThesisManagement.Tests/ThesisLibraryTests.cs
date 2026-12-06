@@ -28,12 +28,16 @@ public sealed class ThesisLibraryTests
         PublishedAt = Now.AddDays(-1)
     };
     private sealed class Catalog(params ThesisLibraryPublication[] rows) : IThesisLibraryCatalog
-    { public IReadOnlyList<ThesisLibraryPublication> Publications => rows; }
+    {
+        public IReadOnlyList<ThesisLibraryPublication> Publications => rows;
+        public Task<IReadOnlyList<ThesisLibraryPublication>> GetPublicationsAsync(CancellationToken token)
+            => Task.FromResult(Publications);
+    }
 
     [Fact]
-    public void Empty_catalog_is_not_filled_with_unapproved_archive_data()
+    public void Empty_catalog_does_not_fabricate_metadata()
     {
-        var result = ThesisLibrarySearch.Search(new Catalog(), new(), Now);
+        var result = ThesisLibrarySearch.Search([], new(), Now);
         Assert.True(result.IsSuccess); Assert.Empty(result.Value.Items); Assert.Equal(0, result.Value.TotalCount);
     }
     [Theory]
@@ -43,7 +47,7 @@ public sealed class ThesisLibraryTests
     [InlineData("học máy")]
     public void Search_supports_vietnamese_with_or_without_diacritics(string query)
     {
-        var result = ThesisLibrarySearch.Search(new Catalog(Publication()), new(Q: query), Now);
+        var result = ThesisLibrarySearch.Search([Publication()], new(Q: query), Now);
         Assert.Single(result.Value.Items);
     }
     [Fact]
@@ -51,7 +55,7 @@ public sealed class ThesisLibraryTests
     {
         var older = Publication("older", "2024-2025");
         var future = Publication("future", "2026-2027"); future.PublishedAt = Now.AddDays(1);
-        var catalog = new Catalog(Publication(), older, future);
+        ThesisLibraryPublication[] catalog = [Publication(), older, future];
         var page = ThesisLibrarySearch.Search(catalog, new(Year: "2025-2026", PageSize: 1), Now).Value;
         Assert.Single(page.Items); Assert.Equal(1, page.TotalCount); Assert.Equal(2, page.Years.Count);
         Assert.DoesNotContain("2026-2027", page.Years);
@@ -63,7 +67,7 @@ public sealed class ThesisLibraryTests
     [InlineData(1, 25)]
     [InlineData(int.MaxValue, 12)]
     public void Invalid_pagination_is_rejected(int page, int size)
-        => Assert.True(ThesisLibrarySearch.Search(new Catalog(), new(Page: page, PageSize: size), Now).IsFailure);
+        => Assert.True(ThesisLibrarySearch.Search([], new(Page: page, PageSize: size), Now).IsFailure);
     [Fact]
     public void Public_metadata_does_not_serialize_private_binding_or_urls()
     {

@@ -12,20 +12,22 @@ public static class ThesisLibraryEndpoints
     public static IEndpointRouteBuilder MapThesisLibraryEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/library/theses").WithTags("ThesisManagement.Library");
-        group.MapGet("", (HttpRequest request, IThesisLibraryCatalog catalog, TimeProvider clock) =>
+        group.MapGet("", async (HttpRequest request, IThesisLibraryCatalog catalog, TimeProvider clock, CancellationToken token) =>
         {
             request.HttpContext.Response.Headers.CacheControl = "no-store";
             string[] allowed = ["q", "year", "semester", "department", "sort", "page", "pageSize"];
             if (request.Query.Any(q => !allowed.Contains(q.Key, StringComparer.Ordinal) || q.Value.Count != 1)
                 || !Number(request, "page", 1, out var page) || !Number(request, "pageSize", 12, out var size))
                 return Invalid();
-            return ThesisLibrarySearch.Search(catalog, new(request.Query["q"], request.Query["year"], request.Query["semester"],
-                request.Query["department"], request.Query["sort"].FirstOrDefault() ?? "newest", page, size), clock.GetUtcNow()).ToHttpResult();
-        }).AllowAnonymous().WithSummary("Tra cứu metadata khóa luận được chọn công bố, không trả URL tài liệu");
-        group.MapGet("/{slug}", (string slug, HttpContext context, IThesisLibraryCatalog catalog, TimeProvider clock) =>
+            var query = new ThesisLibraryQuery(request.Query["q"], request.Query["year"], request.Query["semester"],
+                request.Query["department"], request.Query["sort"].FirstOrDefault() ?? "newest", page, size);
+            if (!ThesisLibrarySearch.IsValid(query)) return Invalid();
+            return ThesisLibrarySearch.Search(await catalog.GetPublicationsAsync(token), query, clock.GetUtcNow()).ToHttpResult();
+        }).AllowAnonymous().WithSummary("Tra cứu metadata khóa luận đã xác nhận lưu chiểu, không trả URL tài liệu");
+        group.MapGet("/{slug}", async (string slug, HttpContext context, IThesisLibraryCatalog catalog, TimeProvider clock, CancellationToken token) =>
         {
             context.Response.Headers.CacheControl = "no-store";
-            var item = ThesisLibrarySearch.Published(catalog, clock.GetUtcNow()).SingleOrDefault(p => p.Slug == slug);
+            var item = ThesisLibrarySearch.Published(await catalog.GetPublicationsAsync(token), clock.GetUtcNow()).SingleOrDefault(p => p.Slug == slug);
             return item is null ? Results.NotFound(ApiResponse<object>.Fail(ApiError.Create(ThesisLibrarySearch.NotFound.Code, ThesisLibrarySearch.NotFound.Message)))
                 : Results.Ok(ApiResponse<PublicThesisDto>.Ok(item.ToPublic()));
         }).AllowAnonymous().WithSummary("Thông tin khóa luận công khai, không chứa định danh hồ sơ lưu chiểu");

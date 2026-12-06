@@ -13,7 +13,7 @@ internal sealed class BatchSummaryReader(AcademicPeriodsDbContext db) : IBatchSu
 
         return await db.KltnBatches.AsNoTracking()
             .Where(batch => ids.Contains(batch.Id))
-            .Select(batch => new BatchSummaryContractDto(batch.Id, batch.BatchName))
+            .Select(batch => new BatchSummaryContractDto(batch.Id, batch.BatchName, batch.AcademicYear, batch.Semester))
             .ToDictionaryAsync(batch => batch.BatchId, cancellationToken);
     }
 }
