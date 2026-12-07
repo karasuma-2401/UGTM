@@ -1,3 +1,8 @@
+export interface DeleteRoleResultDto {
+  roleId: number;
+  roleName: string;
+}
+
 export interface RoleSummaryDto {
   roleId: number;
   roleName: string;
@@ -53,5 +58,10 @@ export interface SystemRoleInfo {
   title: string;
   description: string;
   badge?: string;
+  isSystemRole?: boolean;
+  isHidden?: boolean;
+  userCount?: number;
+  permissionCount?: number;
+  canHide?: boolean;
 }
 

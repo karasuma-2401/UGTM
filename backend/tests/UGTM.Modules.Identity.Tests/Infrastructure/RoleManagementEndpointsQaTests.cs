@@ -22,6 +22,7 @@ using UGTM.Modules.Identity.Application.Notifications;
 using UGTM.Modules.Identity.Application.Permissions.GetPermissions;
 using UGTM.Modules.Identity.Application.Persistence;
 using UGTM.Modules.Identity.Application.Roles.CreateRole;
+using UGTM.Modules.Identity.Application.Roles.DeleteRole;
 using UGTM.Modules.Identity.Application.Roles.GetRolePermissions;
 using UGTM.Modules.Identity.Application.Roles.GetRoles;
 using UGTM.Modules.Identity.Application.Roles.UpdateRolePermissions;
@@ -86,6 +87,7 @@ public sealed class RoleManagementEndpointsQaTests : IAsyncLifetime
         builder.Services.AddScoped<GetPermissionsHandler>();
         builder.Services.AddScoped<GetRolesHandler>();
         builder.Services.AddScoped<CreateRoleHandler>();
+        builder.Services.AddScoped<DeleteRoleHandler>();
         builder.Services.AddScoped<GetRolePermissionsHandler>();
         builder.Services.AddScoped<UpdateRolePermissionsHandler>();
         builder.Services.AddScoped<UpdateRoleVisibilityHandler>();
@@ -992,6 +994,13 @@ public sealed class RoleManagementEndpointsQaTests : IAsyncLifetime
             {
                 RolePermissions.Add(new RolePermission { RoleId = roleId, PermissionId = pid, AssignedAt = assignedAt });
             }
+            return Task.CompletedTask;
+        }
+
+        public Task DeleteRoleAsync(Role role, CancellationToken cancellationToken)
+        {
+            Roles.Remove(role);
+            RolePermissions.RemoveAll(rp => rp.RoleId == role.Id);
             return Task.CompletedTask;
         }
 

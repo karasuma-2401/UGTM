@@ -6,14 +6,19 @@ import { useUserModals } from './useUserModals';
 import { useUserActions } from './useUserActions';
 
 export function useUsers(accountGroup: AccountGroup) {
-  const { user: currentUser, hasPermission } = useAuth();
+  const { user: currentUser, hasPermission, hasRole } = useAuth();
   const canManage = hasPermission('identity.users.manage');
   const canImport = hasPermission('identity.users.import');
+  const isAdmin =
+    typeof hasRole === 'function'
+      ? hasRole('Admin')
+      : Boolean(currentUser?.roles?.some((role) => role.toLowerCase() === 'admin'));
   const isStudent = accountGroup === 'Student';
 
   const permissions = {
     canManage,
     canImport,
+    isAdmin,
     isStudent,
     currentUserId: currentUser?.id,
   };
@@ -30,6 +35,7 @@ export function useUsers(accountGroup: AccountGroup) {
   );
   const actions = useUserActions({
     canManage,
+    isAdmin,
     currentUserId: currentUser?.id,
     onFormClose: () => modals.setIsFormOpen(false),
     onSetNotice: modals.setNotice,

@@ -1,3 +1,4 @@
+export * from './AdminResetPasswordDialog';
 export * from './IdentityNavigation';
 export * from './StudentImportDialog';
 export * from './UserForm';

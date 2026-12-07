@@ -1,6 +1,7 @@
 import { httpClient } from '@/shared/api';
 import type { ApiResponse } from '@/shared/api/types';
 import type {
+  DeleteRoleResultDto,
   ModulePermissionsDto,
   RolePermissionsDto,
   UpdateRolePermissionsRequest,
@@ -22,6 +23,10 @@ export const rolePermissionApi = {
   },
   async setVisibility(id: number, isHidden: boolean): Promise<ApiResponse<RoleSummaryDto>> {
     const response = await httpClient.patch<ApiResponse<RoleSummaryDto>>(`/api/roles/${id}/visibility`, { isHidden });
+    return response.data;
+  },
+  async deleteRole(id: number): Promise<ApiResponse<DeleteRoleResultDto>> {
+    const response = await httpClient.delete<ApiResponse<DeleteRoleResultDto>>(`/api/roles/${id}`);
     return response.data;
   },
   async getPermissions(): Promise<ApiResponse<ModulePermissionsDto[]>> {
