@@ -88,7 +88,7 @@ async def save_upload(file: UploadFile) -> tuple[str, str, str]:
                     )
 
         storage = get_storage()
-        object_key = f"uploads/{digest.hexdigest()[:16]}_{filename}"
+        object_key = f"uploads/{digest.hexdigest()[:16]}_{uuid.uuid4().hex[:8]}_{filename}"
         storage.upload_file(path, object_key)
         path.unlink(missing_ok=True)
         return object_key, digest.hexdigest(), filename
@@ -97,6 +97,18 @@ async def save_upload(file: UploadFile) -> tuple[str, str, str]:
         raise
     finally:
         await file.close()
+
+
+def _cleanup_storage_object(object_key: str) -> None:
+    """Best-effort delete of an unattached upload from the configured storage backend."""
+    try:
+        get_storage().delete_file(object_key)
+    except Exception:
+        logger.warning(
+            "Failed to clean up unattached upload object %s",
+            object_key,
+            exc_info=True,
+        )
 
 
 def insert_job(
@@ -278,13 +290,13 @@ async def add_source(
             sha,
         )
     except Exception:
-        Path(path).unlink(missing_ok=True)
+        _cleanup_storage_object(path)
         raise
 
     if created:
         safe_enqueue_job(job_id, "index")
     else:
-        Path(path).unlink(missing_ok=True)
+        _cleanup_storage_object(path)
     return {"job_id": job_id, "status": "queued" if created else "existing"}
 
 
@@ -312,13 +324,13 @@ async def start_scan(
             sha,
         )
     except Exception:
-        Path(path).unlink(missing_ok=True)
+        _cleanup_storage_object(path)
         raise
 
     if created:
         safe_enqueue_job(job_id, "scan")
     else:
-        Path(path).unlink(missing_ok=True)
+        _cleanup_storage_object(path)
     return {"job_id": job_id, "status": "queued" if created else "existing"}
 
 
