@@ -14,7 +14,26 @@ export function useRoles(includeHidden = false, enabled = true) {
   });
 }
 
-export function roleDisplay(role: { roleId: number; roleName: string; description: string | null }) {
+export function roleDisplay(role: {
+  roleId: number;
+  roleName: string;
+  description: string | null;
+  isSystemRole?: boolean;
+  isHidden?: boolean;
+  userCount?: number;
+  permissionCount?: number;
+  canHide?: boolean;
+}) {
   const system = SYSTEM_ROLES.find((item) => item.roleName === role.roleName);
-  return { id: role.roleId, roleName: role.roleName, title: system?.title ?? role.roleName, description: role.description ?? '' };
+  return {
+    id: role.roleId,
+    roleName: role.roleName,
+    title: system?.title ?? role.roleName,
+    description: role.description ?? '',
+    isSystemRole: role.isSystemRole,
+    isHidden: role.isHidden,
+    userCount: role.userCount,
+    permissionCount: role.permissionCount,
+    canHide: role.canHide,
+  };
 }

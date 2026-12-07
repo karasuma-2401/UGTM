@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Search, Save, RotateCcw, ShieldCheck, CheckCheck } from 'lucide-react';
+import { Search, Save, RotateCcw, ShieldCheck, CheckCheck, EyeOff, Eye } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +16,9 @@ export interface RolePermissionEditorProps {
   initialPermissionIds: Set<number>;
   isLoading: boolean;
   isSaving: boolean;
+  isTogglingVisibility?: boolean;
+  onViewDetails?: () => void;
+  onToggleVisibility?: () => void;
   onTogglePermission: (permissionId: number, nextChecked: boolean) => void;
   onToggleModule: (permissionIds: number[], selectAll: boolean) => void;
   onSelectAll: () => void;
@@ -31,6 +34,9 @@ export function RolePermissionEditor({
   initialPermissionIds,
   isLoading,
   isSaving,
+  isTogglingVisibility = false,
+  onViewDetails,
+  onToggleVisibility,
   onTogglePermission,
   onToggleModule,
   onSelectAll,
@@ -77,7 +83,7 @@ export function RolePermissionEditor({
   return (
     <Card className="fluent-panel h-full border-line/80 bg-surface-card flex flex-col shadow-sm">
       <CardHeader className="p-5 pb-4 border-b border-line-subtle bg-surface-subtle/50">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="text-lg sm:text-xl font-bold text-ink-heading">
@@ -88,11 +94,64 @@ export function RolePermissionEditor({
                   Toàn quyền hệ thống
                 </Badge>
               )}
+              {role.isHidden && (
+                <Badge variant="secondary" className="text-xs">
+                  Đã ẩn
+                </Badge>
+              )}
             </div>
             <p className="text-xs text-ink-muted mt-1.5 leading-relaxed max-w-2xl">
-              {role.description}
+              {role.description || 'Chưa có mô tả.'}
             </p>
           </div>
+
+          {(onViewDetails || onToggleVisibility) && (
+            <div className="flex shrink-0 items-center gap-2">
+              {onViewDetails && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isSaving || isTogglingVisibility}
+                  onClick={onViewDetails}
+                  aria-label={`Xem chi tiết vai trò ${role.title}`}
+                  className="h-8 rounded-md border-line-input bg-surface-card px-3 text-xs font-medium text-ink-secondary shadow-sm hover:border-line-strong hover:bg-surface-hover hover:text-ink-primary"
+                >
+                  Xem
+                </Button>
+              )}
+              {onToggleVisibility && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={
+                    isSaving || isTogglingVisibility || (!role.isHidden && !role.canHide)
+                  }
+                  title={
+                    !role.isHidden && !role.canHide
+                      ? role.isSystemRole
+                        ? 'Vai trò hệ thống không thể ẩn'
+                        : role.userCount
+                          ? 'Vai trò đang có tài khoản sử dụng'
+                          : 'Không thể ẩn vai trò này'
+                      : undefined
+                  }
+                  onClick={onToggleVisibility}
+                  leftIcon={
+                    role.isHidden ? (
+                      <Eye className="size-3.5" />
+                    ) : (
+                      <EyeOff className="size-3.5" />
+                    )
+                  }
+                  className="h-8 rounded-md border-line-input bg-surface-card px-3 text-xs font-medium text-ink-secondary shadow-sm hover:border-line-strong hover:bg-surface-hover hover:text-ink-primary"
+                >
+                  {role.isHidden ? 'Hiển thị lại' : 'Ẩn vai trò'}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
 
         {isAdminRole ? (

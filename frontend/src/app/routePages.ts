@@ -182,11 +182,6 @@ export const RolePermissionPage = lazy(() =>
     default: m.RolePermissionPage,
   })),
 );
-export const RoleManagementPage = lazy(() =>
-  import('../features/identity/pages/RoleManagementPage').then((m) => ({
-    default: m.RoleManagementPage,
-  })),
-);
 export const AuditLogPage = lazy(() =>
   import('../features/audit/pages/AuditLogPage').then((m) => ({ default: m.AuditLogPage })),
 );
