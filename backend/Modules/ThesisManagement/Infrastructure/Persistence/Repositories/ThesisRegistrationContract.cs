@@ -87,6 +87,65 @@ public sealed class ThesisRegistrationContract : IThesisRegistrationContract
         return result;
     }
 
+    public async Task<IReadOnlyDictionary<Guid, TopicOccupancyContractDto>> GetOccupancyByTopicIdsAsync(
+        IEnumerable<Guid> topicIds,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var topicIdList = topicIds.Distinct().ToList();
+        if (topicIdList.Count == 0)
+        {
+            return new Dictionary<Guid, TopicOccupancyContractDto>();
+        }
+
+        if (_inMemoryGroups is not null)
+        {
+            return _inMemoryGroups
+                .Where(g => topicIdList.Contains(g.TopicId) && g.Status != StudentGroupStatus.Stopped)
+                .OrderBy(g => g.CreatedAt)
+                .ThenBy(g => g.Id)
+                .GroupBy(g => g.TopicId)
+                .ToDictionary(
+                    g => g.Key,
+                    g =>
+                    {
+                        var latest = g.Last();
+                        return new TopicOccupancyContractDto(
+                            latest.Members.Count(m => m.ConfirmationStatus == MemberConfirmationStatus.Confirmed),
+                            latest.Members.Count(m => m.ConfirmationStatus == MemberConfirmationStatus.Pending
+                                && (!m.ConfirmationExpiresAtUtc.HasValue || m.ConfirmationExpiresAtUtc.Value > nowUtc)),
+                            latest.Members.Count);
+                    });
+        }
+
+        var rows = await _db!.StudentGroups
+            .AsNoTracking()
+            .Where(g => topicIdList.Contains(g.TopicId) && g.Status != StudentGroupStatus.Stopped)
+            .OrderBy(g => g.CreatedAt)
+            .ThenBy(g => g.Id)
+            .Select(g => new
+            {
+                g.TopicId,
+                ConfirmedCount = g.Members.Count(m => m.ConfirmationStatus == MemberConfirmationStatus.Confirmed),
+                ActivePendingCount = g.Members.Count(m =>
+                    m.ConfirmationStatus == MemberConfirmationStatus.Pending
+                    && (!m.ConfirmationExpiresAtUtc.HasValue || m.ConfirmationExpiresAtUtc.Value > nowUtc)),
+                TotalMemberCount = g.Members.Count
+            })
+            .ToListAsync(cancellationToken);
+
+        var result = new Dictionary<Guid, TopicOccupancyContractDto>();
+        foreach (var row in rows)
+        {
+            result[row.TopicId] = new TopicOccupancyContractDto(
+                row.ConfirmedCount,
+                row.ActivePendingCount,
+                row.TotalMemberCount);
+        }
+
+        return result;
+    }
+
     public async Task<TopicRegistrationContractDto?> GetRegistrationByTopicIdAsync(
         Guid topicId,
         CancellationToken cancellationToken = default)

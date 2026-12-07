@@ -85,37 +85,51 @@ public sealed class TopicQueryReader : ITopicQueryReader
         if (!filterAvailable && !filterFull && !sortBySlots)
         {
             totalCount = await CountSafeAsync(topicsQuery, cancellationToken);
+            var offset = ((long)query.PageNumber - 1) * query.PageSize;
 
-            var pagedQuery = SortTopics(topicsQuery, query.SortBy, query.SortOrder)
-                .Skip((query.PageNumber - 1) * query.PageSize)
-                .Take(query.PageSize);
-
-            var pagedTopics = await ToListSafeAsync(pagedQuery, cancellationToken);
-            var registrations = await _registrationContract.GetRegistrationsByTopicIdsAsync(
-                pagedTopics.Select(t => t.Id), cancellationToken);
-
-            pagedRows = pagedTopics.Select(topic =>
+            if (offset >= totalCount || offset > int.MaxValue)
             {
-                registrations.TryGetValue(topic.Id, out var registration);
-                var (confirmed, reserved, available) = ComputeSlotOccupancy(topic, registration, nowUtc);
-                return (topic, confirmed, reserved, available);
-            }).ToList();
+                pagedRows = [];
+            }
+            else
+            {
+                var pagedQuery = SortTopics(topicsQuery, query.SortBy, query.SortOrder)
+                    .Skip((int)offset)
+                    .Take(query.PageSize);
+
+                var pagedTopics = await ToListSafeAsync(pagedQuery, cancellationToken);
+                var registrations = await _registrationContract.GetRegistrationsByTopicIdsAsync(
+                    pagedTopics.Select(t => t.Id), cancellationToken);
+
+                pagedRows = pagedTopics.Select(topic =>
+                {
+                    registrations.TryGetValue(topic.Id, out var registration);
+                    var (confirmed, reserved, available) = ComputeSlotOccupancy(topic, registration, nowUtc);
+                    return (topic, confirmed, reserved, available);
+                }).ToList();
+            }
         }
         else
         {
+            var scopedQuery = filterAvailable || filterFull
+                ? topicsQuery.Where(t => t.StudentNumber == 1 || t.StudentNumber == 2)
+                : topicsQuery;
+
             var candidateQuery = sortBySlots
-                ? topicsQuery.OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id)
-                : SortTopics(topicsQuery, query.SortBy, query.SortOrder);
+                ? scopedQuery.OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id)
+                : SortTopics(scopedQuery, query.SortBy, query.SortOrder);
 
-            var candidateTopics = await ToListSafeAsync(candidateQuery, cancellationToken);
-            var registrations = await _registrationContract.GetRegistrationsByTopicIdsAsync(
-                candidateTopics.Select(t => t.Id), cancellationToken);
+            var candidates = await ToListSafeAsync(
+                candidateQuery.Select(t => new { t.Id, t.StudentNumber, t.CreatedAt }),
+                cancellationToken);
+            var occupancyMap = await _registrationContract.GetOccupancyByTopicIdsAsync(
+                candidates.Select(c => c.Id), nowUtc, cancellationToken);
 
-            IEnumerable<(Topic Topic, int Confirmed, int Reserved, int? Available)> computed = candidateTopics.Select(topic =>
+            var computed = candidates.Select(c =>
             {
-                registrations.TryGetValue(topic.Id, out var registration);
-                var (confirmed, reserved, available) = ComputeSlotOccupancy(topic, registration, nowUtc);
-                return (topic, confirmed, reserved, available);
+                occupancyMap.TryGetValue(c.Id, out var occ);
+                var (confirmed, reserved, available) = ComputeSlotOccupancy(c.StudentNumber, occ);
+                return (c.Id, c.CreatedAt, Confirmed: confirmed, Reserved: reserved, Available: available);
             });
 
             if (filterAvailable)
@@ -133,16 +147,34 @@ public sealed class TopicQueryReader : ITopicQueryReader
                 computed = (ascending
                         ? computed.OrderBy(row => row.Available == null).ThenBy(row => row.Available)
                         : computed.OrderBy(row => row.Available == null).ThenByDescending(row => row.Available))
-                    .ThenByDescending(row => row.Topic.CreatedAt)
-                    .ThenByDescending(row => row.Topic.Id);
+                    .ThenByDescending(row => row.CreatedAt)
+                    .ThenByDescending(row => row.Id);
             }
 
             var filteredList = computed.ToList();
             totalCount = filteredList.Count;
-            pagedRows = filteredList
-                .Skip((query.PageNumber - 1) * query.PageSize)
-                .Take(query.PageSize)
-                .ToList();
+            var offset = ((long)query.PageNumber - 1) * query.PageSize;
+            var pageSlices = offset >= totalCount || offset > int.MaxValue
+                ? []
+                : filteredList.Skip((int)offset).Take(query.PageSize).ToList();
+
+            if (pageSlices.Count == 0)
+            {
+                pagedRows = [];
+            }
+            else
+            {
+                var pageIds = pageSlices.Select(p => p.Id).ToArray();
+                var hydratedTopics = (await ToListSafeAsync(
+                        QueryTopics().Where(t => pageIds.Contains(t.Id)),
+                        cancellationToken))
+                    .ToDictionary(t => t.Id);
+
+                pagedRows = pageSlices
+                    .Where(slice => hydratedTopics.ContainsKey(slice.Id))
+                    .Select(slice => (hydratedTopics[slice.Id], slice.Confirmed, slice.Reserved, slice.Available))
+                    .ToList();
+            }
         }
 
         var advisorNames = _advisorNameReader is null
@@ -173,6 +205,18 @@ public sealed class TopicQueryReader : ITopicQueryReader
             totalCount,
             query.PageNumber,
             query.PageSize);
+    }
+
+    private static (int Confirmed, int Reserved, int? Available) ComputeSlotOccupancy(
+        int? studentNumber,
+        TopicOccupancyContractDto? occupancy)
+    {
+        var confirmed = occupancy?.ConfirmedCount ?? 0;
+        var reserved = occupancy?.ActivePendingCount ?? 0;
+        int? available = studentNumber is 1 or 2
+            ? Math.Max(0, studentNumber.Value - confirmed - reserved)
+            : null;
+        return (confirmed, reserved, available);
     }
 
     private static (int Confirmed, int Reserved, int? Available) ComputeSlotOccupancy(
@@ -250,12 +294,21 @@ public sealed class TopicQueryReader : ITopicQueryReader
         if (!needsRegistrationFilter)
         {
             var totalCount = await CountSafeAsync(topicsQuery, cancellationToken);
+            var offset = ((long)query.PageNumber - 1) * query.PageSize;
 
-            var pagedQuery = SortMyTopics(topicsQuery, query)
-                .Skip((query.PageNumber - 1) * query.PageSize)
-                .Take(query.PageSize);
+            List<Topic> pagedTopics;
+            if (offset >= totalCount || offset > int.MaxValue)
+            {
+                pagedTopics = [];
+            }
+            else
+            {
+                var pagedQuery = SortMyTopics(topicsQuery, query)
+                    .Skip((int)offset)
+                    .Take(query.PageSize);
 
-            var pagedTopics = await ToListSafeAsync(pagedQuery, cancellationToken);
+                pagedTopics = await ToListSafeAsync(pagedQuery, cancellationToken);
+            }
 
             var topicIds = pagedTopics.Select(t => t.Id).ToList();
             var registrations = await _registrationContract.GetRegistrationsByTopicIdsAsync(topicIds, cancellationToken);
@@ -282,40 +335,63 @@ public sealed class TopicQueryReader : ITopicQueryReader
         else
         {
             var candidateQuery = SortMyTopics(topicsQuery, query);
+            var candidates = await ToListSafeAsync(
+                candidateQuery.Select(t => new { t.Id, t.StudentNumber }),
+                cancellationToken);
 
-            var candidateTopics = await ToListSafeAsync(candidateQuery, cancellationToken);
+            var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+            var occupancyMap = await _registrationContract.GetOccupancyByTopicIdsAsync(
+                candidates.Select(c => c.Id), nowUtc, cancellationToken);
 
-            var topicIds = candidateTopics.Select(t => t.Id).ToList();
-            var registrations = await _registrationContract.GetRegistrationsByTopicIdsAsync(topicIds, cancellationToken);
-
-            var filteredTopics = new List<(Topic Topic, TopicRegistrationContractDto? Registration)>();
-            foreach (var topic in candidateTopics)
+            var filteredIds = new List<Guid>();
+            foreach (var candidate in candidates)
             {
-                registrations.TryGetValue(topic.Id, out var reg);
-                var (_, _, regStatus, _, _) = ComputeRegistrationMetrics(topic.StudentNumber, reg?.Members.Count ?? 0);
+                occupancyMap.TryGetValue(candidate.Id, out var occ);
+                var (_, _, regStatus, _, _) = ComputeRegistrationMetrics(candidate.StudentNumber, occ?.TotalMemberCount ?? 0);
 
                 if (string.Equals(regStatus, filter, StringComparison.OrdinalIgnoreCase))
                 {
-                    filteredTopics.Add((topic, reg));
+                    filteredIds.Add(candidate.Id);
                 }
             }
 
-            var totalCount = filteredTopics.Count;
-            var pagedPairs = filteredTopics
-                .Skip((query.PageNumber - 1) * query.PageSize)
-                .Take(query.PageSize)
-                .ToList();
+            var totalCount = filteredIds.Count;
+            var offset = ((long)query.PageNumber - 1) * query.PageSize;
+            var pagedIds = offset >= totalCount || offset > int.MaxValue
+                ? []
+                : filteredIds.Skip((int)offset).Take(query.PageSize).ToList();
 
-            var pagedStudentIds = pagedPairs
-                .Where(p => p.Registration != null)
-                .SelectMany(p => p.Registration!.Members.Select(m => m.StudentId))
+            if (pagedIds.Count == 0)
+            {
+                return new PagedResult<TopicTrackingSummaryDto>(
+                    [],
+                    totalCount,
+                    query.PageNumber,
+                    query.PageSize);
+            }
+
+            var hydratedTopics = (await ToListSafeAsync(
+                    QueryTopics().Where(t => pagedIds.Contains(t.Id)),
+                    cancellationToken))
+                .ToDictionary(t => t.Id);
+
+            var registrations = await _registrationContract.GetRegistrationsByTopicIdsAsync(pagedIds, cancellationToken);
+
+            var pagedStudentIds = registrations.Values
+                .SelectMany(r => r.Members.Select(m => m.StudentId))
                 .Distinct()
                 .ToList();
 
             var studentsMap = await _studentInfoReader.GetStudentsByIdsAsync(pagedStudentIds, cancellationToken);
 
-            var items = pagedPairs.Select(p =>
-                BuildTrackingSummary(p.Topic, p.Registration, studentsMap, _timeProvider.GetUtcNow().UtcDateTime)).ToList();
+            var items = pagedIds
+                .Where(id => hydratedTopics.ContainsKey(id))
+                .Select(id =>
+                {
+                    registrations.TryGetValue(id, out var reg);
+                    return BuildTrackingSummary(hydratedTopics[id], reg, studentsMap, nowUtc);
+                })
+                .ToList();
 
             return new PagedResult<TopicTrackingSummaryDto>(
                 items,

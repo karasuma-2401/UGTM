@@ -149,4 +149,106 @@ public sealed partial class FinalReportWorkflowIntegrationTests
         var data = await ArchivalDataAsync(document);
         Assert.NotEmpty(data.GetProperty("downloadUrl").GetString()!);
     }
+
+    [Fact]
+    public async Task Library_db_pushed_search_and_slug_lookup_preserve_facets_sorting_pagination_and_draft_filtering()
+    {
+        await using (var db = Db<ThesisManagementDbContext>())
+        {
+            db.ImportedThesisPublications.AddRange(
+                new ImportedThesisPublication
+                {
+                    Id = Guid.NewGuid(),
+                    Slug = "alpha-2025",
+                    SourceCorpusId = "hist",
+                    SourceKey = "k-alpha",
+                    SourceVersion = 1,
+                    SourceFileSha256 = new string('1', 64),
+                    Title = "Alpha Hệ thống",
+                    Abstract = "Phân tích dữ liệu lớn",
+                    Authors = ["Lê Thị Mai"],
+                    Advisor = "TS. Nguyễn Nam",
+                    Department = "Hệ thống Thông tin",
+                    AcademicYear = "2024-2025",
+                    Semester = "Học kỳ 1",
+                    PublishedAt = _clock.UtcNow.AddDays(-5)
+                },
+                new ImportedThesisPublication
+                {
+                    Id = Guid.NewGuid(),
+                    Slug = "zeta-2026",
+                    SourceCorpusId = "hist",
+                    SourceKey = "k-zeta",
+                    SourceVersion = 1,
+                    SourceFileSha256 = new string('2', 64),
+                    Title = "Zeta Thị giác",
+                    Abstract = "Nhận dạng ảnh y tế",
+                    Authors = ["Trần Văn Bình"],
+                    Advisor = "PGS. Hoàng Long",
+                    Department = "Khoa học Máy tính",
+                    AcademicYear = "2025-2026",
+                    Semester = "Học kỳ 2",
+                    PublishedAt = _clock.UtcNow.AddDays(-1)
+                },
+                new ImportedThesisPublication
+                {
+                    Id = Guid.NewGuid(),
+                    Slug = "beta-draft",
+                    SourceCorpusId = "hist",
+                    SourceKey = "k-draft",
+                    SourceVersion = 1,
+                    SourceFileSha256 = new string('3', 64),
+                    Title = "Beta Nháp",
+                    Authors = ["Ẩn danh"],
+                    Department = "Kỹ thuật Phần mềm",
+                    AcademicYear = "2025-2026",
+                    Semester = "Học kỳ 2",
+                    PublishedAt = null
+                },
+                new ImportedThesisPublication
+                {
+                    Id = Guid.NewGuid(),
+                    Slug = "gamma-future",
+                    SourceCorpusId = "hist",
+                    SourceKey = "k-future",
+                    SourceVersion = 1,
+                    SourceFileSha256 = new string('4', 64),
+                    Title = "Gamma Tương lai",
+                    Authors = ["Hẹn lịch"],
+                    PublishedAt = _clock.UtcNow.AddDays(3)
+                });
+            await db.SaveChangesAsync();
+        }
+
+        // Fast SQL pagination path (no configured/archived rows, no q)
+        var newestPage1 = await LibraryAsync("?sort=newest&page=1&pageSize=1");
+        Assert.Equal(2, newestPage1.GetProperty("totalCount").GetInt32());
+        Assert.Equal("zeta-2026", Assert.Single(newestPage1.GetProperty("items").EnumerateArray()).GetProperty("slug").GetString());
+
+        var titlePage1 = await LibraryAsync("?sort=title&page=1&pageSize=1");
+        Assert.Equal("alpha-2025", Assert.Single(titlePage1.GetProperty("items").EnumerateArray()).GetProperty("slug").GetString());
+
+        var titlePage2 = await LibraryAsync("?sort=title&page=2&pageSize=1");
+        Assert.Equal("zeta-2026", Assert.Single(titlePage2.GetProperty("items").EnumerateArray()).GetProperty("slug").GetString());
+
+        var yearFiltered = await LibraryAsync("?year=2024-2025&department=H%E1%BB%87%20th%E1%BB%91ng%20Th%C3%B4ng%20tin");
+        Assert.Equal(1, yearFiltered.GetProperty("totalCount").GetInt32());
+        Assert.Equal("alpha-2025", Assert.Single(yearFiltered.GetProperty("items").EnumerateArray()).GetProperty("slug").GetString());
+        // Facets include all published entries, excluding drafts/future ones
+        Assert.Equal(2, yearFiltered.GetProperty("years").GetArrayLength());
+        Assert.Equal(2, yearFiltered.GetProperty("departments").GetArrayLength());
+
+        // Diacritic-insensitive search pushed cleanly after DB facet narrowing
+        var searchPage = await LibraryAsync("?q=phan%20tich%20du%20lieu&year=2024-2025");
+        Assert.Equal(1, searchPage.GetProperty("totalCount").GetInt32());
+        Assert.Equal("alpha-2025", Assert.Single(searchPage.GetProperty("items").EnumerateArray()).GetProperty("slug").GetString());
+
+        // Direct GetBySlugAsync checks
+        using var scope = _app.Services.CreateScope();
+        var catalog = scope.ServiceProvider.GetRequiredService<IThesisLibraryCatalog>();
+        Assert.NotNull(await catalog.GetBySlugAsync("alpha-2025", _clock.UtcNow, CancellationToken.None));
+        Assert.Null(await catalog.GetBySlugAsync("beta-draft", _clock.UtcNow, CancellationToken.None));
+        Assert.Null(await catalog.GetBySlugAsync("gamma-future", _clock.UtcNow, CancellationToken.None));
+        Assert.Null(await catalog.GetBySlugAsync("does-not-exist", _clock.UtcNow, CancellationToken.None));
+    }
 }

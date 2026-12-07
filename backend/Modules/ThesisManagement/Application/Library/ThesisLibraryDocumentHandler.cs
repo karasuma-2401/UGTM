@@ -20,7 +20,7 @@ public sealed class ThesisLibraryDocumentHandler(IThesisLibraryCatalog catalog, 
             return Result.Failure<ThesisLibraryDocumentDto>(FinalSubmissionErrors.AuthenticationRequired);
         if (await authority.GetAsync(actor, token) is not { IsActive: true })
             return Result.Failure<ThesisLibraryDocumentDto>(FinalSubmissionErrors.AccessDenied);
-        var publication = ThesisLibrarySearch.Published(await catalog.GetPublicationsAsync(token), clock.GetUtcNow()).SingleOrDefault(p => p.Slug == slug);
+        var publication = await catalog.GetBySlugAsync(slug, clock.GetUtcNow(), token);
         if (publication?.SubmissionId is not { } id)
             return Result.Failure<ThesisLibraryDocumentDto>(ThesisLibrarySearch.NotFound);
         var row = await store.GetByIdAsync(id, token);
