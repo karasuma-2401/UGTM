@@ -1,0 +1,27 @@
+@startuml
+title UC-AI-03 — Đọc kho nguồn và bằng chứng đối chiếu
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Nhân sự vận hành AI" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Đọc kho nguồn và bằng chứng đối chiếu
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Job chưa hoàn tất chưa có báo cáo cuối
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Tra nguồn trong corpus
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Mở báo cáo của lần scan
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+Actor -> UI: Đọc vị trí đoạn khớp, ngữ cảnh trích dẫn và tín hiệu\nmô hình
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+Actor -> UI: Dùng bằng chứng để hỗ trợ thẩm định của người có\nthẩm quyền
+UI -> System: Thông tin hoặc lựa chọn ở bước 4
+System --> UI: Có bằng chứng theo đoạn và trạng thái kho nguồn
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

@@ -1,0 +1,21 @@
+@startuml
+title UC-AI-02 — Theo dõi và phục hồi job AI
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Tra trạng thái và tiến độ;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Đọc nguyên nhân chờ hoặc lỗi;
+:Chọn tác vụ phục hồi phù hợp với trạng thái;
+:Theo dõi lần thử kế tiếp hoặc hủy theo yêu cầu;
+:Job có trạng thái và lần xử lý có thể đối chiếu;
+else (Chưa)
+:Thiếu GPU chuyển waiting_for_compute theo chính\nsách;
+endif
+stop
+@enduml

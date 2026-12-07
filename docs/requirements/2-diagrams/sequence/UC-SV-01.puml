@@ -1,0 +1,25 @@
+@startuml
+title UC-SV-01 — Đọc và quản lý thông báo cá nhân
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Người dùng đăng nhập" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Đọc và quản lý thông báo cá nhân
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Thông báo thuộc người khác bị chặn
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Mở hộp thông báo
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Đọc số chưa đọc và danh sách
+Actor -> UI: Mở thông báo để đến công việc liên quan
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Đánh dấu một hoặc toàn bộ tin đã đọc
+System --> UI: Hộp tin và trạng thái đọc được cập nhật
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

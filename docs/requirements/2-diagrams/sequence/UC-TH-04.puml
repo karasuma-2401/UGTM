@@ -1,0 +1,25 @@
+@startuml
+title UC-TH-04 — Nộp sản phẩm theo mốc
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Sinh viên" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Nộp sản phẩm theo mốc
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Vượt năm liên kết hoặc năm ảnh bị từ chối
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Chọn mốc và đọc yêu cầu
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Soạn báo cáo và gắn minh chứng
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+System -> System: Kiểm tra số lượng, dung lượng và tư cách
+System -> System: Lưu lần nộp, đánh dấu trễ nếu sau hạn
+System --> UI: Sản phẩm gắn đúng mốc và phiên bản
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

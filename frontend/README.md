@@ -1,6 +1,6 @@
 # UGTM frontend
 
-React 19 + TypeScript + Vite 8. Router hiện có dashboard `/` và trang kiểm tra 6 module `/modules/:modulePath`. Layout đang chạy dùng Tailwind/shadcn/Radix; `App.tsx` vẫn dùng Ant Design ConfigProvider.
+Frontend dùng React 19, TypeScript và Vite 8. Người dùng có thể tra thư viện công khai hoặc đăng nhập để làm việc theo vai trò.
 
 ## Chạy phát triển
 
@@ -46,9 +46,7 @@ link. Vì vậy browser dùng API cùng origin trong production. Local developme
 - `src/shared/config/modules.ts`: danh mục 6 module để kiểm tra endpoint ping.
 - `src/shared/layout/AppLayout.tsx`: layout được sử dụng.
 - `src/shared/api`: Axios, token storage, event 401 và kiểu dữ liệu.
-- `src/shared/auth`: AuthContext/useAuth/ProtectedRoute; chưa tích hợp vào router/app.
+- `src/shared/auth` cung cấp xác thực và bảo vệ route theo vai trò hoặc quyền.
 - `src/components/ui`: component giao diện dùng chung.
 
-Backend đã có `/api/identity/auth/refresh` cùng các endpoint auth khác; frontend chưa nối cookie, CSRF và response theo [Identity API](../docs/ApiContract/IdentityApiContract.md). Chưa có route đăng nhập, trang 403 hoặc màn hình nghiệp vụ. Trang ping vẫn xử lý object `module/status` trực tiếp.
-
-Nghiệp vụ final được mô tả tại [Requirements.md](../docs/Requirements.md). Quyền giao diện cần đi cùng policy kiểm tra phía API.
+Ứng dụng có trang đăng nhập, dashboard và trang lỗi 403/404. Route kiểm tra module chỉ bật trong môi trường phát triển. [Router](src/app/router.tsx) · [Route phát triển](src/app/devRoutes.ts) · [Hướng dẫn xác thực frontend](src/features/auth/README.md)

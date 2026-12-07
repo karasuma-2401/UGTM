@@ -1,0 +1,25 @@
+@startuml
+title UC-ID-02 — Kích hoạt tài khoản
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Người chưa đăng nhập" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Kích hoạt tài khoản
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Token sai hoặc hết hạn bị từ chối
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Yêu cầu gửi thư kích hoạt
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Tạo yêu cầu có thời hạn và xếp thư vào hàng đợi
+Actor -> UI: Mở liên kết, xác minh và chọn mật khẩu
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Tiêu thụ token và chuyển tài khoản sang hoạt động
+System --> UI: Có thể đăng nhập bằng mật khẩu vừa đặt
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

@@ -1,0 +1,24 @@
+@startuml
+title UC-TP-05 — Xác nhận lời mời nhóm
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Sinh viên" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Xác nhận lời mời nhóm
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Token không thuộc người dùng bị chặn
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Mở lời mời đã nhận
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Đăng nhập đúng tài khoản nếu được yêu cầu
+System -> System: Xác minh người nhận, hạn và trạng thái thành viên
+System -> System: Ghi Confirmed và hiển thị tư cách nhóm
+System --> UI: Thành viên được xác nhận và có thể nộp hồ sơ theo\nđiều kiện nhóm
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

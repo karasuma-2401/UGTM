@@ -1,0 +1,24 @@
+@startuml
+title UC-FN-05 — Xét điều kiện bảo vệ và đọc góp ý
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Văn phòng Khoa" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Xét điều kiện bảo vệ và đọc góp ý
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Thiếu ngưỡng trả thiếu cấu hình
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+System -> System: Đọc phiên bản nguồn và cấu hình hiệu lực
+System -> System: Xác định ngưỡng phản biện theo phạm vi áp dụng
+System -> System: Trả điều kiện đủ hoặc thiếu cho người phụ trách
+Actor -> UI: Sinh viên đọc phần góp ý đã được phép chia sẻ
+UI -> System: Thông tin hoặc lựa chọn ở bước 4
+System --> UI: Biết điều kiện bảo vệ và nội dung được chia sẻ
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

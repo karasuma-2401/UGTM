@@ -1,0 +1,26 @@
+@startuml
+title UC-TP-02 — Gửi và thẩm định đề tài
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "GVHD" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Gửi và thẩm định đề tài
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Quyết định cần sửa hoặc từ chối thiếu lý do bị chặn
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: GVHD gửi đề tài để thẩm định
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Khoa mở hàng đợi Submitted
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+Actor -> UI: Khoa chọn duyệt, yêu cầu sửa hoặc từ chối
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Hệ thống lưu trạng thái và phản hồi
+System --> UI: Đề tài Approved, NeedRevision hoặc Rejected
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

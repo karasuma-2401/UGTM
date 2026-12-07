@@ -1,0 +1,21 @@
+@startuml
+title UC-AC-04 — Mở, đóng và lưu trữ đợt
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Đọc trạng thái và lịch đợt;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Chọn mở, đóng hoặc lưu trữ;
+:Kiểm tra cấu hình hiệu lực và trạng thái phù hợp;
+:Ghi chuyển trạng thái cùng nhật ký;
+:Đợt chuyển theo vòng đời được cho phép;
+else (Chưa)
+:Mở khi có đợt khác đang Open bị chặn;
+endif
+stop
+@enduml

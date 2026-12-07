@@ -1,0 +1,58 @@
+@startuml
+title UGTM — Văn phòng Khoa
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+left to right direction
+actor "Văn phòng Khoa" as A
+rectangle "UGTM" {
+usecase "UC-ID-06\nQuản trị danh sách tài khoản" as UC_ID_06
+usecase "UC-AC-05\nThiết lập barem chấm" as UC_AC_05
+usecase "UC-TP-02\nGửi và thẩm định đề tài" as UC_TP_02
+usecase "UC-TP-03\nCông bố và tra danh mục đề tài" as UC_TP_03
+usecase "UC-TH-02\nThẩm định đề cương" as UC_TH_02
+usecase "UC-TH-07\nThẩm định giữa kỳ" as UC_TH_07
+usecase "UC-RN-03\nKhoa xét đơn đổi tên" as UC_RN_03
+usecase "UC-FN-03\nPhân công và thay GVPB" as UC_FN_03
+usecase "UC-FN-05\nXét điều kiện bảo vệ và đọc góp ý" as UC_FN_05
+usecase "UC-FN-07\nĐọc báo cáo tương đồng" as UC_FN_07
+usecase "UC-FN-08\nYêu cầu quét lại và khôi phục tác\nvụ" as UC_FN_08
+usecase "UC-CO-01\nLập dự thảo và lịch Hội đồng" as UC_CO_01
+usecase "UC-CO-02\nBố trí thành viên Hội đồng" as UC_CO_02
+usecase "UC-CO-03\nXếp nhóm và thứ tự bảo vệ" as UC_CO_03
+usecase "UC-CO-04\nTrình và phê duyệt Hội đồng" as UC_CO_04
+usecase "UC-CO-05\nTra lịch bảo vệ" as UC_CO_05
+usecase "UC-CO-08\nKhóa và mở khóa đặc biệt biên bản" as UC_CO_08
+usecase "UC-RS-02\nXác nhận và trả sửa gói lưu chiểu" as UC_RS_02
+usecase "UC-RS-03\nTính và rà soát điểm tổng hợp" as UC_RS_03
+usecase "UC-RS-04\nCông bố kết quả theo đợt" as UC_RS_04
+usecase "UC-RS-06\nTra cứu và xuất báo cáo kết quả" as UC_RS_06
+usecase "UC-AI-04\nĐồng bộ lưu chiểu vào corpus" as UC_AI_04
+}
+A --> UC_ID_06
+A --> UC_AC_05
+A --> UC_TP_02
+A --> UC_TP_03
+A --> UC_TH_02
+A --> UC_TH_07
+A --> UC_RN_03
+A --> UC_FN_03
+A --> UC_FN_05
+A --> UC_FN_07
+A --> UC_FN_08
+A --> UC_CO_01
+A --> UC_CO_02
+A --> UC_CO_03
+A --> UC_CO_04
+A --> UC_CO_05
+A --> UC_CO_08
+A --> UC_RS_02
+A --> UC_RS_03
+A --> UC_RS_04
+A --> UC_RS_06
+A --> UC_AI_04
+@enduml

@@ -13,7 +13,7 @@
 
 ## 1. Bối cảnh và Mục tiêu Quyết định
 
-Theo lộ trình nâng cấp nghiên cứu và phát triển sản phẩm (`docs/ai-development-checkpoints.md`), sau khi hoàn thành chuỗi thực nghiệm:
+Theo lộ trình nâng cấp nghiên cứu và phát triển sản phẩm ([kế hoạch tại thời điểm thực nghiệm](https://github.com/karasuma-2401/UGTM/blob/b6f6ddc98ed4ad5133bba7ce487cabcf575b3e96/services/plagiarism-ai/docs/ai-development-checkpoints.md)), sau khi hoàn thành chuỗi thực nghiệm:
 - Tối ưu truy xuất ứng viên bằng đo lường thực nghiệm (`CP-04.1`, `EXP-04.1-RETRIEVAL`).
 - Căn chỉnh cấp câu và span cục bộ có ràng buộc (`CP-04.2`, `EXP-04.2-ALIGNMENT`).
 - Nhận diện bối cảnh trích dẫn học thuật trực giao (`CP-04.3`, `EXP-04.3-CITATION`).

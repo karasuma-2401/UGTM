@@ -1,0 +1,26 @@
+@startuml
+title UC-RN-04 — PĐT quyết định cuối đổi tên
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Phòng Đào tạo" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: PĐT quyết định cuối đổi tên
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Đơn chưa qua Khoa bị từ chối
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Đọc đơn đã qua hai cấp
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Đối chiếu thông tin đề tài và tên đề nghị
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+Actor -> UI: Phê duyệt cuối hoặc từ chối
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Nếu duyệt, cập nhật đề tài và mở quyền nộp lại đề\ncương cùng giao dịch
+System --> UI: Tên mới có hiệu lực hoặc đơn kết thúc từ chối
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

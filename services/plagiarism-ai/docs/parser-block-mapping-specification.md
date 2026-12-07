@@ -10,7 +10,7 @@
 
 ## 1. Bối Cảnh & Vấn Đề Cần Giải Quyết Từ Baseline B0
 
-Trong phiên bản Baseline B0 ([`docs/baseline-audit.md`](./baseline-audit.md)):
+Trong phiên bản Baseline B0 ([`docs/baseline-audit.md`](https://github.com/karasuma-2401/UGTM/blob/b6f6ddc98ed4ad5133bba7ce487cabcf575b3e96/services/plagiarism-ai/docs/baseline-audit.md)):
 1. **Lỗi nuốt toàn bộ thân bài ở DOCX:** Hàm `extract_pages()` gộp toàn bộ các đoạn (`paragraphs`) trong DOCX thành một chuỗi duy nhất và gán vào 1 `TextPage(page_number=None, section_type=...)`. Khi tài liệu bắt đầu bằng trang bìa ("ĐẠI HỌC QUỐC GIA...", "KHÓA LUẬN..."), hàm phân loại gán nhãn `cover` cho toàn bộ tài liệu. Khi lọc `exclude_sections={"cover"}`, **100% thân bài bị xóa sạch** (đã được ghi nhận trong `b0_cover_bug_repro.json`).
 2. **Bỏ sót bảng biểu trong DOCX:** Các bảng (`doc.tables`) bị bỏ qua hoàn toàn, không trích xuất được dữ liệu có cấu trúc.
 3. **Mất liên kết vị trí đoạn:** DOCX không có khái niệm số trang cố định trong mã XML (số trang phụ thuộc vào font chữ, lề in và phần mềm kết xuất Word). Việc gán số trang giả dẫn tới thông tin sai lệch khi người dùng đối chiếu. Chunks không lưu chỉ số paragraph/block tương ứng.

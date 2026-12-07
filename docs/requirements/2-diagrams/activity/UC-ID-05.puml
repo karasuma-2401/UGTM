@@ -1,0 +1,21 @@
+@startuml
+title UC-ID-05 — Cập nhật hồ sơ và đổi mật khẩu
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Đọc hồ sơ hiện tại;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Sửa thông tin hoặc chọn đổi mật khẩu;
+:Xác minh dữ liệu và mật khẩu hiện tại;
+:Lưu thay đổi và tải lại thông tin;
+:Thông tin mới được ghi vào tài khoản;
+else (Chưa)
+:Mật khẩu hiện tại sai làm yêu cầu bị từ chối;
+endif
+stop
+@enduml

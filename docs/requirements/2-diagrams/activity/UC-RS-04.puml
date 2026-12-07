@@ -1,0 +1,21 @@
+@startuml
+title UC-RS-04 — Công bố kết quả theo đợt
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Rà các nhóm và bản kết quả;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Chọn danh sách để công bố;
+:Kiểm tra lại toàn bộ nguồn, phiên bản, lưu chiểu\nvà đợt;
+:Ghi phát hành nguyên tử và tạo thông báo;
+:Có kết quả chính thức PublishedToStudent;
+else (Chưa)
+:Một nhóm lỗi thời khiến cả lượt bị từ chối;
+endif
+stop
+@enduml

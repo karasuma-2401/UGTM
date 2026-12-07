@@ -1,0 +1,21 @@
+@startuml
+title UC-CO-03 — Xếp nhóm và thứ tự bảo vệ
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Tìm nhóm ứng viên;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Đối chiếu điều kiện bảo vệ hiện tại;
+:Gán nhóm, sắp lại thứ tự hoặc gỡ nhóm được phép;
+:Lưu lịch và kiểm tra xung đột;
+:Có danh sách nhóm bảo vệ đúng thứ tự;
+else (Chưa)
+:Gỡ nhóm đã có điểm hoặc biên bản bị chặn;
+endif
+stop
+@enduml

@@ -1,0 +1,26 @@
+@startuml
+title UC-CO-07 — Ghi biên bản và xử lý sai biệt
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Thư ký Hội đồng" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Ghi biên bản và xử lý sai biệt
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Thiếu nguồn cần thiết chưa đủ điều kiện khóa
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Mở không gian biên bản với nguồn điểm
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Xem cảnh báo chênh lệch
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+Actor -> UI: Ghi kết luận công nhận hoặc loại thành phần có lý do
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Lưu nháp và đọc kết quả tính dự kiến
+System --> UI: Có biên bản dự thảo và tác động tính điểm rõ ràng
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

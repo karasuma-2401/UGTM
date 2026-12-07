@@ -1,0 +1,25 @@
+@startuml
+title UC-AC-01 — Lập đợt khóa luận
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Phòng Đào tạo" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Lập đợt khóa luận
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Đợt cùng năm học và học kỳ đã tồn tại trả xung đột
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Chọn mẫu lịch và thời gian bắt đầu
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Kiểm tra trùng năm học, học kỳ
+System -> System: Tạo đợt nháp và vật chất hóa bảy giai đoạn
+Actor -> UI: Đọc timeline để rà lại hạn
+UI -> System: Thông tin hoặc lựa chọn ở bước 4
+System --> UI: Có đợt nháp và lịch riêng
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

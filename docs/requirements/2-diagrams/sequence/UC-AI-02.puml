@@ -1,0 +1,25 @@
+@startuml
+title UC-AI-02 — Theo dõi và phục hồi job AI
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Nhân sự vận hành AI" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Theo dõi và phục hồi job AI
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Thiếu GPU chuyển waiting_for_compute theo chính sách
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Tra trạng thái và tiến độ
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Đọc nguyên nhân chờ hoặc lỗi
+Actor -> UI: Chọn tác vụ phục hồi phù hợp với trạng thái
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Theo dõi lần thử kế tiếp hoặc hủy theo yêu cầu
+System --> UI: Job có trạng thái và lần xử lý có thể đối chiếu
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

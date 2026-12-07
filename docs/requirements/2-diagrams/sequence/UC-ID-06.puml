@@ -1,0 +1,25 @@
+@startuml
+title UC-ID-06 — Quản trị danh sách tài khoản
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Quản trị viên" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Quản trị danh sách tài khoản
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Người có quyền đọc chưa đủ quyền sửa
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Tìm sinh viên hoặc nhân sự
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Đọc danh sách phân trang
+Actor -> UI: Người có quyền tạo, sửa hoặc đổi trạng thái
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Kiểm tra bảo vệ Admin, ghi dữ liệu và nhật ký
+System --> UI: Hồ sơ phản ánh thay đổi hợp lệ
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

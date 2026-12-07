@@ -1,0 +1,26 @@
+@startuml
+title UC-FN-02 — GVHD đánh giá và bàn giao phản biện
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "GVHD" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: GVHD đánh giá và bàn giao phản biện
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Sai phân công không mở được phiếu riêng
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Bắt đầu đánh giá để khóa bản hiện tại
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Đọc bản báo cáo và barem
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+Actor -> UI: Lưu phiếu hướng dẫn với điểm theo tiêu chí
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Ra quyết định đồng ý hoặc chưa đồng ý chuyển phản\nbiện
+System --> UI: Có phiếu GVHD và quyết định trên đúng bản
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

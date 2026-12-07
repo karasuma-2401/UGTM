@@ -1,0 +1,25 @@
+@startuml
+title UC-ID-07 — Nhập danh sách tài khoản XLSX
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Quản trị viên" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Nhập danh sách tài khoản XLSX
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Tệp trên 5.000 dòng bị từ chối
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Tải mẫu đúng loại tài khoản
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Chọn tệp và xem trước các dòng
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+System -> System: Máy chủ chuẩn hóa, kiểm tra toàn tệp và dữ liệu hiện\ncó
+System -> System: Tạo toàn bộ tài khoản hợp lệ rồi trả số lượng
+System --> UI: Tài khoản mới ở trạng thái chờ kích hoạt
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

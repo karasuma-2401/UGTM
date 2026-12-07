@@ -1,0 +1,25 @@
+@startuml
+title UC-AI-04 — Đồng bộ lưu chiểu vào corpus
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Văn phòng Khoa" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Đồng bộ lưu chiểu vào corpus
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Thử lại chỉ mục không thay xác nhận lưu chiểu
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Xác định gói PDF đã được nghiệm thu
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Tiếp nhận yêu cầu đưa vào corpus
+Actor -> UI: Theo dõi job và kết quả đồng bộ
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Thử lại hoặc backfill bản cũ theo quyền
+System --> UI: Nguồn đối chiếu có liên kết về đúng gói
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

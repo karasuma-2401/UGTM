@@ -1,0 +1,21 @@
+@startuml
+title UC-RS-05 — Sinh viên tra điểm chính thức
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Mở trang kết quả cá nhân;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Kiểm tra tư cách, revision và bằng chứng lưu\nchiểu;
+:Lấy thành phần công nhận, áp chi tiết cá nhân\nnếu có;
+:Hiển thị công thức, điểm và chức năng in;
+:Có điểm chính thức của sinh viên;
+else (Chưa)
+:Chưa phát hành trả trạng thái chờ;
+endif
+stop
+@enduml

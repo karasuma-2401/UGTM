@@ -1,0 +1,20 @@
+@startuml
+title UGTM — Nhân sự vận hành AI
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+left to right direction
+actor "Nhân sự vận hành AI" as A
+rectangle "UGTM" {
+usecase "UC-AI-01\nTiếp nhận quét và lập chỉ mục" as UC_AI_01
+usecase "UC-AI-02\nTheo dõi và phục hồi job AI" as UC_AI_02
+usecase "UC-AI-03\nĐọc kho nguồn và bằng chứng đối\nchiếu" as UC_AI_03
+}
+A --> UC_AI_01
+A --> UC_AI_02
+A --> UC_AI_03
+@enduml

@@ -1,0 +1,21 @@
+@startuml
+title UC-TP-06 — Xếp sinh viên trực tiếp và theo dõi nhóm
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Tra cứu sinh viên phù hợp;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Kiểm tra tư cách, chỉ tiêu và phân công;
+:Xếp trực tiếp vào đề tài theo luồng được cho\nphép;
+:Đọc danh sách nhóm và hồ sơ của nhóm;
+:Nhóm và tư cách thành viên được ghi theo luồng\nxếp;
+else (Chưa)
+:Giảng viên không được giao không tự xếp vào đề\ntài người khác;
+endif
+stop
+@enduml

@@ -19,6 +19,8 @@ Trước khi triển khai mốc `CP-02`, hệ thống đã sinh ra một tập �
 
 ## 2. Kết Quả Kiểm Toán Tập Dữ Liệu Triage Cũ (600 Cặp)
 
+Bản rà sơ bộ phân loại 600 cặp từ văn bản và metadata trích xuất. Con số 529 là số cặp được đề nghị lọc vì mẫu biểu hoặc cấu trúc. Đây là thống kê chất lượng của lô ứng viên cũ. Muốn kết luận về từng cặp cần xem lại tài liệu gốc và bằng chứng gán nhãn. [Báo cáo rà sơ bộ](https://github.com/karasuma-2401/UGTM/blob/b6f6ddc98ed4ad5133bba7ce487cabcf575b3e96/services/plagiarism-ai/docs/corpus-triage-report.md).
+
 Phân tích toàn diện 600 cặp ứng viên ban đầu cho thấy:
 
 | Danh mục phân loại | Số cặp | Tỷ lệ | Ý nghĩa & Hướng xử lý |

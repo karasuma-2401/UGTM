@@ -1,0 +1,99 @@
+@startuml
+title UGTM — Nhóm, thành viên và đổi tên
+left to right direction
+hide circle
+hide empty methods
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam titleFontSize 19
+skinparam titleFontColor #0F172A
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam linetype polyline
+skinparam nodesep 35
+skinparam ranksep 60
+skinparam padding 4
+skinparam ArrowColor #64748B
+skinparam ArrowFontSize 10
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #94A3B8
+  FontColor #0F172A
+  FontSize 13
+}
+entity "<b>student_group</b>\n<size:10>thesis</size>" as thesis_student_group #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} topic_id : uuid <<FK>>
+    {field} allow_syllabus_resubmission : bool
+    {field} created_at : timestamptz
+    {field} status : varchar(50)
+    {field} xmin : xid
+}
+entity "<b>student_group_member</b>\n<size:10>thesis</size>" as thesis_student_group_member #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} batch_id : uuid <<FK>>
+    {field} group_id : uuid <<FK>>
+    {field} invited_by_student_id : uuid <<FK, NULL>>
+    {field} student_id : uuid <<FK>>
+    {field} confirmation_expires_at_utc : timestamptz <<NULL>>
+    {field} confirmation_status : varchar(50)
+    {field} confirmation_token_hash : varchar(128) <<NULL>>
+    {field} confirmed_at_utc : timestamptz <<NULL>>
+    {field} joined_at : timestamptz
+}
+entity "<b>student_registration_penalty</b>\n<size:10>thesis</size>" as thesis_student_registration_penalty #FFFFFF {
+  {field} * student_id : uuid <<PK, FK>>
+    {field} blocked_at_utc : timestamptz <<NULL>>
+    {field} is_registration_blocked : bool
+    {field} last_violation_at_utc : timestamptz <<NULL>>
+    {field} xmin : xid
+    {field} violation_count : integer
+}
+entity "<b>topic_registration_email</b>\n<size:10>thesis</size>" as thesis_topic_registration_email #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} attempt_count : integer
+    {field} created_at_utc : timestamptz
+    {field} last_error_code : varchar(100) <<NULL>>
+    {field} member_id : uuid
+    {field} next_attempt_at_utc : timestamptz
+    {field} processed_at_utc : timestamptz <<NULL>>
+    {field} protected_payload : text
+    {field} protection_purpose : varchar(200)
+    {field} type : varchar(32)
+}
+entity "<b>rename_request</b>\n<size:10>thesis</size>" as thesis_rename_request #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} group_id : uuid <<FK>>
+    {field} aa_approved_at : timestamptz <<NULL>>
+    {field} advisor_confirmed_at : timestamptz <<NULL>>
+    {field} created_at : timestamptz
+    {field} faculty_approved_at : timestamptz <<NULL>>
+    {field} new_title_en : varchar(350) <<NULL>>
+    {field} new_title_vi : varchar(300)
+    {field} old_title_en : varchar(350) <<NULL>>
+    {field} old_title_vi : varchar(300)
+    {field} reason : text
+    {field} rejected_at : timestamptz <<NULL>>
+    {field} rejected_by : uuid <<NULL>>
+    {field} rejection_reason : text <<NULL>>
+    {field} requested_by_student_id : uuid
+    {field} status : varchar(50)
+    {field} xmin : xid
+}
+entity "<b>topic</b>\n<size:10>topics · tham chiếu</size>" as topics_topic [[topics.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+entity "<b>kltn_batch</b>\n<size:10>academic · tham chiếu</size>" as academic_kltn_batch [[academic.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+entity "<b>user</b>\n<size:10>identity · tham chiếu</size>" as identity_user [[identity-accounts.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+thesis_student_group ||--o{ thesis_rename_request : group_id
+topics_topic ||--o{ thesis_student_group : topic_id
+academic_kltn_batch ||--o{ thesis_student_group_member : batch_id
+thesis_student_group ||--o{ thesis_student_group_member : group_id
+identity_user |o--o{ thesis_student_group_member : invited_by_student_id
+identity_user ||--o{ thesis_student_group_member : student_id
+identity_user ||--o{ thesis_student_registration_penalty : student_id
+@enduml

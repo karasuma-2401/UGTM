@@ -1,0 +1,10 @@
+@startuml
+title UGTM — Tác vụ nhắc theo lịch
+left to right direction
+skinparam defaultFontName "Segoe UI"
+actor "Thời gian" as Timer
+rectangle "UGTM" {
+usecase "UC-SV-03\nTạo lời nhắc hạn và chuyển tin" as Reminder
+}
+Timer --> Reminder
+@enduml

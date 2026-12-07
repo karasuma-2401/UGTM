@@ -1,0 +1,21 @@
+@startuml
+title UC-FN-02 — GVHD đánh giá và bàn giao phản biện
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Bắt đầu đánh giá để khóa bản hiện tại;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Đọc bản báo cáo và barem;
+:Lưu phiếu hướng dẫn với điểm theo tiêu chí;
+:Ra quyết định đồng ý hoặc chưa đồng ý chuyển\nphản biện;
+:Có phiếu GVHD và quyết định trên đúng bản;
+else (Chưa)
+:Sai phân công không mở được phiếu riêng;
+endif
+stop
+@enduml

@@ -1,0 +1,25 @@
+@startuml
+title UC-AC-04 — Mở, đóng và lưu trữ đợt
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Phòng Đào tạo" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Mở, đóng và lưu trữ đợt
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Mở khi có đợt khác đang Open bị chặn
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Đọc trạng thái và lịch đợt
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Chọn mở, đóng hoặc lưu trữ
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+System -> System: Kiểm tra cấu hình hiệu lực và trạng thái phù hợp
+System -> System: Ghi chuyển trạng thái cùng nhật ký
+System --> UI: Đợt chuyển theo vòng đời được cho phép
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

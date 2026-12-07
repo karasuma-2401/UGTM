@@ -1,0 +1,21 @@
+@startuml
+title UC-ID-10 — Tra cứu và xuất nhật ký kiểm toán
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Chọn bộ lọc;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Đọc danh sách và thống kê;
+:Mở sự kiện để đối chiếu chi tiết;
+:Xuất CSV theo cùng bộ lọc;
+:Có tập bằng chứng và CSV tương ứng;
+else (Chưa)
+:Ngày đảo ngược bị chặn;
+endif
+stop
+@enduml

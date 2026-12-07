@@ -1,0 +1,24 @@
+@startuml
+title UC-FN-07 — Đọc báo cáo tương đồng
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "GVHD" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Đọc báo cáo tương đồng
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Người ngoài nhóm và phân công bị chặn
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Mở báo cáo hoặc biên nhận tương đồng
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Xác định người đọc và phiên bản quét
+System -> System: Đồng bộ trạng thái tác vụ khi cần
+System -> System: Trả trạng thái, bằng chứng hoặc biên nhận theo tư\ncách
+System --> UI: Có thông tin quét đúng phạm vi người đọc
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

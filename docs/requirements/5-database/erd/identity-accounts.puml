@@ -1,0 +1,71 @@
+@startuml
+title UGTM — Danh tính — tài khoản và vai trò
+left to right direction
+hide circle
+hide empty methods
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam titleFontSize 19
+skinparam titleFontColor #0F172A
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam linetype polyline
+skinparam nodesep 35
+skinparam ranksep 60
+skinparam padding 4
+skinparam ArrowColor #64748B
+skinparam ArrowFontSize 10
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #94A3B8
+  FontColor #0F172A
+  FontSize 13
+}
+entity "<b>user</b>\n<size:10>identity</size>" as identity_user #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} access_failed_count : integer
+    {field} activated_at : timestamptz <<NULL>>
+    {field} concurrency_stamp : uuid
+    {field} created_at : timestamptz
+    {field} email : varchar(150)
+    {field} email_verified_at : timestamptz <<NULL>>
+    {field} full_name : varchar(150)
+    {field} last_login_at : timestamptz <<NULL>>
+    {field} lockout_end_at : timestamptz <<NULL>>
+    {field} must_change_password : bool
+    {field} normalized_email : varchar(150)
+    {field} password_changed_at : timestamptz <<NULL>>
+    {field} password_hash : text <<NULL>>
+    {field} phone_number : varchar(20) <<NULL>>
+    {field} security_stamp : uuid
+    {field} status : varchar(50)
+    {field} updated_at : timestamptz <<NULL>>
+    {field} user_code : varchar(20) <<NULL>>
+}
+entity "<b>role</b>\n<size:10>identity</size>" as identity_role #FFFFFF {
+  {field} * id : integer <<PK>>
+    {field} description : varchar(255) <<NULL>>
+    {field} is_hidden : bool
+    {field} role_name : varchar(50)
+}
+entity "<b>permission</b>\n<size:10>identity</size>" as identity_permission #FFFFFF {
+  {field} * id : integer <<PK>>
+    {field} module : varchar(50) <<NULL>>
+    {field} permission_code : varchar(100)
+    {field} permission_name : varchar(150) <<NULL>>
+}
+entity "<b>user_role</b>\n<size:10>identity</size>" as identity_user_role #FFFFFF {
+  {field} * user_id : uuid <<PK, FK>>
+  {field} * role_id : integer <<PK, FK>>
+    {field} assigned_at : timestamptz
+}
+entity "<b>role_permission</b>\n<size:10>identity</size>" as identity_role_permission #FFFFFF {
+  {field} * role_id : integer <<PK, FK>>
+  {field} * permission_id : integer <<PK, FK>>
+    {field} assigned_at : timestamptz
+}
+identity_permission ||--o{ identity_role_permission : permission_id
+identity_role ||--o{ identity_role_permission : role_id
+identity_role ||--o{ identity_user_role : role_id
+identity_user ||--o{ identity_user_role : user_id
+@enduml

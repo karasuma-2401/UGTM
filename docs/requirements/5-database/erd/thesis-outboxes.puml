@@ -1,0 +1,46 @@
+@startuml
+title UGTM — Sự kiện kiểm toán và thông báo của hồ sơ
+left to right direction
+hide circle
+hide empty methods
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam titleFontSize 19
+skinparam titleFontColor #0F172A
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam linetype polyline
+skinparam nodesep 35
+skinparam ranksep 60
+skinparam padding 4
+skinparam ArrowColor #64748B
+skinparam ArrowFontSize 10
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #94A3B8
+  FontColor #0F172A
+  FontSize 13
+}
+entity "<b>audit_outbox_message</b>\n<size:10>thesis</size>" as thesis_audit_outbox_message #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} action : varchar(100)
+    {field} attempt_count : integer
+    {field} created_at : timestamptz
+    {field} last_error : varchar(1000) <<NULL>>
+    {field} next_attempt_at : timestamptz
+    {field} payload_json : jsonb
+    {field} processed_at : timestamptz <<NULL>>
+}
+entity "<b>notification_event_outbox</b>\n<size:10>thesis</size>" as thesis_notification_event_outbox #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} attempt_count : integer
+    {field} created_at : timestamptz
+    {field} event_id : uuid
+    {field} event_type : varchar(100)
+    {field} last_error_code : varchar(100) <<NULL>>
+    {field} next_attempt_at : timestamptz
+    {field} payload_json : jsonb
+    {field} payload_version : integer
+    {field} processed_at : timestamptz <<NULL>>
+}
+@enduml
