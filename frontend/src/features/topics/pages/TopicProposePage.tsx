@@ -1161,7 +1161,7 @@ export function TopicProposePage({
                         </span>
                         <span className="text-xs text-ink-muted">sinh viên</span>
                       </div>
-                      <span className="mt-1 inline-block text-[10px] text-ink-subtle">
+                      <span className="mt-1 inline-block text-[11px] text-ink-subtle">
                         Tối đa cho đề tài
                       </span>
                     </div>
@@ -1203,7 +1203,7 @@ export function TopicProposePage({
                           </span>
                           <span className="text-xs text-ink-muted">sinh viên</span>
                         </div>
-                        <span className="mt-1 inline-block text-[10px] text-ink-subtle">
+                        <span className="mt-1 inline-block text-[11px] text-ink-subtle">
                           Theo phân công hiện tại
                         </span>
                       </div>
@@ -1411,7 +1411,7 @@ export function TopicProposePage({
         open={Boolean(pendingConfirmation)}
         onClose={() => setPendingConfirmation(null)}
         onConfirm={confirmPendingAction}
-        type="warning"
+        type={pendingConfirmation?.kind === 'submit' ? 'brand' : 'warning'}
         title={
           pendingConfirmation?.kind === 'submit' ? 'Gửi đề tài thẩm định' : 'Bỏ thay đổi chưa lưu'
         }

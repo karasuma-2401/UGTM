@@ -6,6 +6,60 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=ugtm-grid" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>UGTM - Quản lý Khóa luận Tốt nghiệp</title>
+    <style>
+      html {
+        background-color: #f8fafc;
+      }
+      html.dark {
+        background-color: #090d16;
+      }
+      .ugtm-boot {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0;
+        animation: ugtm-boot-reveal 160ms ease-out 160ms forwards;
+      }
+      .ugtm-boot-rail {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 2px;
+        overflow: hidden;
+      }
+      .ugtm-boot-rail::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        width: 38%;
+        background-color: #2563eb;
+        animation: ugtm-boot-slide 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      @keyframes ugtm-boot-reveal {
+        to {
+          opacity: 1;
+        }
+      }
+      @keyframes ugtm-boot-slide {
+        0% {
+          transform: translateX(-110%) scaleX(0.3);
+        }
+        55% {
+          transform: translateX(45%) scaleX(0.65);
+        }
+        100% {
+          transform: translateX(220%) scaleX(0.3);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .ugtm-boot-rail::after {
+          animation: none;
+          width: 100%;
+          opacity: 0.45;
+        }
+      }
+    </style>
     <script>
       (function () {
         try {
@@ -25,7 +79,11 @@
     />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="ugtm-boot" aria-hidden="true">
+        <div class="ugtm-boot-rail"></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

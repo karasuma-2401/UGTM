@@ -10,7 +10,9 @@ const buttonVariants = cva(
     variants: {
       variant: {
         success:
-          'bg-emerald-700 text-white shadow-sm hover:bg-emerald-800 focus-visible:ring-emerald-600/30 dark:bg-emerald-600 dark:hover:bg-emerald-500',
+          'bg-emerald-700 text-white shadow-sm hover:bg-emerald-800 active:bg-emerald-900 focus-visible:ring-emerald-600/30 dark:bg-emerald-600 dark:hover:bg-emerald-500',
+        warning:
+          'bg-amber-500 text-slate-950 shadow-xs hover:bg-amber-600 active:bg-amber-700 focus-visible:ring-amber-500/35 dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400 dark:active:bg-amber-600',
         soft: 'border border-primary/20 bg-primary/8 text-primary shadow-2xs hover:bg-primary/14 hover:border-primary/30 dark:border-primary/30 dark:bg-primary/15 dark:hover:bg-primary/25',
         dangerOutline:
           'border border-tone-danger-border bg-tone-danger-bg text-tone-danger-text shadow-2xs hover:border-tone-danger-border hover:bg-tone-danger-bg',
@@ -18,7 +20,8 @@ const buttonVariants = cva(
           'border border-tone-success-border bg-tone-success-bg text-tone-success-text shadow-2xs hover:border-tone-success-border hover:bg-tone-success-bg',
         default:
           'bg-brand-solid text-white shadow-[0_1px_2px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-brand-solid-hover hover:shadow-[0_6px_16px_-4px_rgba(37,99,235,0.42),0_2px_4px_rgba(15,23,42,0.1),inset_0_1px_0_rgba(255,255,255,0.22)] motion-safe:hover:-translate-y-px active:bg-brand-solid active:shadow-[0_1px_2px_rgba(15,23,42,0.12)]',
-        destructive: 'bg-destructive text-destructive-foreground shadow-xs hover:bg-destructive/90',
+        destructive:
+          'bg-red-600 text-white shadow-xs hover:bg-red-700 active:bg-red-800 focus-visible:ring-red-600/30 dark:bg-red-600 dark:hover:bg-red-500',
         outline:
           'border border-line-input/90 bg-surface-card text-ink-secondary shadow-2xs hover:border-line-strong hover:bg-surface-hover/90 hover:text-ink-primary',
         secondary:

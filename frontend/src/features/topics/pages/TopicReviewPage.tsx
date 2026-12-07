@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCheck,
@@ -72,6 +72,7 @@ export function TopicReviewPage() {
   const [topicId, setTopicId] = useState<string | null>(null);
   const [publishOpen, setPublishOpen] = useState(false);
   const [notice, setNotice] = useState('');
+  const keywordTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const batchesQuery = useAcademicBatches();
   const batches = batchesQuery.data ?? [];
@@ -135,7 +136,13 @@ export function TopicReviewPage() {
       setSelected([]);
       setTopicId(null);
       setPublishOpen(false);
-      setPageNumber(1);
+      if (action.kind === 'review') {
+        if ((data?.items.length ?? 0) <= 1 && pageNumber > 1) {
+          setPageNumber((current) => Math.max(1, current - 1));
+        }
+      } else {
+        setPageNumber(1);
+      }
       await refreshTopics();
     },
     onError: async () => {
@@ -198,12 +205,32 @@ export function TopicReviewPage() {
   const selectedScopeLabel =
     selectedByBatch.length > 1 ? `${selectedByBatch.length} đợt KLTN` : selectedBatchName;
 
+  function clearKeywordTimer() {
+    if (keywordTimerRef.current !== null) {
+      clearTimeout(keywordTimerRef.current);
+      keywordTimerRef.current = null;
+    }
+  }
+
   function applyFilters(next: TopicFilters) {
+    clearKeywordTimer();
     setDraftFilters(next);
     setFilters({ ...next, keyword: next.keyword.trim() });
     setPageNumber(1);
     setSelected([]);
     setSelectedRowId(null);
+  }
+
+  function handleKeywordChange(nextKeyword: string) {
+    setDraftFilters((prev) => ({ ...prev, keyword: nextKeyword }));
+    clearKeywordTimer();
+    keywordTimerRef.current = setTimeout(() => {
+      keywordTimerRef.current = null;
+      setFilters((prev) => ({ ...prev, keyword: nextKeyword.trim() }));
+      setPageNumber(1);
+      setSelected([]);
+      setSelectedRowId(null);
+    }, 250);
   }
 
   function quickFilter(status: TopicStatus | '') {
@@ -379,9 +406,7 @@ export function TopicReviewPage() {
                 placeholder="Tìm theo tên đề tài tiếng Việt hoặc tiếng Anh..."
                 className="h-9 rounded-lg border-line-input bg-surface-card pr-8 shadow-2xs"
                 value={draftFilters.keyword}
-                onChange={(event) =>
-                  applyFilters({ ...draftFilters, keyword: event.target.value })
-                }
+                onChange={(event) => handleKeywordChange(event.target.value)}
               />
               {draftFilters.keyword && (
                 <button
@@ -430,6 +455,7 @@ export function TopicReviewPage() {
             aria-label="Lọc nhanh theo trạng thái đề tài"
             className="flex flex-wrap items-center gap-1.5"
           >
+            <span className="mr-1 text-xs font-medium text-ink-muted">Trạng thái:</span>
             {SECONDARY_STATUS_PILLS.map((pill) => {
               const active = filters.status === pill.value;
               return (
@@ -523,7 +549,7 @@ export function TopicReviewPage() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => applyFilters({ ...EMPTY_FILTERS })}
+                  onClick={handleResetFilters}
                   className="mt-1 rounded-xl border-line-input bg-surface-card"
                 >
                   Bỏ lọc
@@ -680,6 +706,7 @@ export function TopicReviewPage() {
             )}
             <div className="flex justify-end gap-2">
               <Button
+                type="button"
                 variant="outline"
                 disabled={busy}
                 onClick={() => {
@@ -690,6 +717,7 @@ export function TopicReviewPage() {
                 Đóng
               </Button>
               <Button
+                type="button"
                 leftIcon={<Megaphone />}
                 isLoading={busy}
                 disabled={!selected.length}

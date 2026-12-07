@@ -67,7 +67,7 @@ export const PeriodDeadlinesCard: React.FC<PeriodDeadlinesCardProps> = ({
         <div className="rounded-xl border border-line-subtle bg-surface-subtle/50 p-3.5 transition-colors hover:bg-surface-hover">
           <div className="mb-2 flex items-center justify-between">
             <label className="text-xs font-bold text-ink-heading">Hạn Đề cương</label>
-            <span className="rounded-md bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-ink-body">
+            <span className="rounded-md bg-surface-muted px-2 py-0.5 text-[11px] font-semibold text-ink-body">
               Giai đoạn 2
             </span>
           </div>
@@ -85,7 +85,7 @@ export const PeriodDeadlinesCard: React.FC<PeriodDeadlinesCardProps> = ({
         <div className="rounded-xl border border-line-subtle bg-surface-subtle/50 p-3.5 transition-colors hover:bg-surface-hover">
           <div className="mb-2 flex items-center justify-between">
             <label className="text-xs font-bold text-ink-heading">Hạn Giữa kỳ</label>
-            <span className="rounded-md bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-ink-body">
+            <span className="rounded-md bg-surface-muted px-2 py-0.5 text-[11px] font-semibold text-ink-body">
               Giai đoạn 4
             </span>
           </div>
@@ -103,7 +103,7 @@ export const PeriodDeadlinesCard: React.FC<PeriodDeadlinesCardProps> = ({
         <div className="rounded-xl border border-line-subtle bg-surface-subtle/50 p-3.5 transition-colors hover:bg-surface-hover">
           <div className="mb-2 flex items-center justify-between">
             <label className="text-xs font-bold text-ink-heading">Hạn Báo cáo cuối kỳ</label>
-            <span className="rounded-md bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-ink-body">
+            <span className="rounded-md bg-surface-muted px-2 py-0.5 text-[11px] font-semibold text-ink-body">
               Giai đoạn 5
             </span>
           </div>
@@ -121,7 +121,7 @@ export const PeriodDeadlinesCard: React.FC<PeriodDeadlinesCardProps> = ({
         <div className="rounded-xl border border-line-subtle bg-surface-subtle/50 p-3.5 transition-colors hover:bg-surface-hover">
           <div className="mb-2 flex items-center justify-between">
             <label className="text-xs font-bold text-ink-heading">Hạn Bảo vệ / Lưu chiểu</label>
-            <span className="rounded-md bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-ink-body">
+            <span className="rounded-md bg-surface-muted px-2 py-0.5 text-[11px] font-semibold text-ink-body">
               Giai đoạn 6
             </span>
           </div>

@@ -232,7 +232,7 @@ export function SubmissionImageAttachmentsPicker({
                     <p className="truncate text-[11px] font-medium text-ink-heading" title={entry.file.name}>
                       {entry.file.name}
                     </p>
-                    <p className="text-[10px] text-ink-muted tabular-nums">
+                    <p className="text-[11px] text-ink-muted tabular-nums">
                       {formatFileSize(entry.file.size)}
                     </p>
                   </div>
@@ -271,7 +271,7 @@ export function SubmissionImageAttachmentsPicker({
               >
                 <ImagePlus className="size-4" />
                 <span className="font-medium">Thêm ({IMAGE_MAX_COUNT - previews.length})</span>
-                <span className="text-[10px] text-ink-subtle inline-flex items-center gap-0.5">
+                <span className="text-[11px] text-ink-subtle inline-flex items-center gap-0.5">
                   <ClipboardPaste className="size-2.5" /> Ctrl+V
                 </span>
               </button>

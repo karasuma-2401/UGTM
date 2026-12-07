@@ -132,7 +132,7 @@ export const PeriodTimeline: React.FC<PeriodTimelineProps> = ({
                   <span className="font-semibold text-ink-heading block truncate">
                     {ms.name}
                   </span>
-                  <span className="text-[10px] text-ink-subtle">
+                  <span className="text-[11px] text-ink-subtle">
                     Tuần {ms.endWeek}
                   </span>
                 </div>

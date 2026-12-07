@@ -169,7 +169,7 @@ export function CouncilMembersPage() {
         title="Lập hội đồng bảo vệ"
         description={
           <span className="block max-w-[68ch]">
-            Khoa tạo hội đồng, xếp lịch và nhóm bảo vệ, phân công giảng viên rồi gửi hồ sơ lên PĐT. PĐT phê duyệt ở màn hình riêng.
+            Khoa tạo hội đồng, xếp lịch và nhóm bảo vệ, phân công giảng viên rồi gửi hồ sơ lên Phòng Đào tạo. Phòng Đào tạo phê duyệt ở màn hình riêng.
             {hasRole('Admin') && (
               <>
                 {' '}

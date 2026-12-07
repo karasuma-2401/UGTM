@@ -95,7 +95,7 @@ export function ActivityContributionGrid({
           {/* Weekday labels aligned to the 7 cell rows */}
           <div className="flex shrink-0 flex-col gap-1 pr-1 select-none">
             <div className="h-4" aria-hidden="true" />
-            <div className="grid flex-1 grid-rows-7 gap-1 text-[10px] font-medium text-ink-muted">
+            <div className="grid flex-1 grid-rows-7 gap-1 text-[11px] font-medium text-ink-muted">
               {DAY_LABELS.map((label, idx) => (
                 <span key={idx} className="flex items-center leading-none">
                   {label}
@@ -115,7 +115,7 @@ export function ActivityContributionGrid({
               <div key={week.weekStart} className="flex min-w-0 flex-col gap-1">
                 <div className="relative h-4">
                   {week.monthLabel && (
-                    <span className="absolute left-0 top-0 text-[10px] font-medium text-ink-muted whitespace-nowrap select-none">
+                    <span className="absolute left-0 top-0 text-[11px] font-medium text-ink-muted whitespace-nowrap select-none">
                       {week.monthLabel}
                     </span>
                   )}

@@ -230,11 +230,16 @@ export function AdvisorMilestoneTable({
               'space-y-3 rounded-xl border p-4 transition-colors',
               selected ? 'border-primary/40 bg-tone-info-bg' : 'border-line bg-surface-card',
             )}
-            onClick={() => onSelectMilestone(item)}
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 space-y-1">
-                <p className="text-sm font-semibold text-ink-primary">{item.milestone.title}</p>
+                <button
+                  type="button"
+                  onClick={() => onSelectMilestone(item)}
+                  className="block text-left text-sm font-semibold text-ink-primary hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-sm"
+                >
+                  {item.milestone.title}
+                </button>
                 {summary && <p className="line-clamp-2 text-xs text-ink-body">{summary}</p>}
               </div>
               <MilestoneStatusBadge status={status} />

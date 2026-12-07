@@ -17,7 +17,7 @@ export const ScoreConfigResetConfirmDialog: React.FC<ScoreConfigResetConfirmDial
       open={open}
       onClose={onClose}
       onConfirm={onConfirm}
-      type="brand"
+      type="warning"
       title="CẢNH BÁO!"
       description="Cấu hình điểm hiện tại đã có sự thay đổi. Bạn có chắc chắn muốn nạp lại cấu hình mẫu chuẩn của UIT không? Các thiết lập vừa chỉnh sửa chưa lưu sẽ bị mất."
       confirmText="Đồng ý"

@@ -1,6 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Card, Spin, Typography } from 'antd';
 import { useParams } from 'react-router-dom';
+import { Card } from '@/components/ui/card';
+import { InlineAlert } from '@/components/ui/inline-alert';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
 import { httpClient } from '../../shared/api/httpClient';
 import { modules } from '../../shared/config/modules';
 
@@ -25,25 +28,38 @@ export function ModulePingPage() {
   });
 
   if (!module) {
-    return <Alert type="error" message="Không tìm thấy module" />;
+    return (
+      <InlineAlert tone="error" title="Không tìm thấy phân hệ">
+        Đường dẫn phân hệ không tồn tại trong cấu hình hệ thống.
+      </InlineAlert>
+    );
   }
 
   return (
-    <Card title={module.label}>
-      {isLoading && <Spin />}
-      {isError && (
-        <Alert
-          type="error"
-          message="Không gọi được backend"
-          description={error instanceof Error ? error.message : String(error)}
-        />
-      )}
-      {data && (
-        <Typography.Paragraph>
-          Backend module <b>{data.module}</b> đang phản hồi:{' '}
-          <Typography.Text code>{data.status}</Typography.Text>
-        </Typography.Paragraph>
-      )}
-    </Card>
+    <div className="space-y-4">
+      <PageHeader
+        compact
+        accent
+        title={module.label}
+        description="Trang kiểm tra kết nối dịch vụ (chỉ bật trong môi trường phát triển)."
+      />
+      <Card className="p-5">
+        {isLoading && <Skeleton className="h-6 w-72 rounded-lg" />}
+        {isError && (
+          <InlineAlert tone="error" title="Không gọi được backend">
+            {error instanceof Error ? error.message : String(error)}
+          </InlineAlert>
+        )}
+        {data && (
+          <p className="text-sm text-ink-body">
+            Backend module <strong className="font-semibold text-ink-primary">{data.module}</strong>{' '}
+            đang phản hồi:{' '}
+            <code className="rounded-md bg-surface-muted px-2 py-0.5 font-mono text-xs text-ink-heading">
+              {data.status}
+            </code>
+          </p>
+        )}
+      </Card>
+    </div>
   );
 }

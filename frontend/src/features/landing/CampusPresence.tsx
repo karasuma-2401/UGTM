@@ -45,6 +45,7 @@ export function CampusPresenceProvider({ children }: { children: ReactNode }) {
     let timer: ReturnType<typeof setTimeout>;
     let request: AbortController | undefined;
     let generation = 0;
+    let consecutiveErrors = 0;
     const url = `${API_BASE_URL}/api/campus/presence`;
     function options(leaving = false): RequestInit {
       const token = tokenStorage.getAccessToken();
@@ -78,29 +79,39 @@ export function CampusPresenceProvider({ children }: { children: ReactNode }) {
         )
           throw new Error('Invalid presence snapshot');
         if (disposed || current !== generation) return;
+        consecutiveErrors = 0;
         setSnapshot(data);
         setStatus('connected');
       } catch {
         if (disposed || current !== generation) return;
+        consecutiveErrors += 1;
         setSnapshot(null);
         setStatus('error');
       } finally {
-        if (!disposed && current === generation)
-          timer = setTimeout(
-            () => void heartbeat(),
-            watching.current > 0 && !document.hidden ? 3000 : 15000,
-          );
+        if (!disposed && current === generation && consecutiveErrors < 4) {
+          const delay =
+            consecutiveErrors > 0
+              ? Math.min(60000, 5000 * 2 ** (consecutiveErrors - 1))
+              : watching.current > 0 && !document.hidden
+                ? 3000
+                : 15000;
+          timer = setTimeout(() => void heartbeat(), delay);
+        }
       }
     }
     function leave() {
       generation += 1;
       clearTimeout(timer);
       request?.abort();
+      if (consecutiveErrors > 0) return;
       // Best effort on unload. The server also expires abruptly disconnected clients.
       void fetch(url, options(true)).catch(() => {});
     }
     function resume() {
-      if (!document.hidden) void heartbeat();
+      if (!document.hidden) {
+        consecutiveErrors = 0;
+        void heartbeat();
+      }
     }
     refresh.current = () => void heartbeat();
     window.addEventListener('pagehide', leave);

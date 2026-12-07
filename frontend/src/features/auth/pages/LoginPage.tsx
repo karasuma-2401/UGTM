@@ -1,21 +1,17 @@
-import axios from 'axios';
 import { ArrowRight, Clock, IdCard, Lock } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import sso from '../../../../assets/logo_sso.png';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import type { ApiResponse } from '@/shared/api/types';
 import { useAuth } from '@/shared/auth';
 import { PasswordField } from '../components/PasswordField';
 import {
-  DEFAULT_ACCOUNT_LOCK_SECONDS,
-  DEFAULT_RATE_LIMIT_SECONDS,
-  LOGIN_LOCK_REASON_KEY,
-  LOGIN_LOCK_UNTIL_KEY,
+  LEGACY_LOGIN_LOCK_REASON_KEY,
+  LEGACY_LOGIN_LOCK_UNTIL_KEY,
   REMEMBERED_IDENTIFIER_KEY,
 } from '../constants/auth.constants';
 import { loginApi } from '../services/authApi';
+import { resolveLoginError } from '../utils/loginError';
 
 function formatCountdown(totalSeconds: number): string {
   if (totalSeconds <= 0) return '00:00';
@@ -45,43 +41,33 @@ export function LoginPage() {
     () => localStorage.getItem(REMEMBERED_IDENTIFIER_KEY) || '',
   );
   const [password, setPassword] = useState('');
-  const [shouldRememberIdentifier, setShouldRememberIdentifier] = useState(false);
+  const [shouldRememberIdentifier, setShouldRememberIdentifier] = useState(
+    () => Boolean(localStorage.getItem(REMEMBERED_IDENTIFIER_KEY)),
+  );
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [notice, setNotice] = useState('');
+  const [accountLocked, setAccountLocked] = useState<{
+    identifier: string;
+    message: string;
+  } | null>(null);
+  const [rateLimitUntil, setRateLimitUntil] = useState<number | null>(null);
+  const [rateLimitReason, setRateLimitReason] = useState('');
+  const [remainingSeconds, setRemainingSeconds] = useState(0);
   const success = location.state?.success as string | undefined;
 
-  // 429 Lockout states with local persistence
-  const [lockUntil, setLockUntil] = useState<number | null>(() => {
-    const saved = localStorage.getItem(LOGIN_LOCK_UNTIL_KEY);
-    if (!saved) return null;
-    const timestamp = parseInt(saved, 10);
-    if (isNaN(timestamp) || timestamp <= Date.now()) {
-      localStorage.removeItem(LOGIN_LOCK_UNTIL_KEY);
-      localStorage.removeItem(LOGIN_LOCK_REASON_KEY);
-      return null;
-    }
-    return timestamp;
-  });
-
-  const [lockReason, setLockReason] = useState<string>(() => {
-    return localStorage.getItem(LOGIN_LOCK_REASON_KEY) || '';
-  });
-
-  const [remainingSeconds, setRemainingSeconds] = useState<number>(() => {
-    const saved = localStorage.getItem(LOGIN_LOCK_UNTIL_KEY);
-    if (!saved) return 0;
-    const timestamp = parseInt(saved, 10);
-    if (isNaN(timestamp) || timestamp <= Date.now()) return 0;
-    return Math.ceil((timestamp - Date.now()) / 1000);
-  });
-
-  const isLocked = Boolean(lockUntil && remainingSeconds > 0);
+  const isRateLimited = Boolean(rateLimitUntil && remainingSeconds > 0);
+  const isFormBlocked = isSubmitting || isLoading || Boolean(sessionError);
 
   const from = (location.state as { from?: { pathname?: string; search?: string; hash?: string } })?.from;
   const redirectFrom = from?.pathname?.startsWith('/') && !from.pathname.startsWith('//') && !from.pathname.includes('\\')
     ? `${from.pathname}${from.search || ''}${from.hash || ''}`
     : '/';
+
+  useEffect(() => {
+    localStorage.removeItem(LEGACY_LOGIN_LOCK_UNTIL_KEY);
+    localStorage.removeItem(LEGACY_LOGIN_LOCK_REASON_KEY);
+  }, []);
 
   useEffect(() => {
     if (isAuthenticated && !isLoading) {
@@ -90,17 +76,15 @@ export function LoginPage() {
   }, [isAuthenticated, isLoading, navigate, redirectFrom]);
 
   useEffect(() => {
-    if (!lockUntil) return;
+    if (!rateLimitUntil) return;
 
     const tick = () => {
-      const diff = Math.ceil((lockUntil - Date.now()) / 1000);
+      const diff = Math.ceil((rateLimitUntil - Date.now()) / 1000);
       if (diff <= 0) {
-        setLockUntil(null);
+        setRateLimitUntil(null);
         setRemainingSeconds(0);
-        setLockReason('');
-        localStorage.removeItem(LOGIN_LOCK_UNTIL_KEY);
-        localStorage.removeItem(LOGIN_LOCK_REASON_KEY);
-        setNotice('Thời gian tạm khóa đã kết thúc. Bạn có thể tiếp tục đăng nhập.');
+        setRateLimitReason('');
+        setNotice('Bạn có thể tiếp tục đăng nhập.');
       } else {
         setRemainingSeconds(diff);
       }
@@ -109,17 +93,20 @@ export function LoginPage() {
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, [lockUntil]);
+  }, [rateLimitUntil]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isLocked || isSubmitting || isLoading || sessionError) return;
+    if (isRateLimited || isFormBlocked) return;
 
+    const normalizedIdentifier = identifier.trim();
     setError('');
+    setNotice('');
+    setAccountLocked(null);
     setIsSubmitting(true);
     try {
       const response = await loginApi({
-        identifier: identifier.trim(),
+        identifier: normalizedIdentifier,
         password,
         rememberMe: shouldRememberIdentifier,
       });
@@ -128,11 +115,8 @@ export function LoginPage() {
         throw new Error(response.error?.message || 'Đăng nhập không thành công.');
       }
 
-      localStorage.removeItem(LOGIN_LOCK_UNTIL_KEY);
-      localStorage.removeItem(LOGIN_LOCK_REASON_KEY);
-
       if (shouldRememberIdentifier) {
-        localStorage.setItem(REMEMBERED_IDENTIFIER_KEY, identifier.trim());
+        localStorage.setItem(REMEMBERED_IDENTIFIER_KEY, normalizedIdentifier);
       } else {
         localStorage.removeItem(REMEMBERED_IDENTIFIER_KEY);
       }
@@ -142,57 +126,24 @@ export function LoginPage() {
 
       navigate(redirectFrom, { replace: true });
     } catch (err: unknown) {
-      if (axios.isAxiosError(err)) {
-        const status = err.response?.status;
-        const apiError = err.response?.data as ApiResponse<unknown> | undefined;
-        const errorCode = apiError?.error?.code;
-        const errorMessage = apiError?.error?.message;
-
-        // Xử lý response mã 429 hoặc các lỗi lockout từ backend Identity
-        if (
-          status === 429 ||
-          errorCode === 'Identity.AccountLocked' ||
-          errorCode === 'Identity.RateLimitExceeded'
-        ) {
-          // Lấy thời gian chờ từ header Retry-After nếu có
-          const retryHeader = err.response?.headers?.['retry-after'];
-          let lockSeconds = 0;
-          if (retryHeader) {
-            const parsed = parseInt(String(retryHeader), 10);
-            if (!isNaN(parsed) && parsed > 0) {
-              lockSeconds = parsed;
-            }
-          }
-
-          // Nếu không có header Retry-After, dùng mặc định theo API contract
-          if (!lockSeconds) {
-            lockSeconds =
-              errorCode === 'Identity.AccountLocked'
-                ? DEFAULT_ACCOUNT_LOCK_SECONDS
-                : DEFAULT_RATE_LIMIT_SECONDS;
-          }
-
-          const lockUntilTimestamp = Date.now() + lockSeconds * 1000;
-          const reason =
-            errorMessage ||
-            (errorCode === 'Identity.AccountLocked'
-              ? 'Tài khoản đang bị khóa tạm thời do nhập sai mật khẩu 5 lần liên tiếp. Vui lòng thử lại sau.'
-              : 'Có quá nhiều yêu cầu đăng nhập từ thiết bị của bạn. Vui lòng thử lại sau.');
-
-          localStorage.setItem(LOGIN_LOCK_UNTIL_KEY, lockUntilTimestamp.toString());
-          localStorage.setItem(LOGIN_LOCK_REASON_KEY, reason);
-
-          setLockUntil(lockUntilTimestamp);
-          setLockReason(reason);
-          setRemainingSeconds(lockSeconds);
-          setError('');
-          return;
-        }
-
-        setError(errorMessage || err.message || 'Đăng nhập không thành công.');
-      } else {
-        setError((err as Error).message || 'Đã có lỗi xảy ra khi đăng nhập.');
+      const resolution = resolveLoginError(err);
+      if (resolution.kind === 'account_locked') {
+        setAccountLocked({
+          identifier: normalizedIdentifier.toLowerCase(),
+          message: resolution.message,
+        });
+        return;
       }
+
+      if (resolution.kind === 'rate_limited') {
+        const until = Date.now() + resolution.retryAfterSeconds * 1000;
+        setRateLimitUntil(until);
+        setRateLimitReason(resolution.message);
+        setRemainingSeconds(resolution.retryAfterSeconds);
+        return;
+      }
+
+      setError(resolution.message);
     } finally {
       setIsSubmitting(false);
     }
@@ -228,7 +179,7 @@ export function LoginPage() {
         </p>
       )}
 
-      {isLocked && (
+      {accountLocked && (
         <div
           role="alert"
           aria-live="assertive"
@@ -240,19 +191,15 @@ export function LoginPage() {
             </div>
             <div className="flex-1 min-w-0">
               <h4 className="text-xs font-semibold text-tone-danger-strong uppercase tracking-wide">
-                Giao diện đăng nhập tạm thời bị khóa
+                Tài khoản tạm thời bị khóa
               </h4>
               <p className="text-xs text-tone-danger-text mt-1 leading-relaxed">
-                {lockReason || 'Hệ thống đã tạm dừng nhận yêu cầu đăng nhập để đảm bảo an toàn.'}
+                {accountLocked.message}
               </p>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-tone-danger-border">
-                <div className="flex items-center gap-1.5 text-xs text-tone-danger-strong font-medium">
-                  <Clock className="w-3.5 h-3.5 text-tone-danger-icon" />
-                  <span>Tự động mở khóa sau:</span>
-                  <span className="font-mono font-bold text-xs bg-tone-danger-border/35 text-tone-danger-text px-2 py-0.5 rounded border border-tone-danger-border">
-                    {formatCountdown(remainingSeconds)}
-                  </span>
-                </div>
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-tone-danger-border">
+                <span className="text-xs text-tone-danger-text">
+                  Bạn vẫn có thể đăng nhập tài khoản khác.
+                </span>
                 <Link
                   to="/forgot-password"
                   className="text-xs font-semibold text-tone-danger-text hover:text-tone-danger-strong underline underline-offset-2 hover:no-underline transition-colors ml-auto"
@@ -265,27 +212,41 @@ export function LoginPage() {
         </div>
       )}
 
-      <div className="auth-social">
-        <button
-          type="button"
-          disabled={isSubmitting || isLocked || isLoading || Boolean(sessionError)}
-          className="disabled:opacity-50 disabled:cursor-not-allowed"
-          onClick={() =>
-            setNotice('SSO chưa được kết nối. Vui lòng đăng nhập bằng MSSV hoặc email và mật khẩu.')
-          }
+      {isRateLimited && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="my-3 p-3.5 rounded-lg border border-tone-warning-border bg-tone-warning-bg text-tone-warning-strong shadow-sm transition-all"
         >
-          <img src={sso} alt="" />
-          Cổng SSO Trường
-        </button>
-      </div>
+          <div className="flex items-start gap-3">
+            <div className="p-2 bg-tone-warning-border/35 rounded-full text-tone-warning-icon shrink-0 mt-0.5">
+              <Clock className="w-4 h-4" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <h4 className="text-xs font-semibold text-tone-warning-strong uppercase tracking-wide">
+                Tạm giới hạn tốc độ đăng nhập
+              </h4>
+              <p className="text-xs text-tone-warning-text mt-1 leading-relaxed">
+                {rateLimitReason}
+              </p>
+              <div className="mt-2.5 flex items-center gap-1.5 pt-2 border-t border-tone-warning-border text-xs font-medium text-tone-warning-strong">
+                <Clock className="w-3.5 h-3.5 text-tone-warning-icon" />
+                <span>Thử lại sau:</span>
+                <span className="font-mono font-bold text-xs bg-tone-warning-border/35 text-tone-warning-text px-2 py-0.5 rounded border border-tone-warning-border">
+                  {formatCountdown(remainingSeconds)}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
-      {notice && !isLocked && (
+      {notice && !isRateLimited && (
         <p className="auth-hint" role="status">
           {notice}
         </p>
       )}
 
-      <div className="auth-divider">HOẶC ĐĂNG NHẬP BẰNG MSSV / EMAIL CÁN BỘ</div>
       <form onSubmit={handleSubmit}>
         <div className="auth-field">
           <label htmlFor="identifier">MSSV HOẶC EMAIL CÁN BỘ</label>
@@ -293,12 +254,21 @@ export function LoginPage() {
             id="identifier"
             autoComplete="username"
             required
-            disabled={isSubmitting || isLocked || isLoading || Boolean(sessionError)}
+            disabled={isFormBlocked}
             placeholder="Nhập MSSV hoặc Email..."
             leftIcon={<IdCard size={16} />}
             value={identifier}
-            onChange={(event) => setIdentifier(event.target.value)}
-            className="bg-[var(--color-bg-input-muted)] border-[var(--color-border-input-muted)] text-[13px] h-[34px]"
+            onChange={(event) => {
+              const nextValue = event.target.value;
+              setIdentifier(nextValue);
+              if (
+                accountLocked &&
+                nextValue.trim().toLowerCase() !== accountLocked.identifier
+              ) {
+                setAccountLocked(null);
+              }
+            }}
+            className="bg-[var(--color-bg-input-muted)] border-[var(--color-border-input-muted)] text-sm h-[44px]"
           />
         </div>
         <PasswordField
@@ -307,21 +277,21 @@ export function LoginPage() {
           value={password}
           onChange={setPassword}
           autoComplete="current-password"
-          disabled={isSubmitting || isLocked || isLoading || Boolean(sessionError)}
-          className="bg-[var(--color-bg-input-muted)] border-[var(--color-border-input-muted)] text-[13px] h-[34px]"
+          disabled={isFormBlocked}
+          className="bg-[var(--color-bg-input-muted)] border-[var(--color-border-input-muted)] text-sm h-[44px]"
         >
           <Link to="/forgot-password">Quên mật khẩu?</Link>
         </PasswordField>
-        <label className={`auth-checkbox ${isLocked ? 'opacity-50 cursor-not-allowed' : ''}`}>
+        <label className="auth-checkbox">
           <input
             type="checkbox"
-            disabled={isSubmitting || isLocked || isLoading || Boolean(sessionError)}
+            disabled={isFormBlocked}
             checked={shouldRememberIdentifier}
             onChange={(event) => setShouldRememberIdentifier(event.target.checked)}
           />
-          Ghi nhớ MSSV/email trên thiết bị này
+          Ghi nhớ MSSV / Email
         </label>
-        {error && !isLocked && (
+        {error && !accountLocked && !isRateLimited && (
           <p className="auth-error" role="alert">
             {error}
           </p>
@@ -329,13 +299,13 @@ export function LoginPage() {
         <Button
           type="submit"
           className="auth-submit"
-          disabled={isSubmitting || isLocked || isLoading || Boolean(sessionError)}
+          disabled={isFormBlocked || isRateLimited}
           isLoading={isSubmitting}
           loadingText="Đang đăng nhập…"
-          rightIcon={isLocked ? <Lock size={16} /> : <ArrowRight size={16} />}
+          rightIcon={isRateLimited ? <Clock size={16} /> : <ArrowRight size={16} />}
         >
-          {isLocked
-            ? `Tạm khóa đăng nhập (${formatCountdown(remainingSeconds)})`
+          {isRateLimited
+            ? `Thử lại sau (${formatCountdown(remainingSeconds)})`
             : 'Đăng nhập vào Không gian Khóa luận'}
         </Button>
       </form>

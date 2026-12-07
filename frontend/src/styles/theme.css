@@ -64,19 +64,19 @@
   --color-text-heading: #10182c;
   --color-text-body: #1b2940;
   --color-text-title: #1d2b43;
-  --color-text-terms: #52627b;
-  --color-text-muted: #697e9f;
-  --color-text-label: #657999;
-  --color-text-desc: #667b9a;
-  --color-text-sub: #63799a;
-  --color-text-footnote: #687c9a;
-  --color-text-demo: #72839b;
-  --color-text-timer: #7285a3;
-  --color-text-placeholder: #90a3bf;
-  --color-text-footer: #9ba7b8;
-  --color-text-subbrand: #bac4d2;
+  --color-text-terms: #475569;
+  --color-text-muted: #4b5e7a;
+  --color-text-label: #475569;
+  --color-text-desc: #4b5e7a;
+  --color-text-sub: #475569;
+  --color-text-footnote: #4b5e7a;
+  --color-text-demo: #4b5e7a;
+  --color-text-timer: #4b5e7a;
+  --color-text-placeholder: #64748b;
+  --color-text-footer: #cbd5e1;
+  --color-text-subbrand: #dbe4f0;
   --color-text-white: #ffffff;
-  --color-text-icon: #61728d;
+  --color-text-icon: #52647e;
 
   --color-border-subtle: #edf1f7;
   --color-border-card: #e0e7f1;
@@ -99,6 +99,7 @@
   --color-brand-gradient-start: #2054A5;
   --color-brand-gradient-end: #FA7921;
   --gradient-brand: linear-gradient(90deg, #2054A5 0%, #FA7921 100%);
+  --gradient-brand-button: linear-gradient(90deg, #1b4b99 0%, #2054a5 58%, #b8480a 100%);
   --gradient-brand-reverse: linear-gradient(90deg, #FA7921 0%, #2054A5 100%);
 
   --color-warning: #a84806;

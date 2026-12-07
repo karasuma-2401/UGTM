@@ -186,7 +186,7 @@ export function RenameReviewDialog({
                   </p>
                   {request.oldTitleEn && (
                     <p className="mt-1.5 flex items-baseline gap-1.5 text-xs leading-relaxed text-ink-muted">
-                      <span className="shrink-0 rounded border border-line-input bg-surface-elevated px-1 text-[10px] font-semibold text-ink-subtle">
+                      <span className="shrink-0 rounded border border-line-input bg-surface-elevated px-1 text-[11px] font-semibold text-ink-subtle">
                         EN
                       </span>
                       <span>
@@ -219,7 +219,7 @@ export function RenameReviewDialog({
                   </p>
                   {request.newTitleEn && (
                     <p className="mt-1.5 flex items-baseline gap-1.5 text-xs leading-relaxed text-ink-body">
-                      <span className="shrink-0 rounded border border-tone-info-border bg-tone-info-bg px-1 text-[10px] font-semibold text-primary/80">
+                      <span className="shrink-0 rounded border border-tone-info-border bg-tone-info-bg px-1 text-[11px] font-semibold text-primary/80">
                         EN
                       </span>
                       <span>
@@ -278,7 +278,7 @@ export function RenameReviewDialog({
                             <p className="truncate text-xs font-semibold text-ink-heading">
                               {displayName}
                               {isRequester && (
-                                <span className="ml-1.5 rounded bg-surface-strong/70 px-1.5 py-0.5 text-[10px] font-medium text-ink-body">
+                                <span className="ml-1.5 rounded bg-surface-strong/70 px-1.5 py-0.5 text-[11px] font-medium text-ink-body">
                                   Người gửi
                                 </span>
                               )}

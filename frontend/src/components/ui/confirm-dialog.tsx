@@ -1,6 +1,6 @@
 import React from 'react';
 import { Dialog } from './dialog';
-import { Button } from './button';
+import { Button, type ButtonProps } from './button';
 import { cn } from '@/lib/utils';
 
 export type ConfirmDialogType = 'brand' | 'warning' | 'error' | 'success' | 'info';
@@ -20,27 +20,26 @@ export interface ConfirmDialogProps {
 }
 
 interface ThemeItem {
-  confirmBtn: string;
+  variant: NonNullable<ButtonProps['variant']>;
+  confirmBtn?: string;
 }
 
 const THEME_CONFIG: Record<ConfirmDialogType, ThemeItem> = {
   brand: {
-    confirmBtn:
-      'bg-brand-solid hover:bg-brand-solid-hover text-white shadow-xs focus-visible:ring-primary/30',
+    variant: 'default',
   },
   warning: {
-    confirmBtn:
-      'bg-amber-700 hover:bg-amber-800 text-white shadow-xs focus-visible:ring-amber-700/30',
+    variant: 'warning',
+    confirmBtn: 'font-semibold',
   },
   error: {
-    confirmBtn: 'bg-red-600 hover:bg-red-700 text-white shadow-xs focus-visible:ring-red-600/30',
+    variant: 'destructive',
   },
   success: {
-    confirmBtn:
-      'bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs focus-visible:ring-emerald-600/30',
+    variant: 'success',
   },
   info: {
-    confirmBtn: 'bg-brand-solid text-white shadow-xs focus-visible:ring-primary/30 hover:bg-brand-solid-hover',
+    variant: 'default',
   },
 };
 
@@ -73,7 +72,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     >
       <div className="flex flex-col">
         {/* Header with centered title and clean divider */}
-        <div className="border-b border-line-strong px-6 py-4 text-center">
+        <div className="border-b border-line px-6 py-4 text-center">
           <h3 className="text-base font-semibold text-ink-heading leading-snug">{title}</h3>
         </div>
 
@@ -97,6 +96,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             </Button>
             <Button
               type="button"
+              variant={theme.variant}
               disabled={isConfirming}
               isLoading={isConfirming}
               loadingText="Đang xử lý..."

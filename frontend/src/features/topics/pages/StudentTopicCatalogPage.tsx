@@ -9,6 +9,7 @@ import {
   Search,
   Send,
   ShieldAlert,
+  X,
 } from 'lucide-react';
 import { Avatar } from '@/components/ui/avatar';
 import { PageHeader } from '@/components/ui/page-header';
@@ -93,6 +94,7 @@ export function StudentTopicCatalogContent() {
   const [groupOpen, setGroupOpen] = useState(false);
   const [warningsOpen, setWarningsOpen] = useState(false);
   const catalogRef = useRef<HTMLDivElement>(null);
+  const keywordTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [receipt, setReceipt] = useState<RegistrationReceipt | null>(null);
   const [notice, setNotice] = useState('');
   const batchesQuery = useAcademicBatches();
@@ -198,7 +200,15 @@ export function StudentTopicCatalogContent() {
     }
   }
 
+  function clearKeywordTimer() {
+    if (keywordTimerRef.current !== null) {
+      clearTimeout(keywordTimerRef.current);
+      keywordTimerRef.current = null;
+    }
+  }
+
   function updateFilters(updater: (prev: CatalogFilters) => CatalogFilters) {
+    clearKeywordTimer();
     setFilterState((prev) => {
       const nextDraft = updater(prev.draft);
       return {
@@ -211,6 +221,23 @@ export function StudentTopicCatalogContent() {
     });
     setPage(1);
     setSelectedRowId(null);
+  }
+
+  function handleKeywordChange(nextKeyword: string) {
+    setFilterState((prev) => ({
+      ...prev,
+      draft: { ...prev.draft, keyword: nextKeyword },
+    }));
+    clearKeywordTimer();
+    keywordTimerRef.current = setTimeout(() => {
+      keywordTimerRef.current = null;
+      setFilterState((prev) => ({
+        ...prev,
+        filters: { ...prev.filters, keyword: nextKeyword.trim() },
+      }));
+      setPage(1);
+      setSelectedRowId(null);
+    }, 250);
   }
 
   function applyFilters(next: CatalogFilters) {
@@ -282,7 +309,7 @@ export function StudentTopicCatalogContent() {
         }
         description={
           !topic.advisorName ? (
-            <span className="truncate font-mono text-[10px] text-ink-subtle" title={topic.advisorId}>
+            <span className="truncate font-mono text-[11px] text-ink-subtle" title={topic.advisorId}>
               {topic.advisorId}
             </span>
           ) : undefined
@@ -423,9 +450,10 @@ export function StudentTopicCatalogContent() {
           <Button
             type="button"
             variant="outline"
-            leftIcon={<MailCheck />}
+            size="sm"
+            leftIcon={<MailCheck className="size-4" />}
             onClick={openInvitation}
-            className="h-10 rounded-xl border-line-input bg-surface-card shadow-2xs hover:border-line-strong"
+            className="h-9 rounded-xl border-line-input bg-surface-card text-ink-body shadow-2xs hover:border-line-strong hover:text-ink-primary"
           >
             Xác nhận lời mời
           </Button>
@@ -503,17 +531,25 @@ export function StudentTopicCatalogContent() {
           onSubmit={apply}
           className="flex flex-wrap items-center gap-3 border-b border-line-subtle bg-surface-subtle/40 px-4 py-3.5 sm:px-6"
         >
-          <div className="min-w-60 flex-1">
+          <div className="relative min-w-60 flex-1">
             <Input
               value={draft.keyword}
               aria-label="Tìm tên đề tài"
               placeholder="Tìm tên đề tài tiếng Việt hoặc tiếng Anh"
               leftIcon={<Search />}
-              onChange={(event) =>
-                updateFilters((prev) => ({ ...prev, keyword: event.target.value }))
-              }
-              className="h-10 rounded-xl shadow-none"
+              onChange={(event) => handleKeywordChange(event.target.value)}
+              className="h-10 rounded-xl pr-8 shadow-none"
             />
+            {draft.keyword && (
+              <button
+                type="button"
+                aria-label="Xóa từ khóa tìm kiếm"
+                onClick={() => updateFilters((prev) => ({ ...prev, keyword: '' }))}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-ink-subtle transition-colors hover:bg-surface-muted hover:text-ink-body"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
           </div>
           {canSelectBatch && (
             <Select<string>

@@ -34,33 +34,67 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-surface-subtle dark:bg-[#090d16]">
-        <div role="status" className="flex items-center gap-3 px-6">
+      <div className="relative min-h-screen flex flex-col items-center justify-center bg-surface-subtle dark:bg-[#090d16] px-6">
+        <div className="ugtm-top-progress-rail" aria-hidden="true" />
+        <div role="status" className="flex flex-col items-center gap-5 text-center">
           <svg
             aria-hidden="true"
-            viewBox="0 0 40 40"
+            viewBox="0 0 72 56"
             fill="none"
-            className="size-10 shrink-0 text-primary motion-safe:animate-[access-check-scan_1.8s_ease-in-out_infinite]"
+            className="h-14 w-[72px] shrink-0"
           >
-            <circle
-              cx="16"
-              cy="16"
-              r="10"
-              fill="currentColor"
-              fillOpacity="0.08"
+            <line
+              x1="12"
+              y1="16"
+              x2="54"
+              y2="16"
               stroke="currentColor"
-              strokeWidth="2.5"
-            />
-            <path d="m23.5 23.5 9 9" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
-            <path
-              d="M11 16a5 5 0 0 1 5-5"
-              stroke="currentColor"
-              strokeWidth="2"
+              strokeWidth="2.2"
               strokeLinecap="round"
-              opacity="0.45"
+              className="text-slate-400 dark:text-slate-500 ugtm-editorial-line-1"
             />
+            <line
+              x1="12"
+              y1="27"
+              x2="48"
+              y2="27"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              className="text-slate-400 dark:text-slate-500 ugtm-editorial-line-2"
+            />
+            <line
+              x1="12"
+              y1="38"
+              x2="40"
+              y2="38"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              className="text-slate-400 dark:text-slate-500 ugtm-editorial-line-3"
+            />
+            <g className="ugtm-editorial-lens">
+              <circle
+                cx="34"
+                cy="24"
+                r="10.5"
+                className="fill-surface-subtle/85 dark:fill-[#090d16]/85 stroke-[#2054A5] dark:stroke-blue-400"
+                strokeWidth="2.2"
+              />
+              <path
+                d="M41.8 31.8L49.5 39.5"
+                className="stroke-[#2054A5] dark:stroke-blue-400"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+              />
+            </g>
           </svg>
-          <p className="text-xs font-medium text-ink-muted">Đang kiểm tra quyền truy cập...</p>
+          <div className="space-y-1">
+            <p className="text-sm font-medium tracking-tight text-ink-heading">
+              Đang kiểm tra quyền truy cập
+            </p>
+            <p className="text-xs text-ink-muted">Vui lòng chờ trong giây lát</p>
+          </div>
         </div>
       </div>
     );

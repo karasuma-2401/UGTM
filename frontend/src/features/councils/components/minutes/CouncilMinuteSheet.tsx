@@ -523,7 +523,7 @@ export function CouncilMinuteSheet({
                               </p>
                             )}
                             {memberMeta?.evaluatedAt && (
-                              <p className="mt-0.5 text-[10px] text-ink-subtle">
+                              <p className="mt-0.5 text-[11px] text-ink-subtle">
                                 Chấm lúc {formatDateTimeVi(memberMeta.evaluatedAt)}
                               </p>
                             )}

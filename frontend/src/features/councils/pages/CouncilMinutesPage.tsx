@@ -476,11 +476,11 @@ export function CouncilMinutesPage() {
               </div>
               <Button
                 type="button"
-                variant="outline"
+                variant="default"
                 size="sm"
                 onClick={handleTriggerPrint}
                 leftIcon={<Printer className="size-3.5" />}
-                className="h-8 rounded-xl border-red-600 bg-red-600 px-3.5 text-xs font-semibold text-white hover:bg-red-700 hover:border-red-700 hover:text-white shrink-0"
+                className="h-8 rounded-xl px-3.5 text-xs font-semibold shrink-0"
               >
                 In / Lưu PDF
               </Button>

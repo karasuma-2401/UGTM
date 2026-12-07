@@ -116,6 +116,10 @@ const commonUiDeps = {
   '@/components/ui/dialog': {
     Dialog: ({ open, children }) => (open ? React.createElement('dialog', { open: true }, children) : null),
   },
+  '@/components/ui/confirm-dialog': {
+    ConfirmDialog: ({ open, children }) =>
+      open ? React.createElement('dialog', { open: true }, children) : null,
+  },
   '@/components/ui/input': {
     Input: (props) => React.createElement('input', props),
   },
