@@ -66,6 +66,25 @@ export interface UserFormValues {
   roles: SystemRole[];
 }
 
+export type AdminPasswordResetMode = 'Generated' | 'Custom';
+
+export interface AdminResetPasswordRequest {
+  mode: AdminPasswordResetMode;
+  newPassword?: string | null;
+  requirePasswordChange: boolean;
+  adminPassword: string;
+  reason?: string | null;
+}
+
+export interface AdminResetPasswordResult {
+  userId: string;
+  mode: AdminPasswordResetMode;
+  temporaryPassword: string | null;
+  mustChangePassword: boolean;
+  passwordChangedAt: string;
+  notificationEmailQueued: boolean;
+}
+
 export const STATUS_LABELS: Record<AccountStatus, string> = {
   PendingActivation: 'Chờ kích hoạt',
   Active: 'Hoạt động',

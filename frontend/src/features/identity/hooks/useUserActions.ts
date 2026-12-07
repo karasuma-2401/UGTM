@@ -1,11 +1,17 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { UserSummary, UserFormValues } from '../types/user.types';
+import type {
+  AdminResetPasswordRequest,
+  AdminResetPasswordResult,
+  UserFormValues,
+  UserSummary,
+} from '../types/user.types';
 import { userApi } from '../services/userApi';
 import { resendActivationApi } from '@/features/auth/services/authApi';
 
 interface UserActionsParams {
   canManage: boolean;
+  isAdmin: boolean;
   currentUserId?: string;
   onFormClose: () => void;
   onSetNotice: (msg: string) => void;
@@ -14,8 +20,21 @@ interface UserActionsParams {
   onOpenForm: () => void;
 }
 
+export function canResetUserPassword(
+  user: UserSummary,
+  currentUserId: string | undefined,
+  isAdmin: boolean,
+): boolean {
+  if (user.id === currentUserId) return false;
+  if (user.status === 'PendingActivation') return false;
+  const targetIsAdmin = user.roles.some((role) => role.toLowerCase() === 'admin');
+  if (targetIsAdmin && !isAdmin) return false;
+  return true;
+}
+
 export function useUserActions({
   canManage,
+  isAdmin,
   currentUserId,
   onFormClose,
   onSetNotice,
@@ -25,6 +44,10 @@ export function useUserActions({
 }: UserActionsParams) {
   const queryClient = useQueryClient();
   const [pendingStatusUser, setPendingStatusUser] = useState<UserSummary | null>(null);
+  const [resetPasswordUser, setResetPasswordUser] = useState<UserSummary | null>(null);
+  const [resetPasswordResult, setResetPasswordResult] = useState<AdminResetPasswordResult | null>(
+    null,
+  );
 
   const saveMutation = useMutation({
     mutationFn: async ({ user, values }: { user: UserSummary | null; values: UserFormValues }) => {
@@ -62,6 +85,23 @@ export function useUserActions({
     onSuccess: () => onSetNotice('Đã gửi email kích hoạt tài khoản.'),
   });
 
+  const resetPasswordMutation = useMutation({
+    mutationFn: ({ userId, payload }: { userId: string; payload: AdminResetPasswordRequest }) =>
+      userApi.resetPassword(userId, payload),
+    onSuccess: async (result) => {
+      if (result.mode === 'Generated' && result.temporaryPassword) {
+        setResetPasswordResult(result);
+      } else {
+        setResetPasswordUser(null);
+        setResetPasswordResult(null);
+        onSetNotice('Đã đặt lại mật khẩu cho tài khoản.');
+      }
+      await queryClient.invalidateQueries({
+        queryKey: ['admin-users'],
+      });
+    },
+  });
+
   const handleOpenForm = (user: UserSummary | null) => {
     saveMutation.reset();
     statusMutation.reset();
@@ -97,20 +137,53 @@ export function useUserActions({
     activationMutation.mutate(user);
   };
 
+  const handleOpenResetPassword = (user: UserSummary) => {
+    if (!canManage || !canResetUserPassword(user, currentUserId, isAdmin)) return;
+    resetPasswordMutation.reset();
+    setResetPasswordResult(null);
+    onSetNotice('');
+    onFormClose();
+    setResetPasswordUser(user);
+  };
+
+  const handleCloseResetPassword = () => {
+    if (resetPasswordMutation.isPending) return;
+    resetPasswordMutation.reset();
+    setResetPasswordUser(null);
+    setResetPasswordResult(null);
+  };
+
+  const handleSubmitResetPassword = (payload: AdminResetPasswordRequest) => {
+    if (!resetPasswordUser || resetPasswordMutation.isPending) return;
+    resetPasswordMutation.mutate({
+      userId: resetPasswordUser.id,
+      payload,
+    });
+  };
+
   const mutationError = saveMutation.error || statusMutation.error || activationMutation.error;
   const isUpdating =
-    saveMutation.isPending || statusMutation.isPending || activationMutation.isPending;
+    saveMutation.isPending ||
+    statusMutation.isPending ||
+    activationMutation.isPending ||
+    resetPasswordMutation.isPending;
 
   return {
     saveMutation,
     statusMutation,
     activationMutation,
+    resetPasswordMutation,
     handleOpenForm,
     handleChangeStatus,
     pendingStatusUser,
     cancelChangeStatus: () => setPendingStatusUser(null),
     confirmChangeStatus,
     handleResendActivation,
+    resetPasswordUser,
+    resetPasswordResult,
+    handleOpenResetPassword,
+    handleCloseResetPassword,
+    handleSubmitResetPassword,
     mutationError,
     isUpdating,
   };

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useBlocker } from 'react-router-dom';
-import { Pencil, UserPlus } from 'lucide-react';
+import { KeyRound, Pencil, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog } from '@/components/ui/dialog';
@@ -13,6 +13,8 @@ interface UserFormDialogProps {
   user: UserSummary | null;
   isSaving: boolean;
   error: string | null;
+  canResetPassword?: boolean;
+  onResetPassword?: (user: UserSummary) => void;
   onSave: (values: UserFormValues) => void;
   onClose: () => void;
 }
@@ -22,6 +24,8 @@ export function UserFormDialog({
   user,
   isSaving,
   error,
+  canResetPassword = false,
+  onResetPassword,
   onSave,
   onClose,
 }: UserFormDialogProps) {
@@ -91,21 +95,36 @@ export function UserFormDialog({
           {user && !editing ? (
             <>
               <UserAccountDetails user={user} accountGroup={accountGroup} />
-              <div className="sticky bottom-0 z-10 mt-auto flex justify-end gap-2.5 border-t border-line/80 bg-surface-card/95 px-5 py-3.5 backdrop-blur-md sm:px-6">
-                <Button
-                  variant="outline"
-                  onClick={() => requestClose('close')}
-                  className="h-9 rounded-xl px-4 text-xs font-semibold"
-                >
-                  Đóng
-                </Button>
-                <Button
-                  leftIcon={<Pencil />}
-                  onClick={() => setEditing(true)}
-                  className="h-9 rounded-xl px-4 text-xs font-semibold"
-                >
-                  Chỉnh sửa
-                </Button>
+              <div className="sticky bottom-0 z-10 mt-auto flex flex-wrap items-center justify-between gap-2.5 border-t border-line/80 bg-surface-card/95 px-5 py-3.5 backdrop-blur-md sm:px-6">
+                <div>
+                  {canResetPassword && onResetPassword && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      leftIcon={<KeyRound />}
+                      onClick={() => onResetPassword(user)}
+                      className="h-9 rounded-xl px-3.5 text-xs font-semibold"
+                    >
+                      Đặt lại mật khẩu
+                    </Button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <Button
+                    variant="outline"
+                    onClick={() => requestClose('close')}
+                    className="h-9 rounded-xl px-4 text-xs font-semibold"
+                  >
+                    Đóng
+                  </Button>
+                  <Button
+                    leftIcon={<Pencil />}
+                    onClick={() => setEditing(true)}
+                    className="h-9 rounded-xl px-4 text-xs font-semibold"
+                  >
+                    Chỉnh sửa
+                  </Button>
+                </div>
               </div>
             </>
           ) : (

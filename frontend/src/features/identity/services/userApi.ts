@@ -6,6 +6,8 @@ import type { ApiResponse } from '@/shared/api/types';
 import type {
   AccountStatus,
   AccountGroup,
+  AdminResetPasswordRequest,
+  AdminResetPasswordResult,
   ImportUsersResult,
   PagedResult,
   UserFormValues,
@@ -139,6 +141,24 @@ export const userApi = {
     const response = await httpClient.patch<ApiResponse<UserSummary>>(`/api/users/${id}/status`, {
       status,
     });
+
+    return unwrap(response.data);
+  },
+
+  async resetPassword(
+    id: string,
+    payload: AdminResetPasswordRequest,
+  ): Promise<AdminResetPasswordResult> {
+    const response = await httpClient.post<ApiResponse<AdminResetPasswordResult>>(
+      `/api/users/${id}/reset-password`,
+      {
+        mode: payload.mode,
+        newPassword: payload.mode === 'Custom' ? payload.newPassword ?? null : null,
+        requirePasswordChange: payload.requirePasswordChange,
+        adminPassword: payload.adminPassword,
+        reason: payload.reason?.trim() || null,
+      },
+    );
 
     return unwrap(response.data);
   },

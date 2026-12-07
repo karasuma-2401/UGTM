@@ -10,6 +10,7 @@ import { SYSTEM_ROLES } from '../../constants/systemRoles';
 import {
   MoreHorizontal,
   Mail,
+  KeyRound,
   ShieldOff,
   RotateCcw,
   ShieldCheck,
@@ -62,12 +63,14 @@ interface UsersTableProps {
   users: UserSummary[];
   currentUserId?: string;
   canManage: boolean;
+  isAdmin: boolean;
   isChangingStatus: boolean;
   pageNumber: number;
   pageSize: number;
   onEdit: (user: UserSummary) => void;
   onChangeStatus: (user: UserSummary) => void;
   onResendActivation: (user: UserSummary) => void;
+  onResetPassword: (user: UserSummary) => void;
   selectedRowId?: string | null;
   onSelectRow?: (id: string) => void;
   sort?: { field: UsersSortField; direction: 'asc' | 'desc' };
@@ -84,21 +87,34 @@ const statusTones: Record<AccountStatus, StatusTone> = {
 function UserRowActions({
   user,
   currentUserId,
+  isAdmin,
   disabled,
   onEdit,
   onChangeStatus,
   onResendActivation,
+  onResetPassword,
 }: {
   user: UserSummary;
   currentUserId?: string;
+  isAdmin: boolean;
   disabled: boolean;
   onEdit: (user: UserSummary) => void;
   onChangeStatus: (user: UserSummary) => void;
   onResendActivation: (user: UserSummary) => void;
+  onResetPassword: (user: UserSummary) => void;
 }) {
   const id = useId();
   const popup = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const targetIsAdmin = user.roles.some((role) => role.toLowerCase() === 'admin');
+  const isSelf = user.id === currentUserId;
+  const resetBlockedByAdminRole = targetIsAdmin && !isAdmin;
+  const resetDisabled = disabled || isSelf || resetBlockedByAdminRole;
+  const resetDisabledTitle = isSelf
+    ? 'Không thể tự đặt lại mật khẩu của chính mình'
+    : resetBlockedByAdminRole
+      ? 'Chỉ Quản trị viên mới được đặt lại mật khẩu của tài khoản Admin'
+      : undefined;
   const closeAndRun = (action: (user: UserSummary) => void) => {
     popup.current?.hidePopover();
     action(user);
@@ -160,24 +176,36 @@ function UserRowActions({
             Gửi email kích hoạt
           </button>
         ) : (
-          <button
-            type="button"
-            disabled={disabled || user.id === currentUserId}
-            title={
-              user.id === currentUserId
-                ? 'Không thể vô hiệu hóa tài khoản đang đăng nhập'
-                : undefined
-            }
-            onClick={() => closeAndRun(onChangeStatus)}
-            className={`flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm hover:bg-surface-hover focus-visible:outline-primary disabled:opacity-40 ${user.status === 'Active' ? 'text-tone-danger-icon ' : 'text-tone-success-text '}`}
-          >
-            {user.status === 'Active' ? (
-              <ShieldOff className="size-4" />
-            ) : (
-              <RotateCcw className="size-4" />
-            )}
-            {user.status === 'Active' ? 'Vô hiệu hóa' : 'Khôi phục tài khoản'}
-          </button>
+          <>
+            <button
+              type="button"
+              disabled={resetDisabled}
+              title={resetDisabledTitle}
+              onClick={() => closeAndRun(onResetPassword)}
+              className="flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm text-ink-secondary hover:bg-surface-hover focus-visible:outline-primary disabled:opacity-40"
+            >
+              <KeyRound className="size-4" />
+              Đặt lại mật khẩu
+            </button>
+            <button
+              type="button"
+              disabled={disabled || isSelf}
+              title={
+                isSelf
+                  ? 'Không thể vô hiệu hóa tài khoản đang đăng nhập'
+                  : undefined
+              }
+              onClick={() => closeAndRun(onChangeStatus)}
+              className={`flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm hover:bg-surface-hover focus-visible:outline-primary disabled:opacity-40 ${user.status === 'Active' ? 'text-tone-danger-icon ' : 'text-tone-success-text '}`}
+            >
+              {user.status === 'Active' ? (
+                <ShieldOff className="size-4" />
+              ) : (
+                <RotateCcw className="size-4" />
+              )}
+              {user.status === 'Active' ? 'Vô hiệu hóa' : 'Khôi phục tài khoản'}
+            </button>
+          </>
         )}
       </div>
     </div>
@@ -198,12 +226,14 @@ export function UsersTable({
   users,
   currentUserId,
   canManage,
+  isAdmin,
   isChangingStatus,
   pageNumber,
   pageSize,
   onEdit,
   onChangeStatus,
   onResendActivation,
+  onResetPassword,
   selectedRowId,
   onSelectRow,
   sort,
@@ -332,10 +362,12 @@ export function UsersTable({
           <UserRowActions
             user={user}
             currentUserId={currentUserId}
+            isAdmin={isAdmin}
             disabled={isChangingStatus}
             onEdit={onEdit}
             onChangeStatus={onChangeStatus}
             onResendActivation={onResendActivation}
+            onResetPassword={onResetPassword}
           />
         ) : (
           <span className="text-xs text-ink-subtle">Chỉ xem</span>
@@ -389,10 +421,12 @@ export function UsersTable({
               <UserRowActions
                 user={user}
                 currentUserId={currentUserId}
+                isAdmin={isAdmin}
                 disabled={isChangingStatus}
                 onEdit={onEdit}
                 onChangeStatus={onChangeStatus}
                 onResendActivation={onResendActivation}
+                onResetPassword={onResetPassword}
               />
             ) : (
               <span className="text-xs text-ink-subtle">Chỉ xem</span>
