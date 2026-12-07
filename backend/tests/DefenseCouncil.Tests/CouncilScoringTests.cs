@@ -6,6 +6,7 @@ using UGTM.Modules.DefenseCouncil.Domain.Entities;
 using UGTM.Modules.DefenseCouncil.Domain.Enums;
 using UGTM.Modules.DefenseCouncil.Domain.Grading;
 using UGTM.Modules.Identity.Contracts.Users;
+using UGTM.Modules.ThesisManagement.Contracts.DefenseCouncils;
 using Xunit;
 
 namespace UGTM.Modules.DefenseCouncil.Tests;
@@ -17,6 +18,7 @@ public sealed class CouncilScoringTests
     private readonly FakeCurrentUser _currentUser = new();
     private readonly ThesisGradeCalculator _gradeCalculator = new();
     private readonly FakeCouncilUserInfoReader _userInfoReader = new();
+    private readonly FakeDefenseGroupContract _defenseGroupContract = new();
 
     private readonly Guid _batchId = Guid.NewGuid();
     private readonly Guid _councilId = Guid.NewGuid();
@@ -102,7 +104,7 @@ public sealed class CouncilScoringTests
     }
 
     private SubmitCouncilScoreHandler CreateSubmitHandler() =>
-        new(_councilRepo, _uow, _currentUser, new TestCouncilScoreWriteGuard(), TimeProvider.System);
+        new(_councilRepo, _uow, _currentUser, new TestCouncilScoreWriteGuard(), TimeProvider.System, _defenseGroupContract);
 
     private CheckCouncilDiscrepancyHandler CreateCheckHandler() =>
         new(_councilRepo, _userInfoReader, _currentUser, new TestScoreAuthority(_currentUser));
@@ -802,6 +804,16 @@ public sealed class CouncilScoringTests
         _currentUser.UserId = _chairmanUserId;
         var student1Id = Guid.NewGuid();
         var student2Id = Guid.NewGuid();
+        _defenseGroupContract.Groups[_groupId] = new DefenseGroupSnapshotContractDto(
+            _groupId,
+            Guid.NewGuid(),
+            _batchId,
+            "InProgress",
+            DateTime.UtcNow,
+            [
+                new DefenseGroupMemberContractDto(student1Id, _batchId, "Confirmed"),
+                new DefenseGroupMemberContractDto(student2Id, _batchId, "Confirmed")
+            ]);
         var handler = CreateSubmitHandler();
 
         var result = await handler.HandleAsync(new SubmitCouncilScoreCommand(
@@ -825,6 +837,104 @@ public sealed class CouncilScoringTests
         Assert.Equal(2, result.Value.StudentScores.Count);
         Assert.Equal(9.0m, result.Value.StudentScores.Single(s => s.StudentId == student1Id).Score);
         Assert.Equal(8.0m, result.Value.StudentScores.Single(s => s.StudentId == student2Id).Score);
+    }
+
+    [Fact]
+    public async Task SubmitCouncilScore_TwoConfirmedMembersScoredWithOnlyOne_ReturnsMissingGroupStudentScores()
+    {
+        _currentUser.UserId = _chairmanUserId;
+        var student1Id = Guid.NewGuid();
+        var student2Id = Guid.NewGuid();
+        _defenseGroupContract.Groups[_groupId] = new DefenseGroupSnapshotContractDto(
+            _groupId,
+            Guid.NewGuid(),
+            _batchId,
+            "InProgress",
+            DateTime.UtcNow,
+            [
+                new DefenseGroupMemberContractDto(student1Id, _batchId, "Confirmed"),
+                new DefenseGroupMemberContractDto(student2Id, _batchId, "Confirmed")
+            ]);
+
+        var result = await CreateSubmitHandler().HandleAsync(new SubmitCouncilScoreCommand(
+            _assignmentId,
+            null,
+            null,
+            [
+                new StudentCriterionScoresInputDto(student1Id, [
+                    new CriterionScoreInputDto(_crit1Id, 5.0m),
+                    new CriterionScoreInputDto(_crit2Id, 3.0m)
+                ])
+            ]));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CouncilErrors.MissingGroupStudentScores.Code, result.Error.Code);
+        Assert.Empty(_councilRepo.Scores);
+    }
+
+    [Theory]
+    [InlineData("outsider")]
+    [InlineData("Pending")]
+    public async Task SubmitCouncilScore_WithOutsiderOrUnconfirmedStudentId_ReturnsStudentNotInGroup(string kind)
+    {
+        _currentUser.UserId = _chairmanUserId;
+        var confirmedStudentId = Guid.NewGuid();
+        var secondMemberId = Guid.NewGuid();
+        var submittedOtherId = kind == "outsider" ? Guid.NewGuid() : secondMemberId;
+        _defenseGroupContract.Groups[_groupId] = new DefenseGroupSnapshotContractDto(
+            _groupId,
+            Guid.NewGuid(),
+            _batchId,
+            "InProgress",
+            DateTime.UtcNow,
+            [
+                new DefenseGroupMemberContractDto(confirmedStudentId, _batchId, "Confirmed"),
+                new DefenseGroupMemberContractDto(secondMemberId, _batchId, "Pending")
+            ]);
+
+        var result = await CreateSubmitHandler().HandleAsync(new SubmitCouncilScoreCommand(
+            _assignmentId,
+            null,
+            null,
+            [
+                new StudentCriterionScoresInputDto(confirmedStudentId, [
+                    new CriterionScoreInputDto(_crit1Id, 5.0m),
+                    new CriterionScoreInputDto(_crit2Id, 3.0m)
+                ]),
+                new StudentCriterionScoresInputDto(submittedOtherId, [
+                    new CriterionScoreInputDto(_crit1Id, 5.0m),
+                    new CriterionScoreInputDto(_crit2Id, 3.0m)
+                ])
+            ]));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(CouncilErrors.StudentNotInGroup(submittedOtherId).Code, result.Error.Code);
+        Assert.Empty(_councilRepo.Scores);
+    }
+
+    [Fact]
+    public async Task SubmitCouncilScore_GroupLevelMode_SucceedsWithoutPerStudentList()
+    {
+        _currentUser.UserId = _chairmanUserId;
+        var student1Id = Guid.NewGuid();
+        var student2Id = Guid.NewGuid();
+        _defenseGroupContract.Groups[_groupId] = new DefenseGroupSnapshotContractDto(
+            _groupId,
+            Guid.NewGuid(),
+            _batchId,
+            "InProgress",
+            DateTime.UtcNow,
+            [
+                new DefenseGroupMemberContractDto(student1Id, _batchId, "Confirmed"),
+                new DefenseGroupMemberContractDto(student2Id, _batchId, "Confirmed")
+            ]);
+
+        var result = await CreateSubmitHandler().HandleAsync(new SubmitCouncilScoreCommand(
+            _assignmentId,
+            [new CriterionScoreInputDto(_crit1Id, 5.0m), new CriterionScoreInputDto(_crit2Id, 3.0m)]));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(8.0m, result.Value.Score);
     }
 
     private static AdvisorEvaluation CreateFakeAdvisorEvaluation(Guid groupId, decimal score)

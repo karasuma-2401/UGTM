@@ -63,6 +63,38 @@ public static class StudentEvaluationGroupingHelper
     public static bool HasInvalidStudentId(IReadOnlyList<CriterionScoreInputDto> details)
         => details.Any(d => d.StudentId.HasValue && d.StudentId.Value == Guid.Empty);
 
+    public static (bool IsValid, Guid? UnknownStudentId, bool HasMissingConfirmedMembers) ValidateStudentScope(
+        IEnumerable<CriterionScoreInputDto> details,
+        IReadOnlyCollection<Guid> confirmedStudentIds,
+        bool requireAllConfirmedMembers)
+    {
+        var submittedStudentIds = details
+            .Where(d => d.StudentId.HasValue && d.StudentId.Value != Guid.Empty)
+            .Select(d => d.StudentId!.Value)
+            .ToHashSet();
+
+        if (confirmedStudentIds.Count == 0)
+        {
+            return (false, null, true);
+        }
+
+        var confirmedSet = confirmedStudentIds as IReadOnlySet<Guid> ?? confirmedStudentIds.ToHashSet();
+        foreach (var studentId in submittedStudentIds)
+        {
+            if (!confirmedSet.Contains(studentId))
+            {
+                return (false, studentId, false);
+            }
+        }
+
+        if (requireAllConfirmedMembers && !submittedStudentIds.SetEquals(confirmedSet))
+        {
+            return (false, null, true);
+        }
+
+        return (true, null, false);
+    }
+
     public static bool AllCriteriaCompletedForEachScope(
         IReadOnlyList<CriterionScoreInputDto> details,
         int requiredCriteriaCount,

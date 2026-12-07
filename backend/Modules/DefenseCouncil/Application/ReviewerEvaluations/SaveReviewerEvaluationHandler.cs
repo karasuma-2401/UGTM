@@ -120,9 +120,39 @@ public sealed class SaveReviewerEvaluationHandler(
                 }
             }
 
+            var hasStudentScope = details.Any(d => d.StudentId.HasValue && d.StudentId.Value != Guid.Empty);
+            if (hasStudentScope && defenseGroupContract is not null)
+            {
+                var groupSnapshot = await defenseGroupContract.GetGroupByIdAsync(snapshot.GroupId, token);
+                if (groupSnapshot is null)
+                {
+                    return Abort(ReviewerEvaluationErrors.GroupNotFound);
+                }
+
+                var confirmedStudentIds = groupSnapshot.Members
+                    .Where(m => string.Equals(m.ConfirmationStatus, "Confirmed", StringComparison.OrdinalIgnoreCase))
+                    .Select(m => m.StudentId)
+                    .ToHashSet();
+
+                var scopeValidation = StudentEvaluationGroupingHelper.ValidateStudentScope(
+                    details,
+                    confirmedStudentIds,
+                    requireAllConfirmedMembers: command.Action == ReviewerEvaluationAction.Submit);
+                if (!scopeValidation.IsValid)
+                {
+                    if (confirmedStudentIds.Count == 0)
+                    {
+                        return Abort(ReviewerEvaluationErrors.NoConfirmedGroupMembers);
+                    }
+
+                    return Abort(scopeValidation.UnknownStudentId is { } unknownStudentId
+                        ? ReviewerEvaluationErrors.StudentNotInGroup(unknownStudentId)
+                        : ReviewerEvaluationErrors.MissingGroupStudentScores);
+                }
+            }
+
             if (command.Action == ReviewerEvaluationAction.Submit)
             {
-                var hasStudentScope = details.Any(d => d.StudentId.HasValue && d.StudentId.Value != Guid.Empty);
                 if (hasStudentScope)
                 {
                     foreach (var studentGroup in details.GroupBy(d => d.StudentId!.Value))
