@@ -1,3 +1,8 @@
+export interface DeleteRoleResultDto {
+  roleId: number;
+  roleName: string;
+}
+
 export interface RoleSummaryDto {
   roleId: number;
   roleName: string;

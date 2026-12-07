@@ -36,6 +36,7 @@ export function RolePermissionPage() {
   const [newRoleDescription, setNewRoleDescription] = useState('');
   const [viewRole, setViewRole] = useState<RoleSummaryDto | null>(null);
   const [visibilityTarget, setVisibilityTarget] = useState<RoleSummaryDto | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<RoleSummaryDto | null>(null);
 
   const roleCatalog = useRoles(true);
   const rawRoles = roleCatalog.data ?? [];
@@ -142,6 +143,30 @@ export function RolePermissionPage() {
       void queryClient.invalidateQueries({ queryKey: ['identity-role-permissions', role.roleId] });
       setViewRole(null);
       setNotice('Đã cập nhật mô tả vai trò.');
+    },
+  });
+
+  const deleteRole = useMutation({
+    mutationFn: async (role: RoleSummaryDto) => {
+      const result = await rolePermissionApi.deleteRole(role.roleId);
+      if (!result.success) throw new Error(result.error?.message || 'Không thể xóa vai trò.');
+      return result.data;
+    },
+    onSuccess: (deleted) => {
+      queryClient.removeQueries({ queryKey: ['identity-role-permissions', deleted.roleId] });
+      void refreshRoles();
+      setDeleteTarget(null);
+      if (edits?.roleId === deleted.roleId) {
+        setEdits(null);
+      }
+      if (activeRoleId === deleted.roleId) {
+        const fallback = rawRoles.find((item) => item.roleId !== deleted.roleId);
+        setSelectedRoleId(fallback?.roleId ?? 1);
+      }
+      setNotice(`Đã xóa vĩnh viễn vai trò ${deleted.roleName}.`);
+    },
+    onError: () => {
+      void refreshRoles();
     },
   });
 
@@ -280,6 +305,7 @@ export function RolePermissionPage() {
                 isLoading={!ready}
                 isSaving={save.isPending}
                 isTogglingVisibility={toggleVisibility.isPending}
+                isDeletingRole={deleteRole.isPending}
                 onViewDetails={
                   selectedRoleSummary
                     ? () => {
@@ -293,6 +319,14 @@ export function RolePermissionPage() {
                     ? () => {
                         toggleVisibility.reset();
                         setVisibilityTarget(selectedRoleSummary);
+                      }
+                    : undefined
+                }
+                onDeleteRole={
+                  selectedRoleSummary
+                    ? () => {
+                        deleteRole.reset();
+                        setDeleteTarget(selectedRoleSummary);
                       }
                     : undefined
                 }
@@ -405,6 +439,43 @@ export function RolePermissionPage() {
         onClose={() => setVisibilityTarget(null)}
         onConfirm={() => {
           if (visibilityTarget) toggleVisibility.mutate(visibilityTarget);
+        }}
+      />
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Xóa vĩnh viễn vai trò?"
+        description={
+          <div className="space-y-2">
+            <p>
+              Bạn sắp xóa vĩnh viễn vai trò{' '}
+              <strong className="font-semibold text-ink-primary">
+                {deleteTarget ? roleDisplay(deleteTarget).title : ''}
+              </strong>
+              {deleteTarget ? (
+                <span className="text-ink-muted"> ({deleteTarget.roleName})</span>
+              ) : null}{' '}
+              khỏi hệ thống.
+            </p>
+            <p className="text-xs leading-relaxed text-ink-muted">
+              Toàn bộ cấu hình phân quyền của vai trò này cũng sẽ bị xóa và không thể khôi phục.
+            </p>
+            {deleteRole.isError && (
+              <p role="alert" className="mt-2 text-tone-danger-text">
+                {getUserErrorMessage(deleteRole.error)}
+              </p>
+            )}
+          </div>
+        }
+        confirmText="Xóa vĩnh viễn"
+        cancelText="Hủy"
+        type="error"
+        isConfirming={deleteRole.isPending}
+        onClose={() => {
+          if (!deleteRole.isPending) setDeleteTarget(null);
+        }}
+        onConfirm={() => {
+          if (deleteTarget) deleteRole.mutate(deleteTarget);
         }}
       />
 

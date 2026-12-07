@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Search, Save, RotateCcw, ShieldCheck, CheckCheck, EyeOff, Eye } from 'lucide-react';
+import { Search, Save, RotateCcw, ShieldCheck, CheckCheck, EyeOff, Eye, Trash2 } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,8 +17,10 @@ export interface RolePermissionEditorProps {
   isLoading: boolean;
   isSaving: boolean;
   isTogglingVisibility?: boolean;
+  isDeletingRole?: boolean;
   onViewDetails?: () => void;
   onToggleVisibility?: () => void;
+  onDeleteRole?: () => void;
   onTogglePermission: (permissionId: number, nextChecked: boolean) => void;
   onToggleModule: (permissionIds: number[], selectAll: boolean) => void;
   onSelectAll: () => void;
@@ -35,8 +37,10 @@ export function RolePermissionEditor({
   isLoading,
   isSaving,
   isTogglingVisibility = false,
+  isDeletingRole = false,
   onViewDetails,
   onToggleVisibility,
+  onDeleteRole,
   onTogglePermission,
   onToggleModule,
   onSelectAll,
@@ -105,14 +109,14 @@ export function RolePermissionEditor({
             </p>
           </div>
 
-          {(onViewDetails || onToggleVisibility) && (
-            <div className="flex shrink-0 items-center gap-2">
+          {(onViewDetails || onToggleVisibility || onDeleteRole) && (
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
               {onViewDetails && (
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={isSaving || isTogglingVisibility}
+                  disabled={isSaving || isTogglingVisibility || isDeletingRole}
                   onClick={onViewDetails}
                   aria-label={`Xem chi tiết vai trò ${role.title}`}
                   className="h-8 rounded-md border-line-input bg-surface-card px-3 text-xs font-medium text-ink-secondary shadow-sm hover:border-line-strong hover:bg-surface-hover hover:text-ink-primary"
@@ -126,7 +130,10 @@ export function RolePermissionEditor({
                   size="sm"
                   variant="outline"
                   disabled={
-                    isSaving || isTogglingVisibility || (!role.isHidden && !role.canHide)
+                    isSaving ||
+                    isTogglingVisibility ||
+                    isDeletingRole ||
+                    (!role.isHidden && !role.canHide)
                   }
                   title={
                     !role.isHidden && !role.canHide
@@ -148,6 +155,32 @@ export function RolePermissionEditor({
                   className="h-8 rounded-md border-line-input bg-surface-card px-3 text-xs font-medium text-ink-secondary shadow-sm hover:border-line-strong hover:bg-surface-hover hover:text-ink-primary"
                 >
                   {role.isHidden ? 'Hiển thị lại' : 'Ẩn vai trò'}
+                </Button>
+              )}
+              {onDeleteRole && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="dangerOutline"
+                  disabled={
+                    isSaving ||
+                    isTogglingVisibility ||
+                    isDeletingRole ||
+                    Boolean(role.isSystemRole) ||
+                    (role.userCount ?? 0) > 0
+                  }
+                  title={
+                    role.isSystemRole
+                      ? 'Vai trò hệ thống không thể xóa'
+                      : (role.userCount ?? 0) > 0
+                        ? 'Vai trò đang có tài khoản sử dụng'
+                        : undefined
+                  }
+                  onClick={onDeleteRole}
+                  leftIcon={<Trash2 className="size-3.5" />}
+                  className="h-8 rounded-md px-3 text-xs font-medium shadow-sm"
+                >
+                  Xóa
                 </Button>
               )}
             </div>
