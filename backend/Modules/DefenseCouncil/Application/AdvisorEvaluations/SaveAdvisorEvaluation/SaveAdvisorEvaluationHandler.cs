@@ -14,6 +14,7 @@ using UGTM.Modules.DefenseCouncil.Domain.Repositories;
 using UGTM.Modules.Identity.Contracts.Auditing;
 using UGTM.Modules.Identity.Contracts.Authorization;
 using UGTM.Modules.ThesisManagement.Contracts.AdvisorEvaluations;
+using UGTM.Modules.ThesisManagement.Contracts.DefenseCouncils;
 using UGTM.Modules.TopicCatalog.Contracts.AdvisorAssignments;
 
 namespace UGTM.Modules.DefenseCouncil.Application.AdvisorEvaluations.SaveAdvisorEvaluation;
@@ -27,7 +28,8 @@ public sealed class SaveAdvisorEvaluationHandler(
     IDefenseCouncilAuditOutbox auditOutbox,
     ICurrentUser currentUser,
     TimeProvider timeProvider,
-    ICacheService? cache = null)
+    ICacheService? cache = null,
+    IDefenseGroupContract? defenseGroupContract = null)
 {
     private const string Operation = "AdvisorEvaluation.Save";
 
@@ -195,9 +197,39 @@ public sealed class SaveAdvisorEvaluationHandler(
                 }
             }
 
+            var hasStudentScope = details.Any(d => d.StudentId.HasValue && d.StudentId.Value != Guid.Empty);
+            if (hasStudentScope && defenseGroupContract is not null)
+            {
+                var groupSnapshot = await defenseGroupContract.GetGroupByIdAsync(context.GroupId, cancellationToken);
+                if (groupSnapshot is null)
+                {
+                    return SaveWorkflowResult.Failure(AdvisorEvaluationErrors.GroupNotFound);
+                }
+
+                var confirmedStudentIds = groupSnapshot.Members
+                    .Where(m => string.Equals(m.ConfirmationStatus, "Confirmed", StringComparison.OrdinalIgnoreCase))
+                    .Select(m => m.StudentId)
+                    .ToHashSet();
+
+                var scopeValidation = StudentEvaluationGroupingHelper.ValidateStudentScope(
+                    details,
+                    confirmedStudentIds,
+                    requireAllConfirmedMembers: !isDraft);
+                if (!scopeValidation.IsValid)
+                {
+                    if (confirmedStudentIds.Count == 0)
+                    {
+                        return SaveWorkflowResult.Failure(AdvisorEvaluationErrors.NoConfirmedGroupMembers);
+                    }
+
+                    return SaveWorkflowResult.Failure(scopeValidation.UnknownStudentId is { } unknownStudentId
+                        ? AdvisorEvaluationErrors.StudentNotInGroup(unknownStudentId)
+                        : AdvisorEvaluationErrors.MissingGroupStudentScores);
+                }
+            }
+
             if (!isDraft)
             {
-                var hasStudentScope = details.Any(d => d.StudentId.HasValue && d.StudentId.Value != Guid.Empty);
                 if (hasStudentScope)
                 {
                     foreach (var studentGroup in details.GroupBy(d => d.StudentId!.Value))

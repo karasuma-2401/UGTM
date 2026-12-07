@@ -537,7 +537,7 @@ public sealed class DefenseCouncilRedisCachingTests
 
         var getWorkspaceHandler = new GetCouncilMinuteWorkspaceHandler(councilRepo, workspaceLoader, currentUser, cache);
         var discrepancyHandler = new CheckCouncilDiscrepancyHandler(councilRepo, userInfoReader, currentUser, authority, cache);
-        var submitScoreHandler = new SubmitCouncilScoreHandler(councilRepo, uow, currentUser, writeGuard, TimeProvider.System, cache);
+        var submitScoreHandler = new SubmitCouncilScoreHandler(councilRepo, uow, currentUser, writeGuard, TimeProvider.System, groupContract, cache);
         var saveMinuteHandler = new SaveCouncilMinuteHandler(councilRepo, uow, workspaceLoader, currentUser, writeGuard, authority, audit, TimeProvider.System, cache);
         var lockMinuteHandler = new LockCouncilMinuteHandler(councilRepo, uow, workspaceLoader, reauth, audit, currentUser, writeGuard, authority, TimeProvider.System, cache);
         var unlockMinuteHandler = new UnlockCouncilMinuteHandler(councilRepo, uow, authority, audit, currentUser, writeGuard, TimeProvider.System, cache);

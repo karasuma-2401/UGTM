@@ -847,6 +847,20 @@ public sealed class CouncilOverviewManagementTests : IAsyncLifetime
             && e.Entry.TargetId == council.Id.ToString());
     }
 
+    [Fact]
+    public async Task GetCouncilsOverview_WithExtremePageNumber_ReturnsEmptyListWithoutOverflow()
+    {
+        CreateBaseCouncil("HĐ-OVERFLOW");
+
+        Authenticate(Guid.NewGuid(), "Faculty");
+        var response = await _client.GetAsync($"/api/councils?batchId={_batchId}&pageNumber={int.MaxValue}&pageSize=20");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var data = await ReadDataAsync(response);
+        Assert.Equal(JsonValueKind.Array, data.ValueKind);
+        Assert.Equal(0, data.GetArrayLength());
+    }
+
     #endregion
 
     private sealed class TestOverviewAuthHandler(

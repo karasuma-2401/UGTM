@@ -128,7 +128,7 @@ public sealed class ExecutePlagiarismScanHandler(
 
         if (result.IsSuccess)
         {
-            scan.MarkQueued(result.JobId, nowUtc);
+            scan.MarkQueued(result.JobId, nowUtc, nowUtc.AddSeconds(10));
             logger.LogInformation("Scan job accepted by AI service with JobId: {JobId}", result.JobId);
         }
         else if (result.ErrorCode == "UNSUPPORTED_FILE_FORMAT")
@@ -240,6 +240,15 @@ public sealed class ExecutePlagiarismScanHandler(
                 // Status completed but report not ready yet
                 scan.RecordPollAttempt(nowUtc, nowUtc.AddSeconds(10));
             }
+        }
+        else if (status == "queued")
+        {
+            var delaySeconds = Math.Min(15 * Math.Pow(2, Math.Min(scan.AttemptCount, 2)), 60);
+            scan.RecordPollAttempt(nowUtc, nowUtc.AddSeconds(delaySeconds));
+        }
+        else
+        {
+            scan.RecordPollAttempt(nowUtc, nowUtc.AddSeconds(20));
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);

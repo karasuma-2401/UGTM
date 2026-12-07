@@ -165,6 +165,33 @@ public sealed class AcademicPeriodsPersistenceIntegrationTests(PostgreSqlFixture
         }
     }
 
+    [Fact]
+    public async Task Batch_query_reader_with_extreme_page_number_returns_empty_page_without_overflow()
+    {
+        await using var migrationDb = CreateMigrationDbContext();
+        await ResetSchemasAsync(migrationDb);
+
+        try
+        {
+            await migrationDb.Database.MigrateAsync();
+            await using var db = CreateAcademicDbContext();
+            db.KltnBatches.Add(await CreateBatchAsync(db, "2029-2030", 1));
+            await db.SaveChangesAsync();
+
+            var reader = new UGTM.Modules.AcademicPeriods.Infrastructure.Persistence.Repositories.AcademicBatchQueryReader(db);
+            var page = await reader.GetBatchesAsync(null, null, null, pageNumber: int.MaxValue, pageSize: 20);
+
+            Assert.Equal(1, page.TotalCount);
+            Assert.Empty(page.Items);
+            Assert.Equal(int.MaxValue, page.PageNumber);
+            Assert.Equal(20, page.PageSize);
+        }
+        finally
+        {
+            await ResetSchemasAsync(migrationDb);
+        }
+    }
+
     private async Task<KltnBatch> CreateBatchAsync(
         AcademicPeriodsDbContext db,
         string academicYear,

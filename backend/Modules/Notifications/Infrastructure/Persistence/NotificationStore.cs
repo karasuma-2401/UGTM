@@ -25,10 +25,16 @@ public sealed class NotificationStore(NotificationsDbContext db) : INotification
         }
 
         var totalCount = await query.CountAsync(cancellationToken);
+        var offset = ((long)pageNumber - 1) * pageSize;
+        if (offset >= totalCount || offset > int.MaxValue)
+        {
+            return new PagedResult<NotificationItemDto>([], totalCount, pageNumber, pageSize);
+        }
+
         var items = await query
             .OrderByDescending(x => x.CreatedAt)
             .ThenByDescending(x => x.Id)
-            .Skip((pageNumber - 1) * pageSize)
+            .Skip((int)offset)
             .Take(pageSize)
             .Select(x => new NotificationItemDto(
                 x.Id,

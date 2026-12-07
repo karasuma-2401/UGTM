@@ -82,11 +82,15 @@ public sealed class GetCouncilsOverviewHandler(
         // 6. Phân trang
         var pageNumber = Math.Max(1, query.PageNumber);
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
+        var filteredList = filtered.ToList();
+        var offset = ((long)pageNumber - 1) * pageSize;
 
-        var pagedItems = filtered
-            .Skip((pageNumber - 1) * pageSize)
-            .Take(pageSize)
-            .ToList();
+        var pagedItems = offset >= filteredList.Count || offset > int.MaxValue
+            ? []
+            : filteredList
+                .Skip((int)offset)
+                .Take(pageSize)
+                .ToList();
 
         return Result.Success<IReadOnlyList<CouncilOverviewItemDto>>(pagedItems);
     }

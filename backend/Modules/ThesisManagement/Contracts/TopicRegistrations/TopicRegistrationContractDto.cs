@@ -56,11 +56,31 @@ public sealed record StudentBatchRegistrationCheckDto(
     string? ConfirmationStatus,
     bool IsRegistrationBlocked);
 
+public sealed record TopicOccupancyContractDto(
+    int ConfirmedCount,
+    int ActivePendingCount,
+    int TotalMemberCount);
+
 public interface IThesisRegistrationContract
 {
     Task<IReadOnlyDictionary<Guid, TopicRegistrationContractDto>> GetRegistrationsByTopicIdsAsync(
         IEnumerable<Guid> topicIds,
         CancellationToken cancellationToken = default);
+
+    async Task<IReadOnlyDictionary<Guid, TopicOccupancyContractDto>> GetOccupancyByTopicIdsAsync(
+        IEnumerable<Guid> topicIds,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var regs = await GetRegistrationsByTopicIdsAsync(topicIds, cancellationToken);
+        return regs.ToDictionary(
+            kvp => kvp.Key,
+            kvp => new TopicOccupancyContractDto(
+                kvp.Value.Members.Count(m => m.ConfirmationStatus == "Confirmed"),
+                kvp.Value.Members.Count(m => m.ConfirmationStatus == "Pending"
+                    && (!m.ConfirmationExpiresAtUtc.HasValue || m.ConfirmationExpiresAtUtc.Value > nowUtc)),
+                kvp.Value.Members.Count));
+    }
 
     Task<TopicRegistrationContractDto?> GetRegistrationByTopicIdAsync(
         Guid topicId,

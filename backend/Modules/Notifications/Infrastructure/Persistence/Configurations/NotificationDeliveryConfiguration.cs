@@ -32,6 +32,9 @@ public sealed class NotificationDeliveryConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.NextAttemptAt)
             .IsRequired();
 
+        builder.Property(x => x.LeaseToken)
+            .HasColumnName("lease_token");
+
         builder.Property(x => x.LastErrorCode)
             .HasMaxLength(100);
 

@@ -6,19 +6,7 @@ import { tokenStorage } from '@/shared/api/tokenStorage';
 
 import { CampusPresenceContext } from './campusPresenceContext';
 import type { PresenceSnapshot, PresenceContext } from './campusPresenceContext';
-
-function visitorId() {
-  try {
-    const stored = localStorage.getItem('ugtm_campus_visitor');
-    if (stored && /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(stored)) return stored;
-    const id = crypto.randomUUID();
-    localStorage.setItem('ugtm_campus_visitor', id);
-    return id;
-  } catch {
-    // Private browsing/storage restrictions still allow this tab to participate.
-    return crypto.randomUUID();
-  }
-}
+import { getCampusVisitorId } from './campusVisitor';
 
 export function CampusPresenceProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated, user } = useAuth();
@@ -38,7 +26,8 @@ export function CampusPresenceProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!active) return;
-    const visitor = visitorId();
+    const visitor = getCampusVisitorId();
+    let resolvedVisitor: string | undefined;
     // Each mounted connection owns its lease, including StrictMode remounts.
     const tabId = crypto.randomUUID();
     let disposed = false;
@@ -56,7 +45,7 @@ export function CampusPresenceProvider({ children }: { children: ReactNode }) {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ visitorId: visitor, tabId, leaving }),
+        body: JSON.stringify({ visitorId: resolvedVisitor, tabId, leaving }),
         ...(leaving ? { keepalive: true } : {}),
       };
     }
@@ -66,6 +55,8 @@ export function CampusPresenceProvider({ children }: { children: ReactNode }) {
       request = new AbortController();
       const current = ++generation;
       try {
+        resolvedVisitor = await visitor;
+        if (disposed || current !== generation) return;
         const response = await fetch(url, {
           ...options(),
           signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
@@ -103,7 +94,7 @@ export function CampusPresenceProvider({ children }: { children: ReactNode }) {
       generation += 1;
       clearTimeout(timer);
       request?.abort();
-      if (consecutiveErrors > 0) return;
+      if (consecutiveErrors > 0 || !resolvedVisitor) return;
       // Best effort on unload. The server also expires abruptly disconnected clients.
       void fetch(url, options(true)).catch(() => {});
     }
