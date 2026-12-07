@@ -1,0 +1,100 @@
+@startuml
+title UGTM — Hội đồng, lịch, điểm bảo vệ và biên bản
+left to right direction
+hide circle
+hide empty methods
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam titleFontSize 19
+skinparam titleFontColor #0F172A
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam linetype polyline
+skinparam nodesep 35
+skinparam ranksep 60
+skinparam padding 4
+skinparam ArrowColor #64748B
+skinparam ArrowFontSize 10
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #94A3B8
+  FontColor #0F172A
+  FontSize 13
+}
+entity "<b>council</b>\n<size:10>councils</size>" as councils_council #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} approved_by : uuid <<FK, NULL>>
+    {field} batch_id : uuid <<FK>>
+    {field} approved_at : timestamptz <<NULL>>
+    {field} council_code : varchar(50)
+    {field} decision_file_url : varchar(500) <<NULL>>
+    {field} decision_number : varchar(100) <<NULL>>
+    {field} defense_date : date
+    {field} is_submitted_to_academic_affairs : bool
+    {field} room : varchar(50)
+    {field} signed_date : date <<NULL>>
+    {field} status : varchar(50)
+    {field} submission_notes : varchar(1000) <<NULL>>
+    {field} submitted_at : timestamptz <<NULL>>
+    {field} submitted_by : uuid <<NULL>>
+    {field} time_slot : varchar(50)
+}
+entity "<b>council_member</b>\n<size:10>councils</size>" as councils_council_member #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} council_id : uuid <<FK>>
+    {field} user_id : uuid <<FK>>
+    {field} role_in_council : varchar(50)
+    {field} xmin : xid
+}
+entity "<b>council_assignment</b>\n<size:10>councils</size>" as councils_council_assignment #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} council_id : uuid <<FK>>
+    {field} group_id : uuid <<FK>>
+    {field} order_number : integer
+    {field} xmin : xid
+}
+entity "<b>council_score</b>\n<size:10>councils</size>" as councils_council_score #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} council_assignment_id : uuid <<FK>>
+    {field} council_member_id : uuid <<FK>>
+    {field} evaluated_at : timestamptz
+    {field} exclusion_reason : text <<NULL>>
+    {field} feedback : text <<NULL>>
+    {field} is_ignored_in_calculation : bool
+    {field} score : numeric(4,2)
+    {field} xmin : xid
+}
+entity "<b>council_minute</b>\n<size:10>councils</size>" as councils_council_minute #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} council_assignment_id : uuid <<FK>>
+    {field} locked_by : uuid <<FK, NULL>>
+    {field} unlocked_by : uuid <<FK, NULL>>
+    {field} general_feedback : text <<NULL>>
+    {field} lock_status : varchar(50)
+    {field} locked_at : timestamptz <<NULL>>
+    {field} override_reason : text <<NULL>>
+    {field} required_revisions : text <<NULL>>
+    {field} unlocked_at : timestamptz <<NULL>>
+    {field} xmin : xid
+}
+entity "<b>user</b>\n<size:10>identity · tham chiếu</size>" as identity_user [[identity-accounts.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+entity "<b>kltn_batch</b>\n<size:10>academic · tham chiếu</size>" as academic_kltn_batch [[academic.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+entity "<b>student_group</b>\n<size:10>thesis · tham chiếu</size>" as thesis_student_group [[thesis-registration.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+identity_user |o--o{ councils_council : approved_by
+academic_kltn_batch ||--o{ councils_council : batch_id
+councils_council ||--o{ councils_council_assignment : council_id
+thesis_student_group ||--o| councils_council_assignment : group_id
+councils_council ||--o{ councils_council_member : council_id
+identity_user ||--o{ councils_council_member : user_id
+councils_council_assignment ||--o| councils_council_minute : council_assignment_id
+identity_user |o--o{ councils_council_minute : locked_by
+identity_user |o--o{ councils_council_minute : unlocked_by
+councils_council_assignment ||--o{ councils_council_score : council_assignment_id
+councils_council_member ||--o{ councils_council_score : council_member_id
+@enduml

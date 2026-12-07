@@ -1,0 +1,26 @@
+@startuml
+title UC-RN-02 — GVHD xác nhận đổi tên
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "GVHD" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: GVHD xác nhận đổi tên
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Người không được giao bị từ chối
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Mở đơn của nhóm mình
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Đối chiếu tên hiện tại, tên đề nghị và lý do
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+Actor -> UI: Đồng ý hoặc từ chối
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Ghi quyết định, chuyển đúng cấp tiếp theo
+System --> UI: Đơn AdvisorConfirmed hoặc dừng tại GVHD
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

@@ -1,0 +1,26 @@
+@startuml
+title UC-CO-03 — Xếp nhóm và thứ tự bảo vệ
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Văn phòng Khoa" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Xếp nhóm và thứ tự bảo vệ
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Gỡ nhóm đã có điểm hoặc biên bản bị chặn
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Tìm nhóm ứng viên
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Đối chiếu điều kiện bảo vệ hiện tại
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+Actor -> UI: Gán nhóm, sắp lại thứ tự hoặc gỡ nhóm được phép
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Lưu lịch và kiểm tra xung đột
+System --> UI: Có danh sách nhóm bảo vệ đúng thứ tự
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

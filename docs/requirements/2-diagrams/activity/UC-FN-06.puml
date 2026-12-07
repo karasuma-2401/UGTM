@@ -1,0 +1,21 @@
+@startuml
+title UC-FN-06 — Nộp bản sửa sau phản biện
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Đọc góp ý được chia sẻ;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Kiểm tra quyền nộp bản sửa;
+:Gửi tệp cập nhật theo loại Revised;
+:Lưu lịch sử bản sửa để Hội đồng đọc theo quyền;
+:Có bản sửa phân biệt với bản gốc dùng phản biện;
+else (Chưa)
+:Bản sửa ngoài hạn hoặc sai trạng thái bị chặn;
+endif
+stop
+@enduml

@@ -1,0 +1,26 @@
+@startuml
+title UC-RN-03 — Khoa xét đơn đổi tên
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Văn phòng Khoa" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Khoa xét đơn đổi tên
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Đơn còn chờ GVHD bị chặn ở cấp Khoa
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Đọc hàng đợi đã có xác nhận GVHD
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Đối chiếu nội dung thay đổi
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+Actor -> UI: Duyệt hoặc từ chối kèm lý do
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Ghi FacultyApproved hoặc kết luận từ chối
+System --> UI: Đơn chờ PĐT hoặc dừng tại Khoa
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

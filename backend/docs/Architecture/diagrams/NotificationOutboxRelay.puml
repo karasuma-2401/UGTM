@@ -1,0 +1,70 @@
+@startuml
+hide footbox
+autonumber
+skinparam defaultFontName Segoe UI
+skinparam defaultFontSize 14
+skinparam maxMessageSize 180
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam sequence {
+  ArrowColor #52657D
+  LifeLineBorderColor #94A3B8
+  ParticipantBorderColor #1D4ED8
+  ParticipantBackgroundColor #EFF6FF
+  GroupBorderColor #94A3B8
+  GroupBackgroundColor #F8FAFC
+}
+title UGTM · Outbox và relay thông báo\nGhi sự kiện, chống trùng và chuyển email
+
+participant "Handler\nnghiệp vụ" as handler
+participant "Outbox nguồn\nThesisManagement" as source
+participant "Relay worker\nvà consumer" as relay
+participant "Notification\nIngestionService" as ingestion
+database "PostgreSQL\nnghiệp vụ" as db
+participant "Notification\nDeliveryWorker" as delivery
+participant "Dịch vụ\nSMTP" as smtp
+
+group 1. Ghi thay đổi và sự kiện
+  handler -> source : Enqueue sự kiện thông báo
+  handler -> db : SaveChanges dữ liệu và outbox\ntrong transaction nghiệp vụ
+  db --> handler : Commit thành công
+end
+
+... Xử lý nền các sự kiện đã commit ...
+
+group 2. Relay vào module Notifications
+  relay -> source : ProcessBatchAsync(ConsumeAsync)
+  source -> db : Khóa các sự kiện đến hạn\nFOR UPDATE SKIP LOCKED
+  db --> source : Batch chưa xử lý
+  source -> relay : ConsumeAsync(event)
+  relay -> relay : Tìm người nhận qua Identity Contracts\nvà áp dụng danh sách loại trừ
+  loop Mỗi người nhận hợp lệ
+    relay -> ingestion : IngestAsync(recipient, dedupKey)
+    ingestion -> db : Kiểm tra khóa người nhận + dedupKey
+    alt Chưa có thông báo tương ứng
+      ingestion -> db : SaveChanges thông báo và delivery\ntrong transaction của Notifications
+      db --> ingestion : Đã lưu hoặc phát hiện trùng do cạnh tranh
+    else Thông báo đã được tạo
+      db --> ingestion : Trả định danh hiện có
+    end
+    ingestion --> relay : Kết quả tạo mới hoặc chống trùng
+  end
+  alt Consumer hoàn tất
+    relay --> source : Thành công
+    source -> db : Ghi ProcessedAt và commit\ntransaction của nguồn
+  else Consumer phát sinh lỗi
+    relay --> source : Exception
+    source -> db : Tăng AttemptCount, đặt NextAttemptAt\nvà commit trạng thái thử lại
+  end
+end
+
+... Delivery được xử lý độc lập với relay ...
+
+opt Có email delivery chờ gửi
+  delivery -> db : Claim batch đến hạn
+  db --> delivery : Các delivery được nhận xử lý
+  delivery -> smtp : Gửi lô email
+  smtp --> delivery : Kết quả tiếp nhận hoặc lỗi
+  delivery -> db : Lưu Accepted, RetryScheduled\nhoặc FailedPermanent
+end
+@enduml

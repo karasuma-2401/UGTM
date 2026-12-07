@@ -1,0 +1,25 @@
+@startuml
+title UC-ID-05 — Cập nhật hồ sơ và đổi mật khẩu
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Người dùng đăng nhập" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Cập nhật hồ sơ và đổi mật khẩu
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Mật khẩu hiện tại sai làm yêu cầu bị từ chối
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Đọc hồ sơ hiện tại
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Sửa thông tin hoặc chọn đổi mật khẩu
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+System -> System: Xác minh dữ liệu và mật khẩu hiện tại
+System -> System: Lưu thay đổi và tải lại thông tin
+System --> UI: Thông tin mới được ghi vào tài khoản
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

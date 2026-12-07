@@ -1,0 +1,25 @@
+@startuml
+title UC-AC-02 — Điều chỉnh lịch và hạn cổng xét
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Phòng Đào tạo" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Điều chỉnh lịch và hạn cổng xét
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Sửa lịch đợt mở thiếu lý do bị chặn
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Mở lịch hiện hữu và chọn phần cần điều chỉnh
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Nhập nguyên bộ lịch hoặc ba hạn của một cổng
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+System -> System: Kiểm tra thứ tự thời gian và phiên bản hiện tại
+System -> System: Lưu lịch, ghi lý do thay đổi và trả timeline mới
+System --> UI: Lịch áp dụng được cập nhật đúng đợt
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

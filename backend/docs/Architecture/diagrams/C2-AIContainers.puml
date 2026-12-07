@@ -1,0 +1,38 @@
+@startuml
+!include <C4/C4_Container>
+LAYOUT_TOP_DOWN()
+skinparam defaultFontName Segoe UI
+skinparam defaultFontSize 14
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam nodesep 45
+skinparam ranksep 60
+title UGTM · C2 — Container\nQuét tương đồng, hàng đợi và inference
+
+Person(operator, "Người vận hành AI", "Có API key để sử dụng\nconsole của dịch vụ AI.")
+System_Boundary(ugtm, "UGTM · Phần liên quan đến AI") {
+  Container(backend, "Backend nghiệp vụ", "ASP.NET Core / .NET 10", "Gửi yêu cầu quét, đồng bộ corpus\nvà gắn kết quả với hồ sơ.")
+  Container(console, "AI Console", "React / TypeScript", "Giao diện quét, corpus, báo cáo,\nlịch sử và trạng thái dịch vụ.")
+  Container(api, "AI API", "Python / FastAPI", "Kiểm tra API key, nhận tệp,\nlưu job và trả kết quả.")
+  ContainerQueue(broker, "Broker AI", "Redis / Celery", "Hàng đợi tác vụ quét\nvà lập chỉ mục nguồn.")
+  Container(worker, "AI Worker", "Python / Celery", "Đọc tài liệu, truy hồi nguồn,\nso khớp và lưu báo cáo.")
+  Container(reconciler, "AI Reconciler", "Python", "Đối soát job đã commit\ncần được đưa lại vào hàng đợi.")
+  ContainerDb(db, "Database AI", "PostgreSQL / pgvector / pg_trgm", "Job, source, chunk,\nvector và kết quả xử lý.")
+  ContainerDb(files, "Kho tệp AI", "S3 API / MinIO bucket", "Tệp đầu vào và dữ liệu\nphục vụ xử lý tài liệu.")
+  Container(gpu, "GPU Inference", "Python / FastAPI / PyTorch", "Embedding và reranking.\nỨng dụng của nhóm chạy trên Modal.")
+}
+
+Rel(operator, console, "Sử dụng console", "HTTPS")
+Rel(console, api, "Tạo job và xem kết quả", "HTTP / API key")
+Rel(backend, api, "Quét, lập chỉ mục\nvà theo dõi job", "HTTP / API key")
+Rel(api, broker, "Đưa job đã commit\nvào hàng đợi", "Celery")
+Rel(broker, worker, "Cấp tác vụ cho worker", "Celery")
+Rel(worker, gpu, "Yêu cầu embedding\nvà reranking", "HTTPS / API key")
+Rel(api, db, "Tạo job và đọc trạng thái", "SQL")
+Rel(worker, db, "Đọc corpus, cập nhật\njob và kết quả", "SQL")
+Rel(api, files, "Lưu tệp đầu vào", "S3 API")
+Rel(worker, files, "Đọc tệp để xử lý", "S3 API")
+Rel(reconciler, db, "Tìm và cập nhật job\ncần khôi phục", "SQL")
+Rel(reconciler, broker, "Đưa lại tác vụ\nđủ điều kiện", "Celery")
+
+@enduml

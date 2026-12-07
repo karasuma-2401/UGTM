@@ -1,0 +1,25 @@
+@startuml
+title UC-FN-01 — Nộp báo cáo cuối kỳ
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Sinh viên" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Nộp báo cáo cuối kỳ
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Nhóm chỉ InProgress nhưng chưa đạt giữa kỳ bị chặn
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Đọc điều kiện nộp của nhóm
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Chọn bản báo cáo và minh chứng
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+System -> System: Kiểm tra lịch, quyền, tệp và trạng thái chấm
+System -> System: Lưu phiên bản cuối kỳ và tạo lượt quét theo cấu hình
+System --> UI: Có phiên bản báo cáo cuối kỳ và biên nhận
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

@@ -11,7 +11,9 @@
 
 Dự án có 6 module: **Identity** (tài khoản, phân quyền), **AcademicPeriods** (đợt và cấu hình điểm), **TopicCatalog** (đề tài), **ThesisManagement** (nhóm và hồ sơ khóa luận), **DefenseCouncil** (phản biện, hội đồng và điểm), **Notifications** (gửi thông báo).
 
-Các luồng nghiệp vụ đang tiếp tục được hoàn thiện và nghiệm thu. Xem API contract và tài liệu kiểm chứng để biết phạm vi đã triển khai.
+Nhóm đã chốt codebase và đang kiểm thử trên production.
+
+Bộ hồ sơ nộp môn Kỹ thuật phân tích yêu cầu nằm tại [Hồ sơ UGTM](docs/requirements/README.md), gồm các mục 0–10 theo mẫu giảng viên và sơ đồ Use Case bằng PlantUML.
 
 ## Cấu trúc source
 
@@ -24,7 +26,7 @@ Các luồng nghiệp vụ đang tiếp tục được hoàn thiện và nghiệ
 | `backend/tests`               | Unit, integration và architecture tests   |
 | `frontend/src`                | Giao diện và kết nối API                  |
 | `services/plagiarism-ai`      | FastAPI, Celery, Modal worker và tests AI |
-| `docs`, `backend/docs`        | Yêu cầu, API contract và kiến trúc        |
+| `docs`, `backend/docs`        | Hướng dẫn vận hành và kiến trúc           |
 | `scripts`, `docker`           | Script phát triển và cấu hình triển khai  |
 
 ## Chạy local
@@ -62,7 +64,7 @@ npm run dev
 | Mailpit                 | http://localhost:8025                                |
 | MinIO console           | http://localhost:9001                                |
 
-API không tự chạy migration hoặc đọc `.env`; chạy lại `ConfigureDevelopment.ps1` sau khi đổi cấu hình. Nếu đặt `SMTP_HOST`, email sẽ gửi qua SMTP đó thay vì Mailpit. Database mới có thể tạo quản trị viên bằng [BootstrapAdmin.ps1](scripts/BootstrapAdmin.ps1). Cấu hình AI xem [hướng dẫn tích hợp](docs/ai-integration-operations.md).
+API không tự chạy migration hoặc đọc `.env`; chạy lại `ConfigureDevelopment.ps1` sau khi đổi cấu hình. Nếu đặt `SMTP_HOST`, email sẽ gửi qua SMTP đó thay vì Mailpit. Database mới có thể tạo quản trị viên bằng [BootstrapAdmin.ps1](scripts/BootstrapAdmin.ps1). Cấu hình AI xem [hướng dẫn tích hợp](docs/deployment/ai-integration-operations.md).
 
 Redis cache dùng revision PostgreSQL theo transaction từ migration `20261121120000_AddTransactionalCacheRevision`. Cần áp dụng migration vào database phát triển trước khi kiểm tra cache; khi thiếu revision, API bỏ qua cache và ghi warning. Cấu hình Redis qua `Redis__ConnectionString` hoặc `ConnectionStrings__Redis`; Compose local chỉ publish Redis ở `127.0.0.1:6379`. Xem [cấu hình cache production](docs/deployment/production-deployment.md#redis-cache-của-backend) về secret, ngân sách RAM và quy trình triển khai.
 
@@ -83,7 +85,7 @@ Sau khi chạy migration trên database phát triển (`psql` đã cài sẵn), 
 
 Tài khoản mẫu (mật khẩu mặc định `UgtmDemo@2026`, đổi qua `-Password`): `admin@ugtm.edu.vn` (Admin), `truongkhoa@ugtm.edu.vn` (Khoa), `pdt@ugtm.edu.vn` (Phòng Đào tạo), `lecturer@ugtm.edu.vn` (GVHD / Chủ tịch hội đồng), `council@ugtm.edu.vn` (Thư ký hội đồng), `student@ugtm.edu.vn` (Sinh viên chưa có nhóm) và `22520101..22520106@gm.uit.edu.vn` (3 nhóm ở các chặng Tiến độ/Đổi tên, Giữa kỳ/Tương đồng, và Hội đồng/Lưu chiểu).
 
-Source AI được quản lý trong monorepo nhưng vẫn chạy thành service riêng, dùng database Neon và bucket MinIO riêng. Bắt đầu tại [hướng dẫn AI trong monorepo](services/plagiarism-ai/MONOREPO.md). Xem [tổng quan CI/CD và runbook Azure/Vercel/Modal](docs/production-deployment.md) để biết luồng phát hành, cấu hình, recovery và các sự cố đã xử lý; không dùng Compose local để thay thế cấu hình production.
+Source AI được quản lý trong monorepo nhưng vẫn chạy thành service riêng, dùng database Neon và bucket MinIO riêng. Bắt đầu tại [hướng dẫn AI trong monorepo](services/plagiarism-ai/MONOREPO.md). Xem [tổng quan CI/CD và runbook Azure/Vercel/Modal](docs/deployment/production-deployment.md) để biết luồng phát hành, cấu hình, recovery và các sự cố đã xử lý; không dùng Compose local để thay thế cấu hình production.
 
 ## Kiểm tra trước khi gửi code
 
@@ -100,8 +102,6 @@ Integration tests dùng Testcontainers cần Docker đang chạy. Không commit 
 
 ## Tài liệu tham khảo
 
-- [Yêu cầu nghiệp vụ](docs/Requirements.md) và [Use Cases](docs/UseCases.md).
-- [Kiến trúc backend](backend/docs/Architecture/Architecture.md) và [API contracts](docs/ApiContract/README.md).
-- [Cấu hình SMTP](backend/docs/Technical/EmailDelivery.md).
-- [Lưu ý triển khai và migration](backend/docs/Technical/DeploymentNotes.md).
+- [Kiến trúc backend](backend/docs/Architecture/Architecture.md) và [cấu hình OpenAPI của API host](backend/host/Api/OpenApi/OpenApiConfiguration.cs).
+- [Triển khai và khôi phục](docs/deployment/production-operations-runbook.md).
 - [Mục lục tài liệu](docs/README.md).

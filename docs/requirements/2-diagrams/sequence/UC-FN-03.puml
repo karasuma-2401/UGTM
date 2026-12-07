@@ -1,0 +1,25 @@
+@startuml
+title UC-FN-03 — Phân công và thay GVPB
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Văn phòng Khoa" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Phân công và thay GVPB
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Nhóm đã có phân công hoạt động cần xử lý trước
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Đọc nhóm sẵn sàng và ứng viên
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Chọn giảng viên phản biện
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+System -> System: Kiểm tra xung đột và hồ sơ GVHD căn cứ
+System -> System: Lưu phân công đang hoạt động
+System --> UI: Có người phản biện đang chịu trách nhiệm
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

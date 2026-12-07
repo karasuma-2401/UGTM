@@ -1,0 +1,25 @@
+@startuml
+title UC-FN-08 — Yêu cầu quét lại và khôi phục tác vụ
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "GVHD" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Yêu cầu quét lại và khôi phục tác vụ
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Thiếu GPU có thể tiếp tục chờ tài nguyên
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Xác định lượt quét đang lỗi hoặc chờ
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Kiểm tra quyền GVHD hoặc Admin cho quét lại
+Actor -> UI: Gửi lại tác vụ hợp lệ hoặc khôi phục lô theo quyền
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Theo dõi mã tác vụ và trạng thái mới
+System --> UI: Có yêu cầu xử lý lại có thể theo dõi
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

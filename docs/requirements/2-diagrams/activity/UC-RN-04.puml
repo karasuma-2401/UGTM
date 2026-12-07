@@ -1,0 +1,21 @@
+@startuml
+title UC-RN-04 — PĐT quyết định cuối đổi tên
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Đọc đơn đã qua hai cấp;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Đối chiếu thông tin đề tài và tên đề nghị;
+:Phê duyệt cuối hoặc từ chối;
+:Nếu duyệt, cập nhật đề tài và mở quyền nộp lại\nđề cương cùng giao dịch;
+:Tên mới có hiệu lực hoặc đơn kết thúc từ chối;
+else (Chưa)
+:Đơn chưa qua Khoa bị từ chối;
+endif
+stop
+@enduml

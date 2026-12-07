@@ -1,0 +1,21 @@
+@startuml
+title UC-ID-07 — Nhập danh sách tài khoản XLSX
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Tải mẫu đúng loại tài khoản;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Chọn tệp và xem trước các dòng;
+:Máy chủ chuẩn hóa, kiểm tra toàn tệp và dữ liệu\nhiện có;
+:Tạo toàn bộ tài khoản hợp lệ rồi trả số lượng;
+:Tài khoản mới ở trạng thái chờ kích hoạt;
+else (Chưa)
+:Tệp trên 5.000 dòng bị từ chối;
+endif
+stop
+@enduml

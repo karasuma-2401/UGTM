@@ -1,0 +1,25 @@
+@startuml
+title UC-ID-04 — Đăng xuất và quản lý phiên
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Người dùng đăng nhập" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Đăng xuất và quản lý phiên
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Không được thu hồi phiên người khác qua đường cá\nnhân
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Mở danh sách phiên cá nhân
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Đọc trạng thái các phiên
+Actor -> UI: Chọn thu hồi một, toàn bộ hoặc đăng xuất
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Thu hồi phiên và cập nhật trạng thái giao diện
+System --> UI: Phiên bị thu hồi không được tiếp tục làm mới
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

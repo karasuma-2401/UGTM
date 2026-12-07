@@ -1,0 +1,93 @@
+@startuml
+title UGTM — Tổng hợp và phiên bản kết quả
+left to right direction
+hide circle
+hide empty methods
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam titleFontSize 19
+skinparam titleFontColor #0F172A
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam linetype polyline
+skinparam nodesep 35
+skinparam ranksep 60
+skinparam padding 4
+skinparam ArrowColor #64748B
+skinparam ArrowFontSize 10
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #94A3B8
+  FontColor #0F172A
+  FontSize 13
+}
+entity "<b>score_summary</b>\n<size:10>councils</size>" as councils_score_summary #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} group_id : uuid <<FK>>
+    {field} published_by : uuid <<FK, NULL>>
+    {field} active_revision_id : uuid <<NULL>>
+    {field} advisor_score : numeric(4,2) <<NULL>>
+    {field} calculated_at : timestamptz <<NULL>>
+    {field} calculated_by : uuid <<NULL>>
+    {field} calculation_config_snapshot : jsonb <<NULL>>
+    {field} calculation_formula : varchar(200) <<NULL>>
+    {field} config_id : uuid <<NULL>>
+    {field} config_version_no : integer <<NULL>>
+    {field} council_score : numeric(4,2) <<NULL>>
+    {field} final_score : numeric(4,2) <<NULL>>
+    {field} input_fingerprint : varchar(64) <<NULL>>
+    {field} is_legacy : bool
+    {field} legacy_snapshot : jsonb <<NULL>>
+    {field} published_at : timestamptz <<NULL>>
+    {field} published_revision_id : uuid <<NULL>>
+    {field} reviewer_score : numeric(4,2) <<NULL>>
+    {field} status : varchar(50)
+    {field} total_weight : numeric(12,4) <<NULL>>
+    {field} xmin : xid
+}
+entity "<b>score_summary_revision</b>\n<size:10>councils</size>" as councils_score_summary_revision #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} summary_id : uuid <<FK>>
+    {field} batch_id : uuid
+    {field} calculated_at_utc : timestamptz
+    {field} calculated_by : uuid
+    {field} calculation_formula : text
+    {field} config_id : uuid
+    {field} config_snapshot : jsonb
+    {field} config_version_no : integer
+    {field} final_score : numeric(4,2)
+    {field} final_score_raw : numeric
+    {field} group_id : uuid
+    {field} input_fingerprint : varchar(64)
+    {field} precision : integer
+    {field} revision_no : integer
+    {field} rounding_mode : varchar(30)
+    {field} source_snapshot : jsonb
+    {field} total_weight : numeric(12,4)
+}
+entity "<b>score_summary_component</b>\n<size:10>councils</size>" as councils_score_summary_component #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} revision_id : uuid <<FK, NULL>>
+    {field} summary_id : uuid <<FK>>
+    {field} component_code : varchar(100)
+    {field} component_name : varchar(200) <<NULL>>
+    {field} exclusion_reason : text <<NULL>>
+    {field} is_ignored_in_calculation : bool
+    {field} score : numeric
+    {field} source : varchar(30) <<NULL>>
+    {field} source_key : varchar(150)
+    {field} source_references : jsonb <<NULL>>
+    {field} weight : numeric(9,4)
+}
+entity "<b>student_group</b>\n<size:10>thesis · tham chiếu</size>" as thesis_student_group [[thesis-registration.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+entity "<b>user</b>\n<size:10>identity · tham chiếu</size>" as identity_user [[identity-accounts.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+thesis_student_group ||--o| councils_score_summary : group_id
+identity_user |o--o{ councils_score_summary : published_by
+councils_score_summary ||--o{ councils_score_summary_component : summary_id
+councils_score_summary_revision |o--o{ councils_score_summary_component : revision_id, summary_id
+councils_score_summary ||--o{ councils_score_summary_revision : summary_id
+@enduml

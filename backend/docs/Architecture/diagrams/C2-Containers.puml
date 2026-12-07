@@ -1,0 +1,31 @@
+@startuml
+!include <C4/C4_Container>
+LAYOUT_LEFT_RIGHT()
+skinparam defaultFontName Segoe UI
+skinparam defaultFontSize 14
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam nodesep 40
+skinparam ranksep 60
+title UGTM · C2 — Container\nỨng dụng nghiệp vụ và các kết nối chính
+
+Person(user, "Người sử dụng", "Sinh viên, giảng viên, Khoa,\nPĐT, quản trị viên và độc giả.")
+System_Boundary(ugtm, "UGTM") {
+  Container(web, "Web UGTM", "React / TypeScript", "Giao diện theo vai trò,\nbiểu mẫu, hồ sơ và kết quả.")
+  Container(api, "Backend nghiệp vụ", "ASP.NET Core / .NET 10", "Một API host, sáu module.\nXử lý nghiệp vụ và worker nền.")
+  ContainerDb(db, "Database nghiệp vụ", "PostgreSQL / EF Core / Npgsql", "Sáu schema theo module,\noutbox và dữ liệu phiên bản.")
+  ContainerDb(cache, "Cache backend", "Redis", "Dữ liệu đọc và các cơ chế\nRedis riêng tại API host.")
+  ContainerDb(files, "Kho tệp UGTM", "S3 API / MinIO bucket", "Tệp hồ sơ, minh chứng\nvà package lưu chiểu.")
+  Container(ai, "AI API", "Python / FastAPI", "Quét và lập chỉ mục.\nCung cấp trạng thái, báo cáo.")
+}
+System_Ext(email, "Dịch vụ email", "Máy chủ SMTP chuyển thư tài khoản,\nlời mời và thông báo.")
+
+Rel(user, web, "Sử dụng", "HTTPS")
+Rel(web, api, "Gọi API theo quyền", "HTTPS / JSON")
+Rel(api, db, "Đọc và ghi qua\nDbContext từng module", "Npgsql")
+Rel(api, cache, "Truy cập cache\nvà tính năng Redis", "Redis protocol")
+Rel(api, files, "Lưu, đọc và tạo URL\ntải có thời hạn", "S3 API")
+Rel(api, ai, "Gửi tệp, tạo job\nvà theo dõi kết quả", "HTTP / API key")
+Rel(api, email, "Gửi email từ worker", "SMTP / TLS")
+
+@enduml

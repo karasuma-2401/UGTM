@@ -1,0 +1,21 @@
+@startuml
+title UC-CO-07 — Ghi biên bản và xử lý sai biệt
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Mở không gian biên bản với nguồn điểm;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Xem cảnh báo chênh lệch;
+:Ghi kết luận công nhận hoặc loại thành phần có\nlý do;
+:Lưu nháp và đọc kết quả tính dự kiến;
+:Có biên bản dự thảo và tác động tính điểm rõ\nràng;
+else (Chưa)
+:Thiếu nguồn cần thiết chưa đủ điều kiện khóa;
+endif
+stop
+@enduml

@@ -1,0 +1,143 @@
+@startuml
+title UGTM — Liên kết các bảng trong vòng đời khóa luận
+left to right direction
+hide circle
+hide empty methods
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam titleFontSize 19
+skinparam titleFontColor #0F172A
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam linetype polyline
+skinparam nodesep 35
+skinparam ranksep 60
+skinparam padding 4
+skinparam ArrowColor #64748B
+skinparam ArrowFontSize 10
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #94A3B8
+  FontColor #0F172A
+  FontSize 13
+}
+skinparam nodesep 16
+skinparam ranksep 30
+entity "<b>kltn_batch</b>\n<size:10>academic</size>" as academic_kltn_batch #FFFFFF {
+  * id <<PK>>
+    schedule_template_version_id <<FK, NULL>>
+    academic_year
+    batch_name
+    semester
+    status
+}
+entity "<b>topic</b>\n<size:10>topics</size>" as topics_topic #FFFFFF {
+  * id <<PK>>
+    advisor_id <<FK>>
+    batch_id <<FK>>
+    status
+    title_vi
+}
+entity "<b>student_group</b>\n<size:10>thesis</size>" as thesis_student_group #FFFFFF {
+  * id <<PK>>
+    topic_id <<FK>>
+    status
+}
+entity "<b>student_group_member</b>\n<size:10>thesis</size>" as thesis_student_group_member #FFFFFF {
+  * id <<PK>>
+    batch_id <<FK>>
+    group_id <<FK>>
+    invited_by_student_id <<FK, NULL>>
+    student_id <<FK>>
+}
+entity "<b>syllabus</b>\n<size:10>thesis</size>" as thesis_syllabus #FFFFFF {
+  * id <<PK>>
+    group_id <<FK>>
+    reviewed_by <<FK, NULL>>
+    current_version_no
+    status
+}
+entity "<b>midterm_report</b>\n<size:10>thesis</size>" as thesis_midterm_report #FFFFFF {
+  * id <<PK>>
+    group_id <<FK>>
+    reviewed_by <<FK, NULL>>
+    current_version_no
+    status
+}
+entity "<b>final_report</b>\n<size:10>thesis</size>" as thesis_final_report #FFFFFF {
+  * id <<PK>>
+    group_id <<FK>>
+    current_version_no
+    status
+}
+entity "<b>reviewer_assignment</b>\n<size:10>councils</size>" as councils_reviewer_assignment #FFFFFF {
+  * id <<PK>>
+    assigned_by <<FK>>
+    group_id <<FK>>
+    reviewer_id <<FK>>
+}
+entity "<b>reviewer_evaluation</b>\n<size:10>councils</size>" as councils_reviewer_evaluation #FFFFFF {
+  * id <<PK>>
+    assignment_id <<FK>>
+    status <<NULL>>
+}
+entity "<b>council</b>\n<size:10>councils</size>" as councils_council #FFFFFF {
+  * id <<PK>>
+    approved_by <<FK, NULL>>
+    batch_id <<FK>>
+    status
+}
+entity "<b>council_assignment</b>\n<size:10>councils</size>" as councils_council_assignment #FFFFFF {
+  * id <<PK>>
+    council_id <<FK>>
+    group_id <<FK>>
+}
+entity "<b>council_minute</b>\n<size:10>councils</size>" as councils_council_minute #FFFFFF {
+  * id <<PK>>
+    council_assignment_id <<FK>>
+    locked_by <<FK, NULL>>
+    unlocked_by <<FK, NULL>>
+}
+entity "<b>final_submission</b>\n<size:10>thesis</size>" as thesis_final_submission #FFFFFF {
+  * id <<PK>>
+    advisor_confirmed_by <<FK, NULL>>
+    archived_confirmed_by <<FK, NULL>>
+    group_id <<FK>>
+    current_version_no
+    status
+}
+entity "<b>final_submission_package</b>\n<size:10>thesis</size>" as thesis_final_submission_package #FFFFFF {
+  * id <<PK>>
+    submission_id <<FK>>
+    version_no
+}
+entity "<b>score_summary</b>\n<size:10>councils</size>" as councils_score_summary #FFFFFF {
+  * id <<PK>>
+    group_id <<FK>>
+    published_by <<FK, NULL>>
+    final_score <<NULL>>
+    status
+}
+entity "<b>score_summary_revision</b>\n<size:10>councils</size>" as councils_score_summary_revision #FFFFFF {
+  * id <<PK>>
+    summary_id <<FK>>
+    final_score
+}
+academic_kltn_batch ||--o{ councils_council : batch_id
+councils_council ||--o{ councils_council_assignment : council_id
+thesis_student_group ||--o| councils_council_assignment : group_id
+councils_council_assignment ||--o| councils_council_minute : council_assignment_id
+thesis_student_group ||--o{ councils_reviewer_assignment : group_id
+councils_reviewer_assignment ||--o| councils_reviewer_evaluation : assignment_id
+thesis_student_group ||--o| councils_score_summary : group_id
+councils_score_summary ||--o{ councils_score_summary_revision : summary_id
+thesis_student_group ||--o{ thesis_final_report : group_id
+thesis_student_group ||--o| thesis_final_submission : group_id
+thesis_final_submission ||--o{ thesis_final_submission_package : submission_id
+thesis_student_group ||--o| thesis_midterm_report : group_id
+topics_topic ||--o{ thesis_student_group : topic_id
+academic_kltn_batch ||--o{ thesis_student_group_member : batch_id
+thesis_student_group ||--o{ thesis_student_group_member : group_id
+thesis_student_group ||--o| thesis_syllabus : group_id
+academic_kltn_batch ||--o{ topics_topic : batch_id
+@enduml

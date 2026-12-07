@@ -1,0 +1,31 @@
+@startuml
+title UGTM — Mục tiêu chính theo tác nhân
+left to right direction
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+actor "Sinh viên" as S
+actor "GVHD và GVPB" as L
+actor "Văn phòng Khoa" as F
+actor "Phòng Đào tạo" as A
+actor "Thành viên Hội đồng" as C
+actor "Quản trị viên" as M
+actor "Độc giả" as G
+rectangle "UGTM" {
+usecase "Đăng ký và thực hiện\nkhóa luận" as U1
+usecase "Hướng dẫn và\nphản biện" as U2
+usecase "Xét hồ sơ và tổ chức\nđánh giá khóa luận" as U3
+usecase "Chuẩn bị đợt và duyệt\nquyết định học vụ" as U4
+usecase "Chấm bảo vệ và\nchốt biên bản" as U5
+usecase "Quản trị danh tính\nvà vận hành" as U6
+usecase "Tra cứu công trình\nđã công bố" as U7
+}
+S --> U1
+L --> U2
+F --> U3
+A --> U4
+C --> U5
+M --> U6
+G --> U7
+@enduml

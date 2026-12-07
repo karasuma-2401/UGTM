@@ -1,0 +1,24 @@
+@startuml
+title UC-ID-09 — Đặt lại mật khẩu bằng quyền quản trị
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Quản trị viên" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Đặt lại mật khẩu bằng quyền quản trị
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Tài khoản chờ kích hoạt dùng luồng kích hoạt
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Chọn tài khoản và chế độ mật khẩu
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Kiểm tra chính sách và bảo vệ Admin
+System -> System: Đổi mật khẩu, thu hồi phiên và vô hiệu quyền phục\nhồi cũ
+System -> System: Xếp thư cảnh báo và trả kết quả
+System --> UI: Tài khoản áp dụng mật khẩu mới
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

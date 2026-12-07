@@ -1,0 +1,21 @@
+@startuml
+title UC-FN-03 — Phân công và thay GVPB
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Đọc nhóm sẵn sàng và ứng viên;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Chọn giảng viên phản biện;
+:Kiểm tra xung đột và hồ sơ GVHD căn cứ;
+:Lưu phân công đang hoạt động;
+:Có người phản biện đang chịu trách nhiệm;
+else (Chưa)
+:Nhóm đã có phân công hoạt động cần xử lý trước;
+endif
+stop
+@enduml

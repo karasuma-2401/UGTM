@@ -1,0 +1,25 @@
+@startuml
+title UC-ID-03 — Khôi phục mật khẩu
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Người chưa đăng nhập" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Khôi phục mật khẩu
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Email không tồn tại vẫn nhận phản hồi tiếp nhận
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Gửi yêu cầu phục hồi
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Tạo OTP sáu chữ số và xếp email vào hàng đợi
+Actor -> UI: Xác minh OTP để cấp quyền đặt lại
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Đổi mật khẩu bằng quyền hợp lệ và thu hồi phiên cũ
+System --> UI: Mật khẩu mới có hiệu lực
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

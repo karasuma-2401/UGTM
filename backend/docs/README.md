@@ -1,16 +1,26 @@
 # Tài liệu backend
 
-Tài liệu trong thư mục này mô tả kiến trúc và cách vận hành backend theo source hiện tại. Nghiệp vụ, use case, mô hình dữ liệu và API contract dùng chung với frontend nằm tại [docs](../../docs/README.md).
+Các tài liệu dưới đây phục vụ phát triển và vận hành backend. Hướng dẫn triển khai toàn hệ thống nằm trong [mục lục kỹ thuật](../../docs/README.md).
 
-| Tài liệu | Nội dung |
-| --- | --- |
-| [Architecture](Architecture/Architecture.md) | Modular Monolith, ranh giới module, persistence, runtime và migrations |
-| [Sequences](Architecture/Sequences.md) | Năm luồng tuần tự nghiệp vụ cần triển khai |
-| [Authentication](Technical/Authentication.md) | Thiết kế, bảo mật, cấu hình và vận hành authentication backend |
-| [Identity Verification](Technical/IdentityVerificationChecklist.md) | Checklist nghiệm thu cuối cho lifecycle, permission, outbox và production config |
-| [Email Delivery](Technical/EmailDelivery.md) | Cấu hình SMTP thật, TLS, credential và kiểm tra email end-to-end |
-| [User Management](Technical/UserManagement.md) | Thiết kế, luồng dữ liệu, phân trang và bảo mật quản lý người dùng |
-| [Role & Permission Management](Technical/RolePermissionManagement.md) | Thiết kế, phân quyền PBAC/RBAC, bảo vệ Admin và xoay Security Stamp |
-| [PlantUML](Architecture/PlantUML) | Sơ đồ kiến trúc, database, authentication và luồng nghiệp vụ |
+| Tài liệu                                     | Nội dung                                                                                               |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| [Architecture](Architecture/Architecture.md) | C4 System Context, Container nghiệp vụ và AI, Component backend; request, giao dịch, worker và dữ liệu |
 
-API công khai của từng module được quản lý tại [API contracts](../../docs/ApiContract/README.md).
+Các hình kiến trúc có mã nguồn PlantUML và bản SVG để đọc trực tiếp.
+
+| Sơ đồ                                                                                | Phạm vi                                                                  |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| [C1 — System Context](Architecture/diagrams/C1-SystemContext.svg)                    | Người sử dụng, UGTM và dịch vụ email bên ngoài                           |
+| [C2 — Container nghiệp vụ](Architecture/diagrams/C2-Containers.svg)                  | Web, backend, database, cache, kho tệp và AI API                         |
+| [C2 — Container AI](Architecture/diagrams/C2-AIContainers.svg)                       | Console, API, worker, reconciler, broker, database, kho tệp và inference |
+| [C3 — Component backend](Architecture/diagrams/C3-BackendComponents.svg)             | HTTP host, sáu module và transaction coordinators                        |
+| [Sequence — Giao dịch liên module](Architecture/diagrams/CrossModuleTransaction.svg) | Dùng chung transaction, commit/rollback qua luồng phê duyệt đổi tên      |
+| [Sequence — Outbox và relay](Architecture/diagrams/NotificationOutboxRelay.svg)      | Sự kiện nguồn, chống trùng theo người nhận, delivery và retry email      |
+| [Sequence — AI bất đồng bộ](Architecture/diagrams/AIAsyncProcessing.svg)             | Commit/enqueue job, worker/GPU, reconciler và polling từ backend         |
+| [Sequence — Vòng đời upload](Architecture/diagrams/UploadLifecycleCleanup.svg)       | Attempt, lease, commit metadata và cleanup object                        |
+
+Các sequence ở đây giải thích cơ chế phối hợp kỹ thuật. Bộ [sequence theo use case](../../docs/requirements/2-diagrams/README.md#sequence-flow-và-activities-flow) mô tả tương tác nghiệp vụ với người dùng.
+
+Luồng đề xuất, duyệt và công bố đề tài có thể đối chiếu ở [các endpoint TopicCatalog](../Modules/TopicCatalog/Infrastructure/Endpoints/TopicEndpoints.cs) và [kiểm thử TopicCatalog](../tests/TopicCatalog.Tests).
+
+API host sinh đặc tả OpenAPI từ các endpoint của từng module. Khi chạy môi trường phát triển, mở Scalar tại `/scalar`. [Cấu hình OpenAPI](../../backend/host/Api/OpenApi/OpenApiConfiguration.cs)

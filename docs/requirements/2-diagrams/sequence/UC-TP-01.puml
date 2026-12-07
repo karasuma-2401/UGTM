@@ -1,0 +1,26 @@
+@startuml
+title UC-TP-01 — Đề xuất và sửa đề tài
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "GVHD" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Đề xuất và sửa đề tài
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Người ngoài quyền sở hữu không sửa được
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Mở danh sách đề tài hướng dẫn
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Tạo đề tài hoặc mở bản được phép sửa
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+Actor -> UI: Nhập nội dung và chỉ tiêu
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Kiểm tra rồi lưu bản đề tài
+System --> UI: Đề tài lưu ở trạng thái thích hợp để gửi xét
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

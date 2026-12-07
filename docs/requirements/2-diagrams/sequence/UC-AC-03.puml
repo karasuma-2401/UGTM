@@ -1,0 +1,25 @@
+@startuml
+title UC-AC-03 — Soạn và phát hành cấu hình điểm
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Phòng Đào tạo" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Soạn và phát hành cấu hình điểm
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Sửa bản Active bị chặn
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Tạo bản nháp đầu hoặc sao từ bản hiệu lực
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Sửa thành phần và phạm vi áp dụng
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+System -> System: Kiểm tra điều kiện khi yêu cầu phát hành
+System -> System: Chuyển nháp sang Active và bản Active cũ sang\nRetired
+System --> UI: Đợt có phiên bản cấu hình hiệu lực
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

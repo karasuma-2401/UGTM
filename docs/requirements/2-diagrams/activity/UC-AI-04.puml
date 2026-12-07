@@ -1,0 +1,21 @@
+@startuml
+title UC-AI-04 — Đồng bộ lưu chiểu vào corpus
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Xác định gói PDF đã được nghiệm thu;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Tiếp nhận yêu cầu đưa vào corpus;
+:Theo dõi job và kết quả đồng bộ;
+:Thử lại hoặc backfill bản cũ theo quyền;
+:Nguồn đối chiếu có liên kết về đúng gói;
+else (Chưa)
+:Thử lại chỉ mục không thay xác nhận lưu chiểu;
+endif
+stop
+@enduml

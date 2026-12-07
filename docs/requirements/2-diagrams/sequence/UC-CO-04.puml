@@ -1,0 +1,26 @@
+@startuml
+title UC-CO-04 — Trình và phê duyệt Hội đồng
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Văn phòng Khoa" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Trình và phê duyệt Hội đồng
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Thiếu Chủ tịch, Thư ký hoặc nhóm cản phê duyệt
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Khoa kiểm tra và gửi dự thảo
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: PĐT mở hồ sơ và rà điều kiện
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+Actor -> UI: Nhập số quyết định, ngày ký và tham chiếu
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Kiểm tra lại nhóm, thành phần, lịch rồi phê duyệt
+System --> UI: Hội đồng được phê duyệt với thông tin quyết định
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

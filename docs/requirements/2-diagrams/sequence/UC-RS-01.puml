@@ -1,0 +1,25 @@
+@startuml
+title UC-RS-01 — Nộp gói lưu chiểu
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Sinh viên" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Nộp gói lưu chiểu
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Đã AdvisorConfirmed cản nộp đè trực tiếp
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Đọc tình trạng sau bảo vệ và hạn nộp
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Chọn hai tệp cùng thông tin song ngữ
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+System -> System: Kiểm tra bằng chứng biên bản và quyền thay gói
+System -> System: Lưu phiên bản gói, danh sách tệp và dấu kiểm tra
+System --> UI: Có package Submitted đúng phiên bản
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

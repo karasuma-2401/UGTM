@@ -1,0 +1,21 @@
+@startuml
+title UC-SV-01 — Đọc và quản lý thông báo cá nhân
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Mở hộp thông báo;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Đọc số chưa đọc và danh sách;
+:Mở thông báo để đến công việc liên quan;
+:Đánh dấu một hoặc toàn bộ tin đã đọc;
+:Hộp tin và trạng thái đọc được cập nhật;
+else (Chưa)
+:Thông báo thuộc người khác bị chặn;
+endif
+stop
+@enduml

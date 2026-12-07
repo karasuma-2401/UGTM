@@ -1,0 +1,21 @@
+@startuml
+title UC-FN-07 — Đọc báo cáo tương đồng
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Mở báo cáo hoặc biên nhận tương đồng;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Xác định người đọc và phiên bản quét;
+:Đồng bộ trạng thái tác vụ khi cần;
+:Trả trạng thái, bằng chứng hoặc biên nhận theo\ntư cách;
+:Có thông tin quét đúng phạm vi người đọc;
+else (Chưa)
+:Người ngoài nhóm và phân công bị chặn;
+endif
+stop
+@enduml

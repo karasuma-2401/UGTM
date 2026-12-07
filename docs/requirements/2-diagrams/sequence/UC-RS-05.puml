@@ -1,0 +1,24 @@
+@startuml
+title UC-RS-05 — Sinh viên tra điểm chính thức
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Sinh viên" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Sinh viên tra điểm chính thức
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Chưa phát hành trả trạng thái chờ
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Mở trang kết quả cá nhân
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Kiểm tra tư cách, revision và bằng chứng lưu chiểu
+System -> System: Lấy thành phần công nhận, áp chi tiết cá nhân nếu có
+System -> System: Hiển thị công thức, điểm và chức năng in
+System --> UI: Có điểm chính thức của sinh viên
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

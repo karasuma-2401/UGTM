@@ -1,0 +1,25 @@
+@startuml
+title UC-AC-05 — Thiết lập barem chấm
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Văn phòng Khoa" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Thiết lập barem chấm
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Tổng khác 10 bị từ chối
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Đọc barem của đợt
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Nhập hoặc thay bộ tiêu chí trước khi chấm
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+System -> System: Kiểm tra mã duy nhất và tổng điểm tối đa
+System -> System: Lưu bộ tiêu chí theo đợt
+System --> UI: Có barem ổn định dùng cho các phiếu
+UI --> Actor: Hiển thị kết quả
+end
+@enduml
