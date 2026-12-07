@@ -29,4 +29,7 @@ public static class ReviewerEvaluationErrors
     public static Error CriteriaScoreNegative(string criteriaName) => Error.Validation("ReviewerEvaluation.CriteriaScoreNegative", $"Điểm tiêu chí '{criteriaName}' không được là số âm.");
     public static Error ScoreExceedsMaxScore(string criteriaName, decimal score, decimal maxScore) => Error.Validation("ReviewerEvaluation.ScoreExceedsMaxScore", $"Điểm tiêu chí '{criteriaName}' ({score}) vượt quá điểm tối đa ({maxScore}).");
     public static Error MissingRequiredCriteria(string criteriaName) => Error.Validation("ReviewerEvaluation.MissingRequiredCriteria", $"Chưa chấm đủ tiêu chí bắt buộc: '{criteriaName}'.");
+    public static readonly Error NoConfirmedGroupMembers = Error.Conflict("ReviewerEvaluation.NoConfirmedGroupMembers", "Nhóm đề tài chưa có sinh viên xác nhận tham gia để chấm điểm theo từng sinh viên.");
+    public static Error StudentNotInGroup(Guid studentId) => Error.Validation("ReviewerEvaluation.StudentNotInGroup", $"Sinh viên '{studentId}' không phải là thành viên đã xác nhận của nhóm đề tài này.");
+    public static readonly Error MissingGroupStudentScores = Error.Validation("ReviewerEvaluation.MissingGroupStudentScores", "Khi chấm điểm theo từng sinh viên, phải nhập đầy đủ điểm cho toàn bộ thành viên đã xác nhận của nhóm.");
 }

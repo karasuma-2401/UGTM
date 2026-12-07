@@ -76,7 +76,8 @@ internal sealed class FinalReportPlagiarismScanRepository(ThesisManagementDbCont
                     ? scan.WorkerPartition == null
                     : scan.WorkerPartition == normalizedPartition)
                 && (scan.NextCheckAfterUtc == null || scan.NextCheckAfterUtc <= now))
-            .OrderBy(scan => scan.CreatedAt)
+            .OrderBy(scan => scan.NextCheckAfterUtc ?? DateTime.MinValue)
+            .ThenBy(scan => scan.CreatedAt)
             .Take(limit)
             .ToListAsync(cancellationToken);
     }

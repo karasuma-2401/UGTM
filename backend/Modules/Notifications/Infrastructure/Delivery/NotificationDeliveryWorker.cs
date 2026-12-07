@@ -51,7 +51,6 @@ public sealed class NotificationDeliveryDispatcher(
         var claimed = await queueStore.ClaimBatchAsync(
             batchSize,
             nowUtc,
-            nowUtc.AddMinutes(-staleMinutes),
             TimeSpan.FromMinutes(staleMinutes),
             cancellationToken);
 
@@ -80,7 +79,8 @@ public sealed class NotificationDeliveryDispatcher(
                         nowUtc,
                         SentAtUtc: null,
                         ErrorCode: "InvalidDeliveryPayload",
-                        ErrorMessage: renderError));
+                        ErrorMessage: renderError,
+                        LeaseToken: item.LeaseToken));
                 }
             }
             else if (string.Equals(item.Channel, NotificationChannels.Fcm, StringComparison.OrdinalIgnoreCase))
@@ -94,7 +94,8 @@ public sealed class NotificationDeliveryDispatcher(
                         nowUtc,
                         SentAtUtc: null,
                         ErrorCode: "FcmDisabled",
-                        ErrorMessage: null));
+                        ErrorMessage: null,
+                        LeaseToken: item.LeaseToken));
                 }
                 else
                 {
@@ -105,7 +106,8 @@ public sealed class NotificationDeliveryDispatcher(
                         nowUtc,
                         SentAtUtc: null,
                         ErrorCode: "FcmTransportNotConfigured",
-                        ErrorMessage: null));
+                        ErrorMessage: null,
+                        LeaseToken: item.LeaseToken));
                 }
             }
             else
@@ -117,7 +119,8 @@ public sealed class NotificationDeliveryDispatcher(
                     nowUtc,
                     SentAtUtc: null,
                     ErrorCode: "UnsupportedChannel",
-                    ErrorMessage: $"Unsupported notification channel '{item.Channel}'."));
+                    ErrorMessage: $"Unsupported notification channel '{item.Channel}'.",
+                    LeaseToken: item.LeaseToken));
             }
         }
 
@@ -139,7 +142,8 @@ public sealed class NotificationDeliveryDispatcher(
                         NotificationDeliveryStatuses.Accepted,
                         nextAttemptCount,
                         completedAtUtc,
-                        SentAtUtc: completedAtUtc));
+                        SentAtUtc: completedAtUtc,
+                        LeaseToken: claimedItem.LeaseToken));
                 }
                 else
                 {
@@ -162,7 +166,8 @@ public sealed class NotificationDeliveryDispatcher(
                             completedAtUtc,
                             SentAtUtc: null,
                             ErrorCode: errorCode,
-                            ErrorMessage: errorMessage));
+                            ErrorMessage: errorMessage,
+                            LeaseToken: claimedItem.LeaseToken));
                     }
                     else
                     {
@@ -174,7 +179,8 @@ public sealed class NotificationDeliveryDispatcher(
                             retryAtUtc,
                             SentAtUtc: null,
                             ErrorCode: errorCode,
-                            ErrorMessage: errorMessage));
+                            ErrorMessage: errorMessage,
+                            LeaseToken: claimedItem.LeaseToken));
                     }
                 }
             }

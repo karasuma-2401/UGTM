@@ -31,10 +31,16 @@ public sealed class AcademicBatchQueryReader(AcademicPeriodsDbContext db) : IAca
         }
 
         var totalCount = await query.CountAsync(cancellationToken);
+        var offset = ((long)pageNumber - 1) * pageSize;
+        if (offset >= totalCount || offset > int.MaxValue)
+        {
+            return new PagedResult<KltnBatchSummaryDto>([], totalCount, pageNumber, pageSize);
+        }
+
         var entities = await query
             .OrderByDescending(batch => batch.StartDate)
             .ThenByDescending(batch => batch.Id)
-            .Skip((pageNumber - 1) * pageSize)
+            .Skip((int)offset)
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 

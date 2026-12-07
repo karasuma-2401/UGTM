@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using UGTM.Modules.Notifications.Domain.Entities;
 using UGTM.Modules.Notifications.Infrastructure.Persistence;
 
@@ -16,7 +17,8 @@ public sealed record ClaimedNotificationDelivery(
     string NotificationContent,
     string NotificationType,
     string Priority,
-    string? ActionPath);
+    string? ActionPath,
+    Guid? LeaseToken = null);
 
 public sealed record NotificationDeliveryOutcome(
     Guid DeliveryId,
@@ -25,14 +27,14 @@ public sealed record NotificationDeliveryOutcome(
     DateTime NextAttemptAtUtc,
     DateTime? SentAtUtc = null,
     string? ErrorCode = null,
-    string? ErrorMessage = null);
+    string? ErrorMessage = null,
+    Guid? LeaseToken = null);
 
 public interface INotificationDeliveryQueueStore
 {
     Task<IReadOnlyList<ClaimedNotificationDelivery>> ClaimBatchAsync(
         int batchSize,
         DateTime nowUtc,
-        DateTime staleCutoffUtc,
         TimeSpan leaseDuration,
         CancellationToken cancellationToken = default);
 
@@ -41,13 +43,14 @@ public interface INotificationDeliveryQueueStore
         CancellationToken cancellationToken = default);
 }
 
-internal sealed class EfNotificationDeliveryQueueStore(NotificationsDbContext db)
+internal sealed class EfNotificationDeliveryQueueStore(
+    NotificationsDbContext db,
+    ILogger<EfNotificationDeliveryQueueStore>? logger = null)
     : INotificationDeliveryQueueStore
 {
     public async Task<IReadOnlyList<ClaimedNotificationDelivery>> ClaimBatchAsync(
         int batchSize,
         DateTime nowUtc,
-        DateTime staleCutoffUtc,
         TimeSpan leaseDuration,
         CancellationToken cancellationToken = default)
     {
@@ -62,7 +65,7 @@ internal sealed class EfNotificationDeliveryQueueStore(NotificationsDbContext db
                 SELECT d.*
                 FROM notifications.notification_delivery d
                 WHERE (d.status IN ('Pending', 'RetryScheduled') AND d.next_attempt_at <= {nowUtc})
-                   OR (d.status = 'Processing' AND d.next_attempt_at <= {staleCutoffUtc})
+                   OR (d.status = 'Processing' AND d.next_attempt_at <= {nowUtc})
                 ORDER BY d.next_attempt_at, d.id
                 LIMIT {clampedBatchSize}
                 FOR UPDATE SKIP LOCKED
@@ -89,11 +92,13 @@ internal sealed class EfNotificationDeliveryQueueStore(NotificationsDbContext db
 
             foreach (var delivery in deliveries)
             {
-                delivery.Status = NotificationDeliveryStatuses.Processing;
-                delivery.NextAttemptAt = leaseExpiresAt;
-
                 if (notificationsById.TryGetValue(delivery.NotificationId, out var notification))
                 {
+                    var leaseToken = Guid.NewGuid();
+                    delivery.Status = NotificationDeliveryStatuses.Processing;
+                    delivery.NextAttemptAt = leaseExpiresAt;
+                    delivery.LeaseToken = leaseToken;
+
                     claimed.Add(new ClaimedNotificationDelivery(
                         delivery.Id,
                         delivery.NotificationId,
@@ -106,11 +111,13 @@ internal sealed class EfNotificationDeliveryQueueStore(NotificationsDbContext db
                         notification.Content,
                         notification.NotificationType,
                         notification.Priority,
-                        notification.ActionPath));
+                        notification.ActionPath,
+                        leaseToken));
                 }
                 else
                 {
                     delivery.Status = NotificationDeliveryStatuses.FailedPermanent;
+                    delivery.LeaseToken = null;
                     delivery.LastErrorCode = "MissingNotification";
                     delivery.LastErrorMessage = "Parent notification row was not found.";
                 }
@@ -132,30 +139,51 @@ internal sealed class EfNotificationDeliveryQueueStore(NotificationsDbContext db
             return;
         }
 
-        var ids = outcomes.Select(o => o.DeliveryId).Distinct().ToArray();
-        var rows = await db.NotificationDeliveries
-            .Where(d => ids.Contains(d.Id))
-            .ToDictionaryAsync(d => d.Id, cancellationToken);
-
-        foreach (var outcome in outcomes)
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
         {
-            if (!rows.TryGetValue(outcome.DeliveryId, out var row))
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+            foreach (var outcome in outcomes)
             {
-                continue;
+                if (outcome.LeaseToken is not { } leaseToken || leaseToken == Guid.Empty)
+                {
+                    logger?.LogWarning(
+                        "Skipped notification delivery outcome update for {DeliveryId} due to missing LeaseToken.",
+                        outcome.DeliveryId);
+                    continue;
+                }
+
+                var errorCode = string.IsNullOrWhiteSpace(outcome.ErrorCode)
+                    ? null
+                    : outcome.ErrorCode.Length <= 100
+                        ? outcome.ErrorCode
+                        : outcome.ErrorCode[..100];
+
+                var affected = await db.NotificationDeliveries
+                    .Where(d => d.Id == outcome.DeliveryId
+                        && d.Status == NotificationDeliveryStatuses.Processing
+                        && d.LeaseToken == leaseToken)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(d => d.Status, outcome.Status)
+                        .SetProperty(d => d.AttemptCount, outcome.AttemptCount)
+                        .SetProperty(d => d.NextAttemptAt, outcome.NextAttemptAtUtc)
+                        .SetProperty(d => d.SentAt, outcome.SentAtUtc)
+                        .SetProperty(d => d.LastErrorCode, errorCode)
+                        .SetProperty(d => d.LastErrorMessage, outcome.ErrorMessage)
+                        .SetProperty(d => d.LeaseToken, (Guid?)null),
+                        cancellationToken);
+
+                if (affected == 0)
+                {
+                    logger?.LogWarning(
+                        "Skipped stale notification delivery outcome update for {DeliveryId} (LeaseToken={LeaseToken}).",
+                        outcome.DeliveryId,
+                        leaseToken);
+                }
             }
 
-            row.Status = outcome.Status;
-            row.AttemptCount = outcome.AttemptCount;
-            row.NextAttemptAt = outcome.NextAttemptAtUtc;
-            row.SentAt = outcome.SentAtUtc;
-            row.LastErrorCode = string.IsNullOrWhiteSpace(outcome.ErrorCode)
-                ? null
-                : outcome.ErrorCode.Length <= 100
-                    ? outcome.ErrorCode
-                    : outcome.ErrorCode[..100];
-            row.LastErrorMessage = outcome.ErrorMessage;
-        }
-
-        await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
     }
 }

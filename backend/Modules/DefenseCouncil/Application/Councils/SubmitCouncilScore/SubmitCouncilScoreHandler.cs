@@ -9,6 +9,7 @@ using UGTM.Modules.DefenseCouncil.Domain.Enums;
 using UGTM.Modules.DefenseCouncil.Application.ScoreSummaries;
 using UGTM.Modules.DefenseCouncil.Domain.Repositories;
 using UGTM.Modules.Identity.Contracts.Authorization;
+using UGTM.Modules.ThesisManagement.Contracts.DefenseCouncils;
 
 namespace UGTM.Modules.DefenseCouncil.Application.Councils.SubmitCouncilScore;
 
@@ -16,7 +17,9 @@ public sealed class SubmitCouncilScoreHandler(
     ICouncilRepository councilRepository,
     IDefenseCouncilUnitOfWork unitOfWork,
     ICurrentUser currentUser,
-    ICouncilScoreWriteGuard writeGuard, TimeProvider clock,
+    ICouncilScoreWriteGuard writeGuard,
+    TimeProvider clock,
+    IDefenseGroupContract defenseGroupContract,
     ICacheService? cache = null)
 {
     public Task<Result<CouncilScoreResponseDto>> HandleAsync(SubmitCouncilScoreCommand command, CancellationToken ct = default)
@@ -106,6 +109,33 @@ public sealed class SubmitCouncilScoreHandler(
         var hasStudentScope = normalizedDetails.Any(d => d.StudentId.HasValue && d.StudentId.Value != Guid.Empty);
         if (hasStudentScope)
         {
+            var groupSnapshot = await defenseGroupContract.GetGroupByIdAsync(assignment.GroupId, ct);
+            if (groupSnapshot is null)
+            {
+                return Result.Failure<CouncilScoreResponseDto>(CouncilErrors.GroupNotFound(assignment.GroupId));
+            }
+
+            var confirmedStudentIds = groupSnapshot.Members
+                .Where(m => string.Equals(m.ConfirmationStatus, "Confirmed", StringComparison.OrdinalIgnoreCase))
+                .Select(m => m.StudentId)
+                .ToHashSet();
+
+            var scopeValidation = StudentEvaluationGroupingHelper.ValidateStudentScope(
+                normalizedDetails,
+                confirmedStudentIds,
+                requireAllConfirmedMembers: true);
+            if (!scopeValidation.IsValid)
+            {
+                if (confirmedStudentIds.Count == 0)
+                {
+                    return Result.Failure<CouncilScoreResponseDto>(CouncilErrors.NoConfirmedGroupMembers);
+                }
+
+                return Result.Failure<CouncilScoreResponseDto>(scopeValidation.UnknownStudentId is { } unknownStudentId
+                    ? CouncilErrors.StudentNotInGroup(unknownStudentId)
+                    : CouncilErrors.MissingGroupStudentScores);
+            }
+
             foreach (var studentGroup in normalizedDetails.GroupBy(d => d.StudentId!.Value))
             {
                 var submittedIds = studentGroup.Select(d => d.CriteriaId).ToHashSet();

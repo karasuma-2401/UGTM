@@ -53,4 +53,10 @@ public static class AdvisorEvaluationErrors
         "AdvisorEvaluation.ScoreExceedsMaxScore", $"Điểm tiêu chí '{criteriaName}' ({score}) vượt quá điểm tối đa ({maxScore}).");
     public static Error MissingRequiredCriteria(string criteriaName) => Error.Validation(
         "AdvisorEvaluation.MissingRequiredCriteria", $"Chưa chấm đủ tiêu chí bắt buộc: '{criteriaName}'.");
+    public static readonly Error NoConfirmedGroupMembers = Error.Conflict(
+        "AdvisorEvaluation.NoConfirmedGroupMembers", "Nhóm đề tài chưa có sinh viên xác nhận tham gia để chấm điểm theo từng sinh viên.");
+    public static Error StudentNotInGroup(Guid studentId) => Error.Validation(
+        "AdvisorEvaluation.StudentNotInGroup", $"Sinh viên '{studentId}' không phải là thành viên đã xác nhận của nhóm đề tài này.");
+    public static readonly Error MissingGroupStudentScores = Error.Validation(
+        "AdvisorEvaluation.MissingGroupStudentScores", "Khi chấm điểm theo từng sinh viên, phải nhập đầy đủ điểm cho toàn bộ thành viên đã xác nhận của nhóm.");
 }

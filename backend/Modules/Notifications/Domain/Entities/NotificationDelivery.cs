@@ -9,6 +9,7 @@ public sealed class NotificationDelivery
     public string Status { get; set; } = NotificationDeliveryStatuses.Pending;
     public int AttemptCount { get; set; }
     public DateTime NextAttemptAt { get; set; }
+    public Guid? LeaseToken { get; set; }
     public string? LastErrorCode { get; set; }
     public string? LastErrorMessage { get; set; }
     public string? PayloadJson { get; set; }

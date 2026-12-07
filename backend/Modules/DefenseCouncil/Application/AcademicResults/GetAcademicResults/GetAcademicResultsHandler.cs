@@ -84,11 +84,14 @@ public sealed class GetAcademicResultsHandler(
             ct);
 
         var totalCount = rows.Count;
-        var pagedItems = rows
-            .Skip((pageIndex - 1) * pageSize)
-            .Take(pageSize)
-            .Select(r => r.ListItem)
-            .ToList();
+        var offset = ((long)pageIndex - 1) * pageSize;
+        var pagedItems = offset >= totalCount || offset > int.MaxValue
+            ? []
+            : rows
+                .Skip((int)offset)
+                .Take(pageSize)
+                .Select(r => r.ListItem)
+                .ToList();
 
         var pagedResult = new PagedResult<AcademicResultListItemDto>(pagedItems, totalCount, pageIndex, pageSize);
         return Result.Success(pagedResult);
