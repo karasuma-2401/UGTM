@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Menu, X } from 'lucide-react';
 import { useAuth } from '@/shared/auth';
-import logo from '../../../assets/logo_UGTM.svg';
+import logo from '../../../assets/logo_UGTM_mark.svg';
 import '@fontsource-variable/manrope';
 import './landing.css';
 
@@ -10,8 +10,15 @@ export function PublicLayout() {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
   const [menuLocation, setMenuLocation] = useState<string | null>(null);
+  const [scrolled, setScrolled] = useState(false);
   const menuOpen = menuLocation === location.key;
   const setMenuOpen = (open: boolean) => setMenuLocation(open ? location.key : null);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   useEffect(() => {
     if (!location.hash) window.scrollTo({ top: 0, behavior: 'instant' });
     else
@@ -35,7 +42,7 @@ export function PublicLayout() {
       <a href="#public-main" className="public-skip">
         Đến nội dung chính
       </a>
-      <header className="public-header">
+      <header className={`public-header ${scrolled ? 'is-scrolled' : ''}`}>
         <div className="public-container public-header-inner">
           <Link to="/welcome" className="public-brand" aria-label="UGTM — Trang chủ" onClick={() => setMenuLocation(null)}>
             <img src={logo} alt="UGTM" />
@@ -53,7 +60,6 @@ export function PublicLayout() {
             >
               Tra cứu khóa luận
             </Link>
-            <Link to="/welcome#about">Về UGTM</Link>
           </nav>
           <div className="public-header-actions">
             <Link
@@ -81,12 +87,34 @@ export function PublicLayout() {
           <nav id="public-mobile-nav" className="public-mobile-nav" aria-label="Điều hướng di động">
             <Link to="/welcome#campus">Khám phá UIT</Link>
             <Link to="/library">Tra cứu khóa luận</Link>
-            <Link to="/welcome#about">Về UGTM</Link>
           </nav>
         )}
       </header>
       <main id="public-main" tabIndex={-1}>
-        <Outlet />
+        <Suspense
+          fallback={
+            <>
+              <div className="ugtm-top-progress-rail" aria-hidden="true" />
+              <div
+                className="public-container min-h-[60vh] py-14 space-y-6"
+                role="status"
+                aria-label="Đang tải trang"
+              >
+                <div className="space-y-3 max-w-xl">
+                  <div className="h-9 w-4/5 rounded-lg ugtm-shimmer" />
+                  <div className="h-4 w-3/5 rounded ugtm-shimmer" />
+                </div>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3 pt-4">
+                  <div className="h-44 rounded-2xl ugtm-shimmer" />
+                  <div className="h-44 rounded-2xl ugtm-shimmer" />
+                  <div className="h-44 rounded-2xl ugtm-shimmer" />
+                </div>
+              </div>
+            </>
+          }
+        >
+          <Outlet />
+        </Suspense>
       </main>
       <footer className="public-footer">
         <div className="public-container">

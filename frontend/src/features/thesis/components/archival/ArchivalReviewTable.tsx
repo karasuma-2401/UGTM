@@ -125,7 +125,7 @@ export function ArchivalReviewTable({
                   v{row.currentVersionNo}
                 </span>
                 {row.currentVersionNo > 1 && (
-                  <Badge variant="info" className="px-1.5 py-0 text-[10px]">
+                  <Badge variant="info" className="px-1.5 py-0 text-[11px]">
                     Nộp lại
                   </Badge>
                 )}
@@ -306,7 +306,7 @@ export function ArchivalReviewTable({
                     v{row.currentVersionNo}
                   </span>
                   {row.currentVersionNo > 1 && (
-                    <Badge variant="info" className="px-1.5 py-0 text-[10px]">
+                    <Badge variant="info" className="px-1.5 py-0 text-[11px]">
                       Nộp lại
                     </Badge>
                   )}

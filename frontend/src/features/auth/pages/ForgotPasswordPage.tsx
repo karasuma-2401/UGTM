@@ -1,24 +1,25 @@
 import axios from 'axios';
-import { ArrowLeft, ArrowRight, Mail, Shield, Smartphone } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Mail, Shield } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { ApiResponse } from '@/shared/api/types';
 import { startRecoveryApi } from '../services/authApi';
-import type { OtpMethod } from '../types/auth.types';
 
 export function ForgotPasswordPage() {
   const navigate = useNavigate();
   const [identifier, setIdentifier] = useState('');
-  const [method, setMethod] = useState<OtpMethod>('email');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const normalizedEmail = identifier.trim().includes('@')
-    ? identifier.trim()
-    : identifier.trim()
-      ? `${identifier.trim()}@gm.uit.edu.vn`
+  const trimmedIdentifier = identifier.trim();
+  const isEmailInput = trimmedIdentifier.includes('@');
+  const isStudentCode = /^\d{6,12}$/.test(trimmedIdentifier);
+  const normalizedEmail = isEmailInput
+    ? trimmedIdentifier
+    : isStudentCode
+      ? `${trimmedIdentifier}@gm.uit.edu.vn`
       : '';
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -28,6 +29,13 @@ export function ForgotPasswordPage() {
 
     if (/\s/.test(trimmed)) {
       setError('Vui lòng chỉ nhập địa chỉ Email hoặc MSSV (không nhập họ tên kèm khoảng trắng).');
+      return;
+    }
+
+    if (!isEmailInput && !isStudentCode) {
+      setError(
+        'Vui lòng nhập MSSV (6–12 chữ số) hoặc địa chỉ email đầy đủ (@gm.uit.edu.vn / @uit.edu.vn).',
+      );
       return;
     }
 
@@ -74,9 +82,7 @@ export function ForgotPasswordPage() {
         Quay lại Đăng nhập
       </Link>
       <h1>Quên mật khẩu truy cập?</h1>
-      <p className="auth-subtitle">
-        Nhập Email trường hoặc MSSV để nhận mã OTP xác thực khôi phục mật khẩu tài khoản Khóa luận.
-      </p>
+      <p className="auth-subtitle">Xác minh tài khoản của bạn để đặt lại mật khẩu mới.</p>
       <form onSubmit={handleSubmit}>
         <div className="auth-field">
           <label htmlFor="recovery-id">EMAIL TÀI KHOẢN HOẶC MSSV</label>
@@ -84,54 +90,34 @@ export function ForgotPasswordPage() {
             id="recovery-id"
             required
             disabled={isSubmitting}
-            placeholder="Nhập Email (ví dụ: huynhgiathinhst@gmail.com) hoặc MSSV..."
+            placeholder="Nhập Email hoặc MSSV..."
             leftIcon={<Mail size={16} />}
             value={identifier}
             onChange={(event) => setIdentifier(event.target.value)}
-            className="bg-surface-card border-[var(--color-border-input)] h-[39px]"
+            className="bg-surface-card border-[var(--color-border-input)] text-sm h-[44px]"
           />
-          {identifier.trim() && (
+          {normalizedEmail ? (
             <p className="auth-hint">
               Mã OTP sẽ được gửi về hộp thư: <strong>{normalizedEmail}</strong>
             </p>
-          )}
+          ) : trimmedIdentifier ? (
+            <p className="auth-hint">
+              Với giảng viên hoặc cán bộ, vui lòng nhập đầy đủ email (ví dụ: ten@uit.edu.vn).
+            </p>
+          ) : null}
         </div>
-        <fieldset className="auth-methods">
-          <legend>PHƯƠNG THỨC NHẬN MÃ XÁC THỰC OTP</legend>
-          {(['email', 'sms'] as const).map((value) => (
-            <label
-              key={value}
-              className={`auth-method ${method === value ? 'selected' : ''} ${value === 'sms' ? 'opacity-60 cursor-not-allowed' : ''}`}
-            >
-              <span className="auth-method-icon">
-                {value === 'email' ? <Mail size={20} /> : <Smartphone size={20} />}
-              </span>
-              <span>
-                <strong>
-                  {value === 'email' ? 'Gửi mã qua Email trường' : 'Gửi mã qua tin nhắn SMS / Zalo'}
-                </strong>
-                {value === 'email' ? (
-                  <small>Khuyên dùng</small>
-                ) : (
-                  <small className="text-tone-warning-icon bg-tone-warning-bg px-1.5 py-0.5 rounded ml-1 font-normal">Sắp hỗ trợ</small>
-                )}
-                <p>
-                  {value === 'email'
-                    ? (normalizedEmail || 'Hộp thư trường (@gm.uit.edu.vn / @uit.edu.vn)')
-                    : 'Đang bảo trì'}
-                </p>
-              </span>
-              <input
-                type="radio"
-                name="otp-method"
-                value={value}
-                disabled={value === 'sms' || isSubmitting}
-                checked={method === value}
-                onChange={() => setMethod(value)}
-              />
-            </label>
-          ))}
-        </fieldset>
+        <div className="auth-methods">
+          <p className="auth-methods-label">PHƯƠNG THỨC NHẬN MÃ XÁC THỰC OTP</p>
+          <div className="auth-delivery-note">
+            <span className="auth-method-icon" aria-hidden="true">
+              <Mail size={18} />
+            </span>
+            <span>
+              <strong>Gửi mã qua Email trường</strong>
+              <p>{normalizedEmail || 'Hộp thư trường (@gm.uit.edu.vn / @uit.edu.vn)'}</p>
+            </span>
+          </div>
+        </div>
         <div className="auth-warning">
           <Shield size={20} />
           <p>
@@ -152,12 +138,9 @@ export function ForgotPasswordPage() {
           loadingText="Đang gửi mã OTP…"
           rightIcon={<ArrowRight size={16} />}
         >
-          Gửi mã xác thực và Tiếp tục
+          Gửi mã xác thực
         </Button>
       </form>
-      <p className="auth-bottom">
-        Bạn đã nhớ lại mật khẩu truy cập? <Link to="/login">Quay lại Đăng nhập ngay</Link>
-      </p>
     </section>
   );
 }

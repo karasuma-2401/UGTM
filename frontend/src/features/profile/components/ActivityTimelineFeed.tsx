@@ -185,7 +185,7 @@ export function ActivityTimelineFeed({ logs, isFetching = false }: ActivityTimel
                                   <span className="text-ink-muted"> · {relative}</span>
                                 )}
                                 {item.reasonCode && (
-                                  <span className="ml-1.5 rounded bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
+                                  <span className="ml-1.5 rounded bg-surface-muted px-1.5 py-0.5 font-mono text-[11px] text-ink-secondary">
                                     {item.reasonCode}
                                   </span>
                                 )}

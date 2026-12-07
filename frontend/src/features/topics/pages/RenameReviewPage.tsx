@@ -373,7 +373,7 @@ function RenameReviewView({
             )}
           </div>
           <div className="flex items-start gap-1.5 text-xs text-ink-body">
-            <span className="mt-0.5 shrink-0 rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold text-ink-body">
+            <span className="mt-0.5 shrink-0 rounded bg-surface-muted px-1.5 py-0.5 text-[11px] font-semibold text-ink-body">
               Cũ
             </span>
             <span className="line-clamp-1 leading-relaxed" title={item.oldTitleVi}>

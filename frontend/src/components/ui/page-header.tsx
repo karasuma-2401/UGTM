@@ -58,9 +58,7 @@ export function PageHeader({
         )}
       </div>
       {navigation && (
-        <div
-          className={`overflow-hidden rounded-b-2xl border-t border-line-subtle/90 bg-surface-subtle/40 ${compact ? '' : 'px-3 sm:px-4'}`}
-        >
+        <div className="overflow-hidden rounded-b-2xl border-t border-line-subtle/90 bg-surface-subtle/40">
           {navigation}
         </div>
       )}

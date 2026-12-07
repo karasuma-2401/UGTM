@@ -177,7 +177,7 @@ export const AdvisorArchivalPage: React.FC = () => {
               v{row.currentVersionNo}
             </span>
             {row.currentVersionNo > 1 && (
-              <Badge variant="info" className="px-1.5 py-0 text-[10px]">
+              <Badge variant="info" className="px-1.5 py-0 text-[11px]">
                 Nộp lại
               </Badge>
             )}
@@ -367,9 +367,8 @@ export const AdvisorArchivalPage: React.FC = () => {
             return (
               <div
                 key={row.submissionId}
-                onClick={() => actions.openInspection(row.submissionId)}
                 className={cn(
-                  'rounded-xl p-1 transition-colors cursor-pointer space-y-2.5',
+                  'rounded-xl p-1 transition-colors space-y-2.5',
                   isSelected ? 'bg-tone-info-bg' : 'bg-surface-card',
                 )}
               >
@@ -382,7 +381,7 @@ export const AdvisorArchivalPage: React.FC = () => {
                       v{row.currentVersionNo}
                     </span>
                     {row.currentVersionNo > 1 && (
-                      <Badge variant="info" className="px-1.5 py-0 text-[10px]">
+                      <Badge variant="info" className="px-1.5 py-0 text-[11px]">
                         Nộp lại
                       </Badge>
                     )}
@@ -390,9 +389,13 @@ export const AdvisorArchivalPage: React.FC = () => {
                   <StatusBadge tone={row.statusTone}>{row.statusLabel}</StatusBadge>
                 </div>
 
-                <p className="text-sm font-semibold text-ink-primary leading-snug line-clamp-2">
+                <button
+                  type="button"
+                  onClick={() => actions.openInspection(row.submissionId)}
+                  className="block w-full text-left text-sm font-semibold text-ink-primary leading-snug line-clamp-2 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-sm"
+                >
                   {row.topicTitleVi}
-                </p>
+                </button>
 
                 <p className="text-xs text-ink-muted leading-relaxed">
                   {row.studentNames.length > 0

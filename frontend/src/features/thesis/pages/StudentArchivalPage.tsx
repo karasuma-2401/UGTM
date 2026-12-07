@@ -214,7 +214,7 @@ export const StudentArchivalPage: React.FC = () => {
 
   if (isLoadingPage) {
     return (
-      <div className="max-w-[1440px] mx-auto py-6 px-4 sm:px-6 space-y-5">
+      <div className="space-y-5">
         <Skeleton className="h-24 w-full rounded-2xl" />
         <Skeleton className="h-20 w-full rounded-2xl" />
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start">
@@ -347,7 +347,7 @@ export const StudentArchivalPage: React.FC = () => {
   const readonlyKeywordsEn = parseArchivalKeywords(submission?.keywordsEn);
 
   return (
-    <div className="max-w-[1440px] mx-auto py-6 px-4 sm:px-6 space-y-5">
+    <div className="min-w-0 space-y-5">
       <PageHeader
         accent
         title="Hồ sơ lưu chiểu"
@@ -475,7 +475,7 @@ export const StudentArchivalPage: React.FC = () => {
                       )}
                       <span>
                         {eligibility?.isCouncilDefenseCompleted
-                          ? 'Đã khóa (Locked)'
+                          ? 'Đã khóa'
                           : eligibility?.councilMinuteLockStatus || 'Chưa khóa'}
                       </span>
                     </p>
@@ -754,7 +754,7 @@ export const StudentArchivalPage: React.FC = () => {
                         {keywordsEnList.length > 0 && (
                           <div
                             className="flex flex-wrap gap-1.5 pt-0.5"
-                            aria-label="Preview English keyword tags"
+                            aria-label="Xem trước thẻ từ khóa tiếng Anh"
                           >
                             {keywordsEnList.map((kw) => (
                               <span

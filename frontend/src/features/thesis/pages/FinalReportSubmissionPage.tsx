@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Info, MessageSquareQuote, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { RichTextContent } from '@/components/ui/rich-text-content';
 import { StatusBadge, type StatusTone } from '@/components/ui/status-badge';
@@ -24,6 +26,7 @@ const headerToneMap: Record<string, StatusTone> = {
 };
 
 export function FinalReportSubmissionPage() {
+  const [pendingSubmitKind, setPendingSubmitKind] = useState<'final' | 'revised' | null>(null);
   const {
     defenseProgressQuery,
     postDefenseProgress,
@@ -96,7 +99,7 @@ export function FinalReportSubmissionPage() {
         }}
         onSubmit={() => {
           if (selectedFile && canSubmit) {
-            submitMutation.mutate(selectedFile);
+            setPendingSubmitKind('final');
           }
         }}
         isSubmitting={submitMutation.isPending}
@@ -286,7 +289,11 @@ export function FinalReportSubmissionPage() {
           existingFileName={revisedHistoryQuery.data?.versions.at(-1)?.file.fileName}
           canSubmit={canSubmitRevision}
           isSubmitting={submitRevisedMutation.isPending}
-          onSubmit={() => { if (selectedRevisedFile) submitRevisedMutation.mutate(selectedRevisedFile); }}
+          onSubmit={() => {
+            if (selectedRevisedFile && canSubmitRevision) {
+              setPendingSubmitKind('revised');
+            }
+          }}
           submitLabel="Nộp bản chỉnh sửa"
           submitLoadingLabel="Đang nộp bản chỉnh sửa…"
         />
@@ -323,6 +330,68 @@ export function FinalReportSubmissionPage() {
           {similarityPanel}
         </>
       )}
+
+      <ConfirmDialog
+        open={pendingSubmitKind !== null}
+        onClose={() => {
+          if (!submitMutation.isPending && !submitRevisedMutation.isPending) {
+            setPendingSubmitKind(null);
+          }
+        }}
+        onConfirm={() => {
+          if (pendingSubmitKind === 'final' && selectedFile && !submitMutation.isPending) {
+            setPendingSubmitKind(null);
+            submitMutation.mutate(selectedFile);
+            return;
+          }
+          if (
+            pendingSubmitKind === 'revised' &&
+            selectedRevisedFile &&
+            !submitRevisedMutation.isPending
+          ) {
+            setPendingSubmitKind(null);
+            submitRevisedMutation.mutate(selectedRevisedFile);
+          }
+        }}
+        type="brand"
+        title={
+          pendingSubmitKind === 'revised'
+            ? `Xác nhận nộp Bản chỉnh sửa sau phản biện v${revisedCurrentVersionNo + 1}?`
+            : `Xác nhận nộp Báo cáo cuối kỳ v${nextVersionNo}?`
+        }
+        description={
+          <div className="space-y-2.5 text-left text-xs text-ink-body">
+            <p>
+              {pendingSubmitKind === 'revised'
+                ? 'Bản chỉnh sửa sau phản biện sẽ được gửi phục vụ Hội đồng bảo vệ.'
+                : 'Sau khi nộp, Báo cáo cuối kỳ sẽ được ghi nhận vào hệ thống để GVHD đánh giá và kiểm tra tương đồng.'}
+            </p>
+            {(pendingSubmitKind === 'revised' ? selectedRevisedFile : selectedFile) && (
+              <div className="rounded-lg border border-line-input/80 bg-surface-subtle/60 p-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-ink-muted">Tệp báo cáo:</span>
+                  <span className="font-medium text-ink-primary truncate max-w-[220px]">
+                    {(pendingSubmitKind === 'revised' ? selectedRevisedFile : selectedFile)?.name}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-ink-muted">Phiên bản:</span>
+                  <span className="font-medium text-ink-primary tabular-nums">
+                    v{pendingSubmitKind === 'revised' ? revisedCurrentVersionNo + 1 : nextVersionNo}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        }
+        confirmText={
+          pendingSubmitKind === 'revised'
+            ? `Xác nhận nộp v${revisedCurrentVersionNo + 1}`
+            : `Xác nhận nộp v${nextVersionNo}`
+        }
+        cancelText="Kiểm tra lại"
+        isConfirming={submitMutation.isPending || submitRevisedMutation.isPending}
+      />
 
     </ThesisSubmissionWorkspace>
   );

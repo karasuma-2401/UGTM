@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useBlocker } from 'react-router-dom';
 import {
   CalendarClock,
   CheckCircle2,
@@ -9,7 +9,6 @@ import {
   Download,
   FilePenLine,
   Layers,
-  ListFilter,
   Lock,
   MapPin,
   Save,
@@ -29,7 +28,6 @@ import { PageHeader } from '@/components/ui/page-header';
 import { RichTextEditor } from '@/components/ui/rich-text-editor';
 import { Select } from '@/components/ui/select';
 import { StatisticsBar } from '@/components/ui/statistics-bar';
-import { TableFloatingBar } from '@/components/ui/table-floating-bar';
 import {
   canSelectAcademicBatch,
   getActiveOpenBatch,
@@ -117,6 +115,54 @@ function serializeCouncilSnapshot(
   return JSON.stringify({ scores: sortedScores, comment: comment.trim() });
 }
 
+type PersistedCouncilDraftState = {
+  scoresByGroup: Record<string, Scores>;
+  comments: Record<string, string>;
+  savedSnapshotByGroup: Record<string, string>;
+  submittedGroupIds: Record<string, boolean>;
+};
+
+function getCouncilDraftStorageKey(userId: string | undefined, batchId: string | undefined): string | null {
+  if (!batchId) return null;
+  return `ugtm:council-grading:v1:${userId ?? 'anonymous'}:${batchId}`;
+}
+
+function readCouncilDraftState(key: string | null): PersistedCouncilDraftState {
+  if (!key) {
+    return { scoresByGroup: {}, comments: {}, savedSnapshotByGroup: {}, submittedGroupIds: {} };
+  }
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) {
+      return { scoresByGroup: {}, comments: {}, savedSnapshotByGroup: {}, submittedGroupIds: {} };
+    }
+    const parsed = JSON.parse(raw) as Partial<PersistedCouncilDraftState>;
+    return {
+      scoresByGroup: parsed.scoresByGroup && typeof parsed.scoresByGroup === 'object' ? parsed.scoresByGroup : {},
+      comments: parsed.comments && typeof parsed.comments === 'object' ? parsed.comments : {},
+      savedSnapshotByGroup:
+        parsed.savedSnapshotByGroup && typeof parsed.savedSnapshotByGroup === 'object'
+          ? parsed.savedSnapshotByGroup
+          : {},
+      submittedGroupIds:
+        parsed.submittedGroupIds && typeof parsed.submittedGroupIds === 'object'
+          ? parsed.submittedGroupIds
+          : {},
+    };
+  } catch {
+    return { scoresByGroup: {}, comments: {}, savedSnapshotByGroup: {}, submittedGroupIds: {} };
+  }
+}
+
+function writeCouncilDraftState(key: string | null, state: PersistedCouncilDraftState): void {
+  if (!key) return;
+  try {
+    localStorage.setItem(key, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota errors so grading remains responsive.
+  }
+}
+
 function resolveSession(timeSlot: string): 'Sáng' | 'Chiều' {
   const normalized = timeSlot.toLocaleLowerCase('vi');
   if (normalized.includes('chiều') || normalized.includes('13:') || normalized.includes('14:')) {
@@ -164,6 +210,7 @@ export function CouncilGradingPage() {
   const criteria = useMemo(() => sections.flatMap((section) => section.criteria), [sections]);
 
   const currentRequestKey = activeBatch?.id ? `${activeBatch.id}:${reloadNonce}` : null;
+  const draftStorageKey = getCouncilDraftStorageKey(user?.id, activeBatch?.id);
 
   useEffect(() => {
     if (!activeBatch?.id || !currentRequestKey) return;
@@ -195,12 +242,17 @@ export function CouncilGradingPage() {
             ),
           );
 
-          const assignmentMap = new Map<string, { assignmentId: string | null; isLocked: boolean }>();
+          const assignmentMap = new Map<
+            string,
+            { assignmentId: string | null; isLocked: boolean; allScoresEntered: boolean }
+          >();
           for (const row of overviewRows) {
             if (row.assignmentId && row.topicTitle) {
               assignmentMap.set(`${row.id}-${row.topicTitle}`, {
                 assignmentId: row.assignmentId,
                 isLocked: row.minuteLockStatus === 'Locked',
+                allScoresEntered:
+                  row.minuteLockStatus === 'Locked' || row.minuteLockStatus === 'AllScoresEntered',
               });
             }
           }
@@ -230,6 +282,7 @@ export function CouncilGradingPage() {
                 schedule: `${schedule.timeSlot} · ${schedule.defenseDate}`,
                 room: schedule.room,
                 isLocked: meta?.isLocked ?? false,
+                isSubmitted: meta?.allScoresEntered ?? false,
                 students: grp.students.map((st) => ({
                   id: st.studentId,
                   name: st.fullName,
@@ -242,6 +295,11 @@ export function CouncilGradingPage() {
         }
 
         if (!controller.signal.aborted) {
+          const restored = readCouncilDraftState(draftStorageKey);
+          setScoresByGroup(restored.scoresByGroup);
+          setComments(restored.comments);
+          setSavedSnapshotByGroup(restored.savedSnapshotByGroup);
+          setSubmittedGroupIds(restored.submittedGroupIds);
           setApiCriteria(rubric);
           setRubricError(nextRubricError);
           setApiGroups(builtGroups);
@@ -262,7 +320,7 @@ export function CouncilGradingPage() {
 
     void loadCouncilWorkspace();
     return () => controller.abort();
-  }, [activeBatch, user?.id, currentRequestKey]);
+  }, [activeBatch, user?.id, currentRequestKey, draftStorageKey]);
 
   const groups = useMemo(() => {
     if (!activeBatch?.id) return [];
@@ -300,6 +358,7 @@ export function CouncilGradingPage() {
     countFilledGroupCriteria(group.students, criteria, scoresByGroup[group.id]);
 
   const statusOf = (group: CouncilGroup): Exclude<GroupStatus, 'all'> => {
+    if (group.isLocked || group.isSubmitted) return 'complete';
     const completed = groupProgress(group);
     if (completed === 0) return 'empty';
     return completed === criteria.length * group.students.length ? 'complete' : 'progress';
@@ -333,7 +392,6 @@ export function CouncilGradingPage() {
 
   const currentPage = Math.min(pageNumber, Math.max(1, Math.ceil(visibleGroups.length / pageSize)));
   const pageGroups = visibleGroups.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  const selectedGroupRow = visibleGroups.find((item) => item.id === selectedRowId) ?? null;
   const activeSort: { field: SortColumn; direction: 'asc' | 'desc' } | undefined =
     sortBy === 'default'
       ? undefined
@@ -467,6 +525,17 @@ export function CouncilGradingPage() {
   const hasUnsavedChanges = Boolean(
     activeGroup && !isLocked && currentGroupSnapshot !== baselineSnapshot,
   );
+  const routeBlocker = useBlocker(hasUnsavedChanges);
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges]);
 
   function openGradingSheet(groupId: string) {
     setSelectedRowId(groupId);
@@ -519,11 +588,18 @@ export function CouncilGradingPage() {
 
   function handleSaveTempDraft() {
     if (!activeGroup || isLocked || !canGrade) return;
-    setSavedSnapshotByGroup((prev) => ({
-      ...prev,
+    const nextSavedSnapshots = {
+      ...savedSnapshotByGroup,
       [activeGroup.id]: currentGroupSnapshot,
-    }));
-    notify.success('Đã lưu tạm điểm Hội đồng theo từng sinh viên trong phiên làm việc.');
+    };
+    setSavedSnapshotByGroup(nextSavedSnapshots);
+    writeCouncilDraftState(draftStorageKey, {
+      scoresByGroup,
+      comments,
+      savedSnapshotByGroup: nextSavedSnapshots,
+      submittedGroupIds,
+    });
+    notify.success('Đã lưu nháp điểm Hội đồng trên trình duyệt này.');
   }
 
   async function handleSubmitCouncilScore() {
@@ -551,11 +627,19 @@ export function CouncilGradingPage() {
         studentScores,
         feedback: (comments[activeGroup.id] ?? '').trim() || null,
       });
-      setSubmittedGroupIds((prev) => ({ ...prev, [activeGroup.id]: true }));
-      setSavedSnapshotByGroup((prev) => ({
-        ...prev,
+      const nextSubmitted = { ...submittedGroupIds, [activeGroup.id]: true };
+      const nextSavedSnapshots = {
+        ...savedSnapshotByGroup,
         [activeGroup.id]: currentGroupSnapshot,
-      }));
+      };
+      setSubmittedGroupIds(nextSubmitted);
+      setSavedSnapshotByGroup(nextSavedSnapshots);
+      writeCouncilDraftState(draftStorageKey, {
+        scoresByGroup,
+        comments,
+        savedSnapshotByGroup: nextSavedSnapshots,
+        submittedGroupIds: nextSubmitted,
+      });
       setConfirmSubmitOpen(false);
       notify.success('Đã gửi điểm Hội đồng cho từng sinh viên lên hệ thống.');
     } catch (error) {
@@ -669,20 +753,6 @@ export function CouncilGradingPage() {
                 </button>
               )}
             </div>
-            <div className="w-full sm:w-48">
-              <Select<GroupStatus>
-                aria-label="Lọc theo trạng thái chấm"
-                leftIcon={<ListFilter className="size-4" />}
-                value={statusFilter}
-                onChange={(value) => changeStatus(value)}
-                options={[
-                  { value: 'all', label: 'Tất cả trạng thái' },
-                  { value: 'empty', label: 'Chưa nhập điểm' },
-                  { value: 'progress', label: 'Đang chấm' },
-                  { value: 'complete', label: 'Đã nhập đủ' },
-                ]}
-              />
-            </div>
             <div className="w-full sm:w-36">
               <Select<'all' | CouncilGroup['session']>
                 aria-label="Lọc theo buổi bảo vệ"
@@ -777,35 +847,29 @@ export function CouncilGradingPage() {
         </section>
       )}
 
-      <TableFloatingBar
-        selectedCount={selectedGroupRow && !activeGroup ? 1 : 0}
-        onClearSelection={() => setSelectedRowId(null)}
-      >
-        {selectedGroupRow && (
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => openGradingSheet(selectedGroupRow.id)}
-            className="h-8 gap-1.5 rounded-lg px-3 text-xs font-semibold"
-          >
-            <SquarePen className="size-3.5" aria-hidden="true" />
-            {selectedGroupRow.isLocked ? 'Xem phiếu' : 'Chấm điểm'}
-          </Button>
-        )}
-      </TableFloatingBar>
-
       <ConfirmDialog
-        open={Boolean(pendingLeaveTarget)}
-        onClose={() => setPendingLeaveTarget(null)}
-        onConfirm={applyConfirmedLeave}
+        open={Boolean(pendingLeaveTarget) || routeBlocker.state === 'blocked'}
+        onClose={() => {
+          setPendingLeaveTarget(null);
+          if (routeBlocker.state === 'blocked') {
+            routeBlocker.reset();
+          }
+        }}
+        onConfirm={() => {
+          if (routeBlocker.state === 'blocked') {
+            routeBlocker.proceed();
+            return;
+          }
+          applyConfirmedLeave();
+        }}
         type="warning"
-        title="Thay đổi chưa được gửi"
+        title="Thay đổi chưa được lưu"
         confirmText="Rời khỏi phiếu"
         cancelText="Ở lại"
         description={
           <div className="space-y-2 text-sm text-ink-body">
             <p>
-              Bạn đang có điểm hoặc nhận xét mới chỉnh sửa chưa được lưu tạm hoặc gửi vào Biên bản Hội đồng.
+              Bạn đang có điểm hoặc nhận xét mới chỉnh sửa chưa được lưu nháp hoặc gửi vào Biên bản Hội đồng.
             </p>
             <p className="text-xs text-ink-muted">
               Bạn có chắc chắn muốn rời khỏi phiếu chấm điểm này không?

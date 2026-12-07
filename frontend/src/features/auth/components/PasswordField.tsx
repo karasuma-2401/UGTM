@@ -67,7 +67,7 @@ export const PasswordField = React.forwardRef<HTMLInputElement, PasswordFieldPro
       <button
         type="button"
         className={cn(
-          'auth-eye text-ink-subtle hover:text-ink-body focus:outline-none transition-colors cursor-pointer',
+          'auth-eye text-ink-subtle hover:text-ink-body focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 transition-colors cursor-pointer',
           disabled && 'opacity-50 cursor-not-allowed hover:text-ink-subtle',
         )}
         onMouseDown={(event) => event.preventDefault()}
@@ -75,7 +75,6 @@ export const PasswordField = React.forwardRef<HTMLInputElement, PasswordFieldPro
         aria-label={isVisible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
         aria-pressed={isVisible}
         disabled={disabled}
-        tabIndex={-1}
       >
         {isVisible ? <EyeOff size={16} /> : <Eye size={16} />}
       </button>

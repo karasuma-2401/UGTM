@@ -2,7 +2,6 @@ import { OperationToast } from '@/shared/notifications';
 import { useEffect, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useBlocker } from 'react-router-dom';
-import { ShieldCheck } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -17,6 +16,7 @@ export function RolePermissionPage() {
   const queryClient = useQueryClient();
   const [selectedRoleId, setSelectedRoleId] = useState(1);
   const [pendingRoleId, setPendingRoleId] = useState<number | null>(null);
+  const [pendingReset, setPendingReset] = useState(false);
   const [edits, setEdits] = useState<{
     roleId: number;
     ids: Set<number>;
@@ -96,7 +96,7 @@ export function RolePermissionPage() {
 
   return (
     <div className="min-w-0 space-y-4">
-      <PageHeader compact accent title="Phân quyền" icon={<ShieldCheck />} />
+      <PageHeader compact accent title="Phân quyền" />
       <OperationToast message={notice} onConsumed={() => setNotice('')} />
       {save.isError && (
         <p role="alert" className="rounded-lg bg-tone-danger-bg p-3 text-sm text-tone-danger-text">
@@ -160,9 +160,9 @@ export function RolePermissionPage() {
               onSelectAll={() => toggle(allIds, true)}
               onDeselectAll={() => toggle(allIds, false)}
               onReset={() => {
-                setEdits(null);
-                setNotice('');
-                save.reset();
+                if (dirty && !save.isPending) {
+                  setPendingReset(true);
+                }
               }}
               onSave={() => {
                 if (ready && dirty && selectedRoleId !== 1 && !save.isPending)
@@ -173,20 +173,31 @@ export function RolePermissionPage() {
         </div>
       </div>}
       <ConfirmDialog
-        open={pendingRoleId !== null || blocker.state === 'blocked'}
-        title="Bạn có thay đổi chưa lưu"
-        description="Rời phần chỉnh sửa sẽ bỏ các thay đổi phân quyền hiện tại."
-        confirmText="Bỏ thay đổi và tiếp tục"
+        open={pendingRoleId !== null || pendingReset || blocker.state === 'blocked'}
+        title={pendingReset ? 'Hủy các thay đổi phân quyền?' : 'Bạn có thay đổi chưa lưu'}
+        description={
+          pendingReset
+            ? 'Toàn bộ các quyền vừa chỉnh sửa cho vai trò hiện tại sẽ được khôi phục về trạng thái đã lưu.'
+            : 'Rời phần chỉnh sửa sẽ bỏ các thay đổi phân quyền hiện tại.'
+        }
+        confirmText={pendingReset ? 'Hủy thay đổi' : 'Bỏ thay đổi và tiếp tục'}
         cancelText="Tiếp tục chỉnh sửa"
         type="warning"
         isConfirming={save.isPending}
         onClose={() => {
           setPendingRoleId(null);
+          setPendingReset(false);
           if (blocker.state === 'blocked') blocker.reset();
         }}
         onConfirm={() => {
           if (save.isPending) return;
           setEdits(null);
+          if (pendingReset) {
+            setPendingReset(false);
+            setNotice('');
+            save.reset();
+            return;
+          }
           if (pendingRoleId !== null) {
             setSelectedRoleId(pendingRoleId);
             setPendingRoleId(null);

@@ -390,7 +390,7 @@ export function StudentTopicRegistrationDialog({
         open={Boolean(confirmation)}
         onClose={() => setConfirmation(null)}
         onConfirm={confirm}
-        type="warning"
+        type="brand"
         title="Xác nhận đăng ký đề tài"
         description={
           <>

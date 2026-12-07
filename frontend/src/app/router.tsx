@@ -1,56 +1,57 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
-import { ModulePingPage } from '../features/modules/ModulePingPage';
-import { DashboardPage } from '../pages/DashboardPage';
-import { ErrorPage } from '../pages/ErrorPage';
-import { UiTestPage } from '../pages/UiTestPage';
+import { ProtectedRoute } from '../shared/auth';
 import { AppLayout } from '../shared/layout/AppLayout';
 import { AuthLayout } from '../features/auth/layouts/AuthLayout';
-import { ActivatePage } from '../features/auth/pages/ActivatePage';
-import { ForgotPasswordPage } from '../features/auth/pages/ForgotPasswordPage';
-import { LoginPage } from '../features/auth/pages/LoginPage';
-import { OtpPage } from '../features/auth/pages/OtpPage';
-import { ResetPasswordPage } from '../features/auth/pages/ResetPasswordPage';
-import { UsersPage } from '../features/identity';
-import { TopicReviewPage } from '../features/topics/pages/TopicReviewPage';
-import { TopicGuidancePage } from '../features/topics/pages/TopicGuidancePage';
-import { StudentTopicCatalogPage } from '../features/topics/pages/StudentTopicCatalogPage';
-import { StudentRenameRequestPage } from '../features/topics/pages/StudentRenameRequestPage';
-import { RenameReviewEntryPage, RenameReviewPage } from '../features/topics/pages/RenameReviewPage';
-import {
-  SyllabusSubmissionPage,
-  SyllabusReviewPage,
-  MidtermSubmissionPage,
-  MidtermReviewPage,
-  StudentMilestoneSubmissionPage,
-  AdvisorMilestoneSetupPage,
-  AdvisorMilestoneReviewPage,
-  FinalReportSubmissionPage,
-  StudentArchivalPage,
-  ArchivalReviewPage,
-  AdvisorArchivalPage,
-} from '../features/thesis';
-import {
-  ReviewerAssignmentPage,
-  CouncilApprovalPage,
-  CouncilMinutesPage,
-  ResultsEntryPage,
-} from '../features/councils';
-import { CouncilSimilarityReportsPage } from '../features/thesis/pages/CouncilSimilarityReportsPage';
-import { LecturerGradingPage } from '../features/thesis/pages/LecturerGradingPage';
-import { CouncilGradingPage } from '../features/councils/pages/CouncilGradingPage';
-import { CouncilMembersPage } from '../features/councils/pages/CouncilMembersPage';
-import { IdentityLayout, IdentityIndexRedirect } from '../features/identity';
-
-import { ProtectedRoute } from '../shared/auth';
 import { PublicLayout } from '../features/landing/PublicLayout';
-import { HomeEntry, LandingPage } from '../features/landing/LandingPage';
-import { LibraryPage } from '../features/library/LibraryPage';
-import { ThesisDetailPage } from '../features/library/ThesisDetailPage';
-import { RolePermissionPage } from '../features/identity';
-import { ProfilePage } from '../features/profile';
-import { RoleManagementPage } from '../features/identity/pages/RoleManagementPage';
-import { AuditLogPage } from '../features/audit';
-import { ScoreConfigPage, PeriodPage, SchoolRosterPage } from '../features/academic';
+import { ErrorPage } from '../pages/ErrorPage';
+import { devOnlyRoutes } from './devRoutes';
+import {
+  ActivatePage,
+  AdvisorArchivalPage,
+  AdvisorMilestoneReviewPage,
+  AdvisorMilestoneSetupPage,
+  ArchivalReviewPage,
+  AuditLogPage,
+  CouncilApprovalPage,
+  CouncilGradingPage,
+  CouncilMembersPage,
+  CouncilMinutesPage,
+  CouncilSimilarityReportsPage,
+  DashboardPage,
+  FinalReportSubmissionPage,
+  ForgotPasswordPage,
+  HomeEntry,
+  IdentityIndexRedirect,
+  IdentityLayout,
+  LandingPage,
+  LecturerGradingPage,
+  LibraryPage,
+  LoginPage,
+  MidtermReviewPage,
+  MidtermSubmissionPage,
+  OtpPage,
+  PeriodPage,
+  ProfilePage,
+  RenameReviewEntryPage,
+  RenameReviewPage,
+  ResetPasswordPage,
+  ResultsEntryPage,
+  ReviewerAssignmentPage,
+  RoleManagementPage,
+  RolePermissionPage,
+  SchoolRosterPage,
+  ScoreConfigPage,
+  StudentArchivalPage,
+  StudentMilestoneSubmissionPage,
+  StudentRenameRequestPage,
+  StudentTopicCatalogPage,
+  SyllabusReviewPage,
+  SyllabusSubmissionPage,
+  ThesisDetailPage,
+  TopicGuidancePage,
+  TopicReviewPage,
+  UsersPage,
+} from './routePages';
 
 export const router = createBrowserRouter([
   {
@@ -82,7 +83,7 @@ export const router = createBrowserRouter([
     children: [
       { path: 'dashboard', element: <DashboardPage /> },
       { path: 'profile', element: <ProfilePage /> },
-      { path: 'ui-test', element: <UiTestPage /> },
+      ...(Array.isArray(devOnlyRoutes) ? devOnlyRoutes : []),
       {
         path: 'topics/catalog',
         element: (
@@ -93,23 +94,43 @@ export const router = createBrowserRouter([
       },
       {
         path: 'topics/rename',
-        element: <ProtectedRoute allowedRoles={['Student']}><StudentRenameRequestPage /></ProtectedRoute>,
+        element: (
+          <ProtectedRoute allowedRoles={['Student']}>
+            <StudentRenameRequestPage />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'topics/rename/review',
-        element: <ProtectedRoute allowedRoles={['Lecturer', 'Faculty', 'AcademicAffairs', 'Admin']}><RenameReviewEntryPage /></ProtectedRoute>,
+        element: (
+          <ProtectedRoute allowedRoles={['Lecturer', 'Faculty', 'AcademicAffairs', 'Admin']}>
+            <RenameReviewEntryPage />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'topics/rename/review/advisor',
-        element: <ProtectedRoute allowedRoles={['Lecturer', 'Admin']}><RenameReviewPage level="advisor" /></ProtectedRoute>,
+        element: (
+          <ProtectedRoute allowedRoles={['Lecturer', 'Admin']}>
+            <RenameReviewPage level="advisor" />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'topics/rename/review/faculty',
-        element: <ProtectedRoute allowedRoles={['Faculty', 'Admin']}><RenameReviewPage level="faculty" /></ProtectedRoute>,
+        element: (
+          <ProtectedRoute allowedRoles={['Faculty', 'Admin']}>
+            <RenameReviewPage level="faculty" />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'topics/rename/review/academic-affairs',
-        element: <ProtectedRoute allowedRoles={['AcademicAffairs', 'Admin']}><RenameReviewPage level="academic-affairs" /></ProtectedRoute>,
+        element: (
+          <ProtectedRoute allowedRoles={['AcademicAffairs', 'Admin']}>
+            <RenameReviewPage level="academic-affairs" />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'thesis/proposal',
@@ -193,23 +214,37 @@ export const router = createBrowserRouter([
       },
       {
         path: 'councils/similarity-reports',
-        element: <ProtectedRoute allowedRoles={['CouncilMember']}><CouncilSimilarityReportsPage /></ProtectedRoute>,
+        element: (
+          <ProtectedRoute allowedRoles={['CouncilMember']}>
+            <CouncilSimilarityReportsPage />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'councils/grading',
-        element: <ProtectedRoute allowedRoles={['CouncilMember', 'Admin']}><CouncilGradingPage /></ProtectedRoute>,
+        element: (
+          <ProtectedRoute allowedRoles={['CouncilMember', 'Admin']}>
+            <CouncilGradingPage />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'councils/minutes',
         element: (
-          <ProtectedRoute allowedRoles={['CouncilMember', 'Lecturer', 'Faculty', 'AcademicAffairs', 'Admin']}>
+          <ProtectedRoute
+            allowedRoles={['CouncilMember', 'Lecturer', 'Faculty', 'AcademicAffairs', 'Admin']}
+          >
             <CouncilMinutesPage />
           </ProtectedRoute>
         ),
       },
       {
         path: 'councils/members',
-        element: <ProtectedRoute allowedRoles={['Faculty', 'Admin']}><CouncilMembersPage /></ProtectedRoute>,
+        element: (
+          <ProtectedRoute allowedRoles={['Faculty', 'Admin']}>
+            <CouncilMembersPage />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'councils/approval',
@@ -229,7 +264,11 @@ export const router = createBrowserRouter([
       },
       {
         path: 'thesis/lecturer-grading',
-        element: <ProtectedRoute allowedRoles={['Lecturer', 'Admin']}><LecturerGradingPage /></ProtectedRoute>,
+        element: (
+          <ProtectedRoute allowedRoles={['Lecturer', 'Admin']}>
+            <LecturerGradingPage />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'advisor/milestones',
@@ -354,7 +393,11 @@ export const router = createBrowserRouter([
           },
           {
             path: 'roles',
-            element: <ProtectedRoute requiredPermissions={['identity.roles.manage']}><RoleManagementPage /></ProtectedRoute>,
+            element: (
+              <ProtectedRoute requiredPermissions={['identity.roles.manage']}>
+                <RoleManagementPage />
+              </ProtectedRoute>
+            ),
           },
           {
             path: 'permissions',
@@ -369,7 +412,6 @@ export const router = createBrowserRouter([
           { path: '*', element: <Navigate to="/404" replace /> },
         ],
       },
-      { path: 'modules/:modulePath', element: <ModulePingPage /> },
       { path: '403', element: <ErrorPage code={403} /> },
       { path: '404', element: <ErrorPage code={404} /> },
       { path: '*', element: <ErrorPage code={404} /> },

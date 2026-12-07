@@ -15,7 +15,7 @@ export function LibraryPage() {
       </Link>
       <div className="library-page-heading">
         <h1>
-          Kho tri thức
+          Kho tri thức{' '}
           <br />
           <span>qua từng thế hệ.</span>
         </h1>
@@ -25,6 +25,7 @@ export function LibraryPage() {
           Tìm một hướng đi, tiếp nối một ý tưởng.
         </p>
       </div>
+      <h2 className="public-sr-only">Tìm kiếm và danh sách khóa luận</h2>
       <ThesisSearch />
     </div>
   );

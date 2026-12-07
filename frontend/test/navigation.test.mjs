@@ -69,8 +69,9 @@ function renderLayout(
       NavLink: Link,
       Outlet: () => null,
       useLocation: () => ({ pathname }),
+      useNavigate: () => () => {},
     },
-    '../../../assets/logo_UGTM.svg': { default: '/logo.svg' },
+    '../../../assets/logo_UGTM_mark.svg': { default: '/logo.svg' },
     'lucide-react': icons,
     '@/lib/utils': { cn: (...parts) => parts.filter(Boolean).join(' ') },
     '@/components/ui/avatar': {

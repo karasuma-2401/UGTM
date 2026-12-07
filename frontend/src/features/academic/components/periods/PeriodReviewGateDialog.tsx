@@ -228,7 +228,7 @@ export const PeriodReviewGateDialog: React.FC<PeriodReviewGateDialogProps> = ({
               <span className="text-[11px] font-semibold text-ink-heading leading-tight">
                 SV nộp ban đầu
               </span>
-              <span className="text-[10px] text-ink-subtle mt-0.5">
+              <span className="text-[11px] text-ink-subtle mt-0.5">
                 Mốc -5 ngày
               </span>
             </div>
@@ -240,7 +240,7 @@ export const PeriodReviewGateDialog: React.FC<PeriodReviewGateDialogProps> = ({
               <span className="text-[11px] font-semibold text-ink-heading leading-tight">
                 Khoa/GV phản hồi
               </span>
-              <span className="text-[10px] text-ink-subtle mt-0.5">
+              <span className="text-[11px] text-ink-subtle mt-0.5">
                 Mốc -2 ngày
               </span>
             </div>
@@ -252,7 +252,7 @@ export const PeriodReviewGateDialog: React.FC<PeriodReviewGateDialogProps> = ({
               <span className="text-[11px] font-semibold text-ink-primary leading-tight">
                 Chốt đóng cổng
               </span>
-              <span className="text-[10px] text-primary font-medium mt-0.5">
+              <span className="text-[11px] text-primary font-medium mt-0.5">
                 Hạn chót đợt
               </span>
             </div>

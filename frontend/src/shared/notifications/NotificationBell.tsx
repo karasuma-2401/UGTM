@@ -304,7 +304,7 @@ export function NotificationBell() {
                             {item.title}
                           </p>
                           {isCritical && (
-                            <span className="shrink-0 rounded-md bg-tone-danger-bg px-1.5 py-0.5 text-[10px] font-semibold text-tone-danger-text">
+                            <span className="shrink-0 rounded-md bg-tone-danger-bg px-1.5 py-0.5 text-[11px] font-semibold text-tone-danger-text">
                               Quan trọng
                             </span>
                           )}

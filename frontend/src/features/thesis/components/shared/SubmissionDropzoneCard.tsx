@@ -210,7 +210,7 @@ export function SubmissionDropzoneCard({
                     {selectedFile.name}
                   </p>
                   <div className="flex flex-wrap items-center gap-2 mt-0.5 text-xs text-ink-muted">
-                    <span className="inline-flex items-center rounded-md bg-surface-strong/70 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-secondary">
+                    <span className="inline-flex items-center rounded-md bg-surface-strong/70 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink-secondary">
                       {selectedFile.name.split('.').pop()?.toUpperCase() || 'FILE'}
                     </span>
                     <span className="tabular-nums font-medium text-ink-body">

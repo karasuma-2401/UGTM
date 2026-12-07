@@ -83,16 +83,24 @@ export function Select<T = string>({
   optionClassName,
   containerClassName,
   maxMenuHeight = 260,
+  id,
+  'aria-label': ariaLabel,
+  'aria-labelledby': ariaLabelledBy,
+  'aria-describedby': ariaDescribedBy,
   ...props
 }: SelectProps<T>) {
   const [isOpen, setIsOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState('');
+  const [activeIndex, setActiveIndex] = React.useState(-1);
   const [uncontrolledValue, setUncontrolledValue] = React.useState<T | T[] | undefined>(
     defaultValue !== undefined ? defaultValue : multiple ? [] : undefined,
   );
 
+  const listboxId = React.useId();
   const containerRef = React.useRef<HTMLDivElement>(null);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
+  const optionsListRef = React.useRef<HTMLDivElement>(null);
 
   const isControlled = controlledValue !== undefined;
   const currentValue = isControlled ? controlledValue : uncontrolledValue;
@@ -123,11 +131,55 @@ export function Select<T = string>({
     });
   }, [normalizedOptions, searchQuery]);
 
+  const isOptionSelected = React.useCallback(
+    (optValue: T) => {
+      if (multiple && Array.isArray(currentValue)) {
+        return currentValue.includes(optValue);
+      }
+      return currentValue === optValue;
+    },
+    [currentValue, multiple],
+  );
+
+  const findFirstEnabledIndex = React.useCallback(
+    (list: SelectOption<T>[]) => list.findIndex((opt) => !opt.disabled),
+    [],
+  );
+
+  const findLastEnabledIndex = React.useCallback((list: SelectOption<T>[]) => {
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      if (!list[i].disabled) return i;
+    }
+    return -1;
+  }, []);
+
+  const findInitialActiveIndex = React.useCallback(
+    (list: SelectOption<T>[]) => {
+      const selectedIdx = list.findIndex((opt) => !opt.disabled && isOptionSelected(opt.value));
+      return selectedIdx >= 0 ? selectedIdx : findFirstEnabledIndex(list);
+    },
+    [findFirstEnabledIndex, isOptionSelected],
+  );
+
+  const closeMenu = React.useCallback((restoreFocus = false) => {
+    setIsOpen(false);
+    setSearchQuery('');
+    setActiveIndex(-1);
+    if (restoreFocus) {
+      requestAnimationFrame(() => triggerRef.current?.focus());
+    }
+  }, []);
+
+  const openMenu = React.useCallback(() => {
+    if (disabled || readOnly) return;
+    setIsOpen(true);
+    setActiveIndex(findInitialActiveIndex(normalizedOptions));
+  }, [disabled, readOnly, findInitialActiveIndex, normalizedOptions]);
+
   React.useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-        setSearchQuery('');
+        closeMenu(false);
       }
     }
     if (isOpen) {
@@ -136,20 +188,21 @@ export function Select<T = string>({
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [isOpen]);
+  }, [isOpen, closeMenu]);
 
   React.useEffect(() => {
+    if (!isOpen) return;
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && isOpen) {
-        setIsOpen(false);
-        setSearchQuery('');
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeMenu(true);
       }
     }
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, closeMenu]);
 
   React.useLayoutEffect(() => {
     if (isOpen && searchable && searchInputRef.current) {
@@ -157,22 +210,48 @@ export function Select<T = string>({
     }
   }, [isOpen, searchable]);
 
+  const safeActiveIndex =
+    isOpen && activeIndex >= 0 && activeIndex < filteredOptions.length && !filteredOptions[activeIndex]?.disabled
+      ? activeIndex
+      : isOpen
+        ? findFirstEnabledIndex(filteredOptions)
+        : -1;
+
+  React.useEffect(() => {
+    if (!isOpen || safeActiveIndex < 0) return;
+    const activeEl = optionsListRef.current?.querySelector<HTMLElement>(
+      `[data-option-index="${safeActiveIndex}"]`,
+    );
+    activeEl?.scrollIntoView({ block: 'nearest' });
+  }, [isOpen, safeActiveIndex]);
+
   const handleToggle = () => {
     if (disabled || readOnly) return;
-    setIsOpen((prev) => !prev);
     if (isOpen) {
-      setSearchQuery('');
+      closeMenu(false);
+    } else {
+      openMenu();
     }
   };
 
-  const isOptionSelected = (optValue: T) => {
-    if (multiple && Array.isArray(currentValue)) {
-      return currentValue.includes(optValue);
+  const moveActive = (delta: 1 | -1) => {
+    if (filteredOptions.length === 0) return;
+    const len = filteredOptions.length;
+    let cursor = safeActiveIndex >= 0 ? safeActiveIndex : delta === 1 ? -1 : len;
+    for (let step = 0; step < len; step += 1) {
+      cursor = (cursor + delta + len) % len;
+      if (!filteredOptions[cursor].disabled) {
+        setActiveIndex(cursor);
+        return;
+      }
     }
-    return currentValue === optValue;
   };
 
-  const handleSelectOption = (option: SelectOption<T>, e?: React.MouseEvent) => {
+  const handleSelectOption = (
+    option: SelectOption<T>,
+    e?: React.MouseEvent | React.KeyboardEvent,
+    restoreFocus = false,
+  ) => {
     e?.stopPropagation();
     if (option.disabled || disabled || readOnly) return;
 
@@ -196,8 +275,65 @@ export function Select<T = string>({
         setUncontrolledValue(option.value);
       }
       onChange?.(option.value, option);
-      setIsOpen(false);
-      setSearchQuery('');
+      closeMenu(restoreFocus);
+    }
+  };
+
+  const handleTriggerKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (disabled || readOnly) return;
+    if (!isOpen) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        openMenu();
+      }
+      return;
+    }
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      moveActive(1);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      moveActive(-1);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      setActiveIndex(findFirstEnabledIndex(filteredOptions));
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      setActiveIndex(findLastEnabledIndex(filteredOptions));
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      const target = safeActiveIndex >= 0 ? filteredOptions[safeActiveIndex] : undefined;
+      if (target) {
+        handleSelectOption(target, event, !multiple);
+      }
+    } else if (event.key === 'Tab') {
+      closeMenu(false);
+    }
+  };
+
+  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      moveActive(1);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      moveActive(-1);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      setActiveIndex(findFirstEnabledIndex(filteredOptions));
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      setActiveIndex(findLastEnabledIndex(filteredOptions));
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const target = safeActiveIndex >= 0 ? filteredOptions[safeActiveIndex] : undefined;
+      if (target) {
+        handleSelectOption(target, event, !multiple);
+      }
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      closeMenu(true);
     }
   };
 
@@ -211,6 +347,7 @@ export function Select<T = string>({
     }
     onChange?.(clearedValue as any, multiple ? [] : undefined);
     setSearchQuery('');
+    triggerRef.current?.focus();
   };
 
   const renderTriggerContent = () => {
@@ -256,67 +393,82 @@ export function Select<T = string>({
     ? Array.isArray(currentValue) && currentValue.length > 0
     : currentValue !== undefined && currentValue !== null && currentValue !== '';
 
+  const showClearButton = clearable && hasSelectedValue && !disabled && !readOnly;
+  const activeOptionId =
+    isOpen && safeActiveIndex >= 0 ? `${listboxId}-option-${safeActiveIndex}` : undefined;
+
   return (
     <div
       ref={containerRef}
       className={cn('relative w-full text-left', isOpen && 'z-50', containerClassName, className)}
       {...props}
     >
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={handleToggle}
-        aria-haspopup="listbox"
-        aria-expanded={isOpen}
-        aria-invalid={hasError ? 'true' : undefined}
-        aria-label={props['aria-label']}
-        className={cn(
-          selectTriggerVariants({ size }),
-          isOpen && 'border-primary ring-2 ring-primary/15',
-          hasError &&
-            'border-destructive text-destructive focus:border-destructive focus:ring-destructive/15',
-          hasError && isOpen && 'ring-destructive/15',
-          triggerClassName,
+      <div className="relative flex items-center w-full">
+        <button
+          ref={triggerRef}
+          id={id}
+          type="button"
+          disabled={disabled}
+          onClick={handleToggle}
+          onKeyDown={handleTriggerKeyDown}
+          aria-haspopup="listbox"
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? listboxId : undefined}
+          aria-activedescendant={!searchable ? activeOptionId : undefined}
+          aria-invalid={hasError ? 'true' : undefined}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy}
+          aria-describedby={ariaDescribedBy}
+          className={cn(
+            selectTriggerVariants({ size }),
+            showClearButton && 'pr-12',
+            isOpen && 'border-primary ring-2 ring-primary/15',
+            hasError &&
+              'border-destructive text-destructive focus:border-destructive focus:ring-destructive/15',
+            hasError && isOpen && 'ring-destructive/15',
+            triggerClassName,
+          )}
+        >
+          <div className="flex items-center gap-2 truncate flex-1 mr-2">
+            {leftIcon && (
+              <span className="text-muted-foreground [&_svg]:size-4 shrink-0 flex items-center justify-center">
+                {leftIcon}
+              </span>
+            )}
+            {renderTriggerContent()}
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0 text-muted-foreground">
+            {rightIcon !== undefined ? (
+              rightIcon
+            ) : (
+              <ChevronDown
+                className={cn(
+                  'size-4 text-muted-foreground transition-transform duration-200',
+                  isOpen && 'rotate-180',
+                )}
+              />
+            )}
+          </div>
+        </button>
+
+        {showClearButton && (
+          <button
+            type="button"
+            onClick={handleClear}
+            className="absolute right-8 flex size-6 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+            aria-label="Xóa lựa chọn"
+          >
+            <X className="size-3.5" />
+          </button>
         )}
-      >
-        <div className="flex items-center gap-2 truncate flex-1 mr-2">
-          {leftIcon && (
-            <span className="text-muted-foreground [&_svg]:size-4 shrink-0 flex items-center justify-center">
-              {leftIcon}
-            </span>
-          )}
-          {renderTriggerContent()}
-        </div>
-
-        <div className="flex items-center gap-1 shrink-0 text-muted-foreground">
-          {clearable && hasSelectedValue && !disabled && !readOnly && (
-            <span
-              role="button"
-              tabIndex={-1}
-              onClick={handleClear}
-              className="rounded-sm p-0.5 hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
-              aria-label="Xóa lựa chọn"
-            >
-              <X className="size-3.5" />
-            </span>
-          )}
-
-          {rightIcon !== undefined ? (
-            rightIcon
-          ) : (
-            <ChevronDown
-              className={cn(
-                'size-4 text-muted-foreground transition-transform duration-200',
-                isOpen && 'rotate-180',
-              )}
-            />
-          )}
-        </div>
-      </button>
+      </div>
 
       {isOpen && (
         <div
+          id={listboxId}
           role="listbox"
+          aria-multiselectable={multiple || undefined}
           tabIndex={-1}
           style={{ maxHeight: maxMenuHeight }}
           className={cn(
@@ -330,8 +482,16 @@ export function Select<T = string>({
               <input
                 ref={searchInputRef}
                 type="text"
+                role="combobox"
+                aria-expanded="true"
+                aria-controls={listboxId}
+                aria-activedescendant={activeOptionId}
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setActiveIndex(0);
+                }}
+                onKeyDown={handleSearchKeyDown}
                 placeholder={searchPlaceholder}
                 className="w-full bg-transparent text-sm text-ink-heading placeholder:text-ink-muted outline-none"
                 onClick={(e) => e.stopPropagation()}
@@ -339,8 +499,13 @@ export function Select<T = string>({
               {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="text-ink-subtle hover:text-ink-body p-0.5"
+                  aria-label="Xóa từ khóa lọc"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setActiveIndex(0);
+                    searchInputRef.current?.focus();
+                  }}
+                  className="text-ink-subtle hover:text-ink-body p-0.5 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   <X className="size-3.5" />
                 </button>
@@ -348,24 +513,33 @@ export function Select<T = string>({
             </div>
           )}
 
-          <div className="overflow-y-auto flex-1 space-y-0.5">
+          <div ref={optionsListRef} className="overflow-y-auto flex-1 space-y-0.5">
             {filteredOptions.length === 0 ? (
               <div className="py-6 text-center text-xs text-ink-subtle">{noOptionsMessage}</div>
             ) : (
-              filteredOptions.map((opt) => {
+              filteredOptions.map((opt, index) => {
                 const isSelected = isOptionSelected(opt.value);
+                const isActive = index === safeActiveIndex;
                 return (
                   <div
                     key={String(opt.value)}
+                    id={`${listboxId}-option-${index}`}
+                    data-option-index={index}
                     role="option"
                     aria-selected={isSelected}
                     aria-disabled={opt.disabled}
-                    onClick={(e) => handleSelectOption(opt, e)}
+                    onMouseEnter={() => {
+                      if (!opt.disabled) setActiveIndex(index);
+                    }}
+                    onClick={(e) => handleSelectOption(opt, e, !multiple)}
                     className={cn(
                       'relative flex items-center justify-between gap-2 px-3 py-2 text-xs rounded-lg select-none font-medium transition-colors cursor-pointer',
                       isSelected
                         ? 'bg-tone-info-bg text-primary font-semibold'
-                        : 'text-ink-secondary hover:bg-surface-hover hover:text-ink-primary',
+                        : isActive
+                          ? 'bg-surface-hover text-ink-primary'
+                          : 'text-ink-secondary hover:bg-surface-hover hover:text-ink-primary',
+                      isActive && 'ring-1 ring-inset ring-primary/30',
                       opt.disabled && 'opacity-50 cursor-not-allowed pointer-events-none',
                       optionClassName,
                     )}

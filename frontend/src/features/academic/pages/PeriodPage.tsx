@@ -1,8 +1,9 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Plus, RefreshCw, RotateCcw } from 'lucide-react';
 import { OperationToast } from '@/shared/notifications';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Select } from '@/components/ui/select';
 import { PageHeader } from '@/components/ui/page-header';
 import {
@@ -18,6 +19,8 @@ import { usePeriod } from '../hooks/periods';
 
 export const PeriodPage: React.FC = () => {
   const { data, form, modals, actions, permissions } = usePeriod();
+  const [confirmOpenBatch, setConfirmOpenBatch] = useState(false);
+  const [confirmResetWeeks, setConfirmResetWeeks] = useState(false);
 
   const otherOpenBatch = useMemo(
     () =>
@@ -75,6 +78,7 @@ export const PeriodPage: React.FC = () => {
           disabled={data.isLoadingDetail}
           className="size-10 rounded-xl border-line-input bg-surface-elevated text-ink-muted hover:text-ink-primary shadow-2xs active:scale-[0.98] transition-all"
           title="Tải lại dữ liệu"
+          aria-label="Tải lại dữ liệu"
         >
           <RefreshCw className={`size-4 ${data.isLoadingDetail ? 'animate-spin' : ''}`} />
         </Button>
@@ -146,7 +150,7 @@ export const PeriodPage: React.FC = () => {
             status={data.currentBatch?.status || 'Draft'}
             totalWeeks={form.totalWeeks}
             canEdit={permissions.canEdit}
-            onOpenBatch={actions.handleOpenBatch}
+            onOpenBatch={() => setConfirmOpenBatch(true)}
             isOpenLoading={actions.isOpenLoading}
             activeOpenBatchName={otherOpenBatch?.batchName ?? null}
           />
@@ -158,7 +162,7 @@ export const PeriodPage: React.FC = () => {
         computedStages={form.computedStages}
         canEdit={permissions.canEdit}
         onWeeksChange={form.handleStageWeeksChange}
-        onResetDefaultWeeks={form.handleResetDefaultWeeks}
+        onResetDefaultWeeks={() => setConfirmResetWeeks(true)}
         totalWeeks={form.totalWeeks}
         syllabusDeadline={form.syllabusDeadline}
         midtermDeadline={form.midtermDeadline}
@@ -190,6 +194,65 @@ export const PeriodPage: React.FC = () => {
         open={modals.isChangeReasonOpen}
         onClose={() => modals.setIsChangeReasonOpen(false)}
         onConfirm={actions.handleConfirmChangeReason}
+      />
+
+      <ConfirmDialog
+        open={confirmOpenBatch}
+        onClose={() => {
+          if (!actions.isOpenLoading) setConfirmOpenBatch(false);
+        }}
+        onConfirm={async () => {
+          await actions.handleOpenBatch();
+          setConfirmOpenBatch(false);
+        }}
+        type="success"
+        title="Mở đợt vận hành?"
+        description={
+          <div className="space-y-2.5 text-left text-xs text-ink-body">
+            <p>
+              Đợt khóa luận sẽ chuyển sang trạng thái{' '}
+              <strong className="font-semibold text-ink-primary">Đang hoạt động</strong> để sinh
+              viên, giảng viên và Khoa bắt đầu quy trình thực hiện KLTN.
+            </p>
+            <div className="rounded-lg border border-line-input/80 bg-surface-subtle/60 p-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-ink-muted">Tên đợt:</span>
+                <span className="font-medium text-ink-primary truncate max-w-[220px]">
+                  {form.batchName || 'Chưa đặt tên'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-ink-muted">Niên khóa:</span>
+                <span className="font-medium text-ink-primary">
+                  {form.academicYear || '—'} (HK{form.semester})
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-ink-muted">Tổng thời lượng:</span>
+                <span className="font-medium text-ink-primary tabular-nums">
+                  {form.totalWeeks} tuần
+                </span>
+              </div>
+            </div>
+          </div>
+        }
+        confirmText="Mở đợt vận hành"
+        cancelText="Kiểm tra lại"
+        isConfirming={actions.isOpenLoading}
+      />
+
+      <ConfirmDialog
+        open={confirmResetWeeks}
+        onClose={() => setConfirmResetWeeks(false)}
+        onConfirm={() => {
+          form.handleResetDefaultWeeks();
+          setConfirmResetWeeks(false);
+        }}
+        type="warning"
+        title="Khôi phục chu kỳ mặc định 21 tuần?"
+        description="Toàn bộ thời lượng tùy chỉnh của 7 giai đoạn hiện tại sẽ được đặt lại theo chu kỳ chuẩn 21 tuần của UIT."
+        confirmText="Khôi phục mặc định"
+        cancelText="Hủy"
       />
     </div>
   );

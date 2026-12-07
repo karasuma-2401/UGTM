@@ -170,7 +170,7 @@ export const CouncilSimilarityReportsPage: React.FC = () => {
               v{row.versionNo}
             </span>
             {row.versionNo > 1 && (
-              <Badge variant="info" className="px-1.5 py-0 text-[10px]">
+              <Badge variant="info" className="px-1.5 py-0 text-[11px]">
                 Cập nhật
               </Badge>
             )}
@@ -384,9 +384,8 @@ export const CouncilSimilarityReportsPage: React.FC = () => {
             return (
               <div
                 key={row.finalReportId}
-                onClick={() => actions.openInspection(row.finalReportId)}
                 className={cn(
-                  'rounded-xl p-1 transition-colors cursor-pointer space-y-2.5',
+                  'rounded-xl p-1 transition-colors space-y-2.5',
                   isSelected ? 'bg-tone-info-bg' : 'bg-surface-card',
                 )}
               >
@@ -399,7 +398,7 @@ export const CouncilSimilarityReportsPage: React.FC = () => {
                       v{row.versionNo}
                     </span>
                     {row.versionNo > 1 && (
-                      <Badge variant="info" className="px-1.5 py-0 text-[10px]">
+                      <Badge variant="info" className="px-1.5 py-0 text-[11px]">
                         Cập nhật
                       </Badge>
                     )}
@@ -407,9 +406,13 @@ export const CouncilSimilarityReportsPage: React.FC = () => {
                   <StatusBadge tone={row.scanTone}>{row.scanLabel}</StatusBadge>
                 </div>
 
-                <p className="text-sm font-semibold text-ink-primary leading-snug line-clamp-2">
+                <button
+                  type="button"
+                  onClick={() => actions.openInspection(row.finalReportId)}
+                  className="block w-full text-left text-sm font-semibold text-ink-primary leading-snug line-clamp-2 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary rounded-sm"
+                >
                   {row.topicTitle}
-                </p>
+                </button>
 
                 {row.studentsText && (
                   <p className="text-xs text-ink-muted leading-relaxed">{row.studentsText}</p>

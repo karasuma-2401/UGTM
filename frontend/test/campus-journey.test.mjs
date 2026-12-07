@@ -42,15 +42,11 @@ new Function('require', 'exports', tourCode)((name) => {
   throw new Error(`Unexpected module: ${name}`);
 }, tourModule);
 
-test('cinematic orbit varies its elevation and keeps a smooth closed seam', () => {
+test('cinematic fly-through dives into the campus, pulls out to overview, and keeps a smooth closed seam', () => {
   const tour = tourModule.createCampusTour();
   const target = new THREE.Vector3();
   const epsilon = 0.00001;
   const total = journey.TOUR_DURATION_MS / 1000;
-  for (const axis of [0, 2]) {
-    assert.ok(journey.campusFlight.some(({ position }) => position[axis] > 100));
-    assert.ok(journey.campusFlight.some(({ position }) => position[axis] < -100));
-  }
   let elapsed = 0;
   const at = (phase) => {
     const position = new THREE.Vector3();
@@ -76,14 +72,27 @@ test('cinematic orbit varies its elevation and keeps a smooth closed seam', () =
   assert.ok(at(0).distanceTo(at(1)) < 1e-8);
   const views = new Set();
   const elevations = [];
+  let minRadius = Infinity;
+  let maxRadius = 0;
+  let minAltitude = Infinity;
+  let maxAltitude = 0;
   for (let i = 0; i <= 360; i++) {
     const eye = new THREE.Vector3();
     const pose = tour.sample(i / 360, eye, target);
     views.add(pose.view);
-    assert.ok(Math.hypot(eye.x, eye.z) > 180);
+    assert.ok(pose.fov >= 32 && pose.fov <= 46, `Unexpected cinema fov: ${pose.fov}`);
+    const radius = Math.hypot(eye.x, eye.z);
+    minRadius = Math.min(minRadius, radius);
+    maxRadius = Math.max(maxRadius, radius);
+    minAltitude = Math.min(minAltitude, eye.y);
+    maxAltitude = Math.max(maxAltitude, eye.y);
     elevations.push(Math.atan2(eye.y - target.y, Math.hypot(eye.x - target.x, eye.z - target.z)));
   }
-  assert.ok(Math.max(...elevations) - Math.min(...elevations) > 0.35);
+  assert.ok(minRadius < 75, 'Fly-through must dive close into the campus');
+  assert.ok(maxRadius > 180, 'Fly-through must pull out to full overview');
+  assert.ok(minAltitude < 20 && minAltitude > 10.5, 'Low reveal must fly below 20m and above canopy');
+  assert.ok(maxAltitude > 110, 'Aerial pull-out must climb above 110m');
+  assert.ok(Math.max(...elevations) - Math.min(...elevations) > 0.45);
   let phase = 0;
   for (const shot of journey.campusFlight) {
     const pose = tour.sample(phase, new THREE.Vector3(), target);
@@ -506,31 +515,85 @@ test('sports courts flank the service hall and the back of C, clear of the teach
   }
 });
 
-test('the entire GLB silhouette stays framed throughout the orbit on desktop and mobile', async () => {
-  const hull = framing.campusFramePoints(await loadModel());
+test('continuous full-map gimbal one-shot covers all 10 campus views in 22s with smooth whip-pans, level horizon and zero collisions', async () => {
+  const model = await loadModel();
+  model.traverse((object) => {
+    if (object.isMesh) object.material.side = THREE.DoubleSide;
+  });
+  const root = model.getObjectByName('UIT_reference_campus');
+  const buildings = root.children.filter(
+    (child) => child.name !== 'Landscape' && child.name !== 'Trees_and_paths',
+  );
+  const trees = root.getObjectByName('Trees_and_paths');
+  const cinema = tourModule.createCampusCinemaTour();
+  assert.equal(cinema.totalMs, 22000);
+  const startEye = new THREE.Vector3();
+  const endEye = new THREE.Vector3();
+  const eye = new THREE.Vector3();
+  const target = new THREE.Vector3();
+  cinema.sample(0, startEye, target);
+  cinema.sample(1, endEye, target);
+  assert.ok(startEye.distanceTo(endEye) < 1e-6, 'One-shot loop must close seamlessly');
+  const dirs = [
+    new THREE.Vector3(1, 0, 0),
+    new THREE.Vector3(-1, 0, 0),
+    new THREE.Vector3(0, 1, 0),
+    new THREE.Vector3(0, -1, 0),
+    new THREE.Vector3(0, 0, 1),
+    new THREE.Vector3(0, 0, -1),
+  ];
+  let maxWhip = 0;
+  let minRadius = Infinity;
+  const seenViews = new Set();
+  for (let i = 0; i < 540; i++) {
+    const sample = cinema.sample(i / 540, eye, target);
+    seenViews.add(sample.view);
+    assert.ok(sample.fov >= 36 && sample.fov <= 52);
+    assert.equal(sample.bank, 0, '3-axis cinema gimbal must keep a steady level horizon');
+    maxWhip = Math.max(maxWhip, sample.whip);
+    minRadius = Math.min(minRadius, Math.hypot(eye.x, eye.z));
+    const fwd = target.clone().sub(eye);
+    assert.ok(fwd.length() > 8, `Too close to subject at sample ${i}`);
+    fwd.normalize();
+    for (const d of [...dirs, fwd]) {
+      const bHit = new THREE.Raycaster(eye, d, 0, 2.5).intersectObjects(buildings, true);
+      assert.ok(
+        !bHit.length || bHit[0].distance >= 2.0,
+        `FPV one-shot clips building at sample ${i}`,
+      );
+      const tHit = new THREE.Raycaster(eye, d, 0, d === fwd ? 4.0 : 1.6).intersectObject(
+        trees,
+        true,
+      );
+      assert.ok(!tHit.length, `FPV one-shot hits tree at sample ${i}`);
+    }
+  }
+  assert.equal(seenViews.size, journey.campusViews.length, 'Must cover all 10 campus viewpoints');
+  assert.ok(minRadius < 30, 'FPV one-shot must weave right into the heart of the campus');
+  assert.ok(maxWhip > 0.85, 'FPV one-shot should include crisp whip-pan bursts');
+});
+
+test('the cinema fly-through clears every building and keeps its gaze inside the campus', async () => {
+  const model = await loadModel();
+  const root = model.getObjectByName('UIT_reference_campus');
+  const obstacles = root.children
+    .filter((child) => child.name !== 'Landscape' && child.name !== 'Trees_and_paths')
+    .map((child) => ({
+      name: child.name,
+      box: new THREE.Box3().setFromObject(child).expandByScalar(2),
+    }));
   const tour = tourModule.createCampusTour();
-  const target = new THREE.Vector3(),
-    projected = new THREE.Vector3();
-  for (const [width, height] of [
-    [770, 402],
-    [380, 226],
-    [320, 360],
-  ]) {
-    const camera = new THREE.PerspectiveCamera(34, width / height, 0.25, 700);
-    for (let i = 0; i <= 360; i++) {
-      const pose = tour.sample(i / 360, camera.position, target);
-      camera.lookAt(target);
-      const lens = framing.campusFlightLens(camera, hull, width, height, pose.fill);
-      camera.fov = lens.fov;
-      camera.setViewOffset(width, height, lens.offsetX, lens.offsetY, width, height);
-      let extent = 0;
-      for (const p of hull) {
-        projected.copy(p).project(camera);
-        assert.ok(projected.z > -1 && projected.z < 1);
-        extent = Math.max(extent, Math.abs(projected.x), Math.abs(projected.y));
-      }
-      assert.ok(Math.abs(extent - pose.fill) < 1e-6);
-      assert.ok(extent > 0.85 && extent < 0.93);
+  const eye = new THREE.Vector3();
+  const target = new THREE.Vector3();
+  for (let i = 0; i <= 360; i++) {
+    tour.sample(i / 360, eye, target);
+    assert.ok(eye.y >= 11, `Camera dips too low at step ${i}: y=${eye.y}`);
+    assert.ok(eye.distanceTo(target) > 15, `Camera too close to target at step ${i}`);
+    for (const obstacle of obstacles) {
+      assert.ok(
+        !obstacle.box.containsPoint(eye),
+        `Camera collides with ${obstacle.name} at step ${i}: ${eye.toArray()}`,
+      );
     }
   }
 });

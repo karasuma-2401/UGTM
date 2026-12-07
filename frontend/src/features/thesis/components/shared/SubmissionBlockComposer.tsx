@@ -701,7 +701,7 @@ export function SubmissionBlockComposer({
                     {file.name}
                   </p>
                   <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-ink-muted">
-                    <span className="inline-flex items-center rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase text-ink-body">
+                    <span className="inline-flex items-center rounded bg-surface-muted px-1.5 py-0.5 text-[11px] font-semibold uppercase text-ink-body">
                       {ext}
                     </span>
                     <span className="tabular-nums font-medium text-ink-body">

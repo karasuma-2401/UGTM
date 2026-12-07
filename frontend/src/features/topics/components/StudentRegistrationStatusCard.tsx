@@ -97,8 +97,14 @@ export function StudentRegistrationStatusCard({
                 Đăng ký của tôi
               </h2>
               {status?.groupId && (
-                <span className="inline-flex items-center rounded-md border border-line-input/80 bg-surface-elevated/90 px-2 py-0.5 font-mono text-[11px] font-medium text-ink-muted">
-                  Mã nhóm: {status.groupId}
+                <span
+                  title={status.groupId}
+                  className="inline-flex items-center rounded-md border border-line-input/80 bg-surface-elevated/90 px-2 py-0.5 font-mono text-[11px] font-medium text-ink-muted"
+                >
+                  Mã nhóm:{' '}
+                  {status.groupId.length > 12
+                    ? status.groupId.slice(0, 8).toUpperCase()
+                    : status.groupId}
                 </span>
               )}
             </div>

@@ -158,7 +158,7 @@ export function ReviewGatePageShell({
 
   if (queueErrorKind === 'forbidden') {
     return (
-      <div className="max-w-4xl mx-auto py-10 px-4 space-y-4">
+      <div className="max-w-4xl mx-auto py-6 space-y-4">
         <PageHeader
           title={title}
           description={description}
@@ -173,7 +173,7 @@ export function ReviewGatePageShell({
   }
 
   return (
-    <div className="max-w-[1440px] mx-auto py-6 px-4 sm:px-6 space-y-5">
+    <div className="min-w-0 space-y-5">
       <PageHeader
         title={title}
         description={description}
