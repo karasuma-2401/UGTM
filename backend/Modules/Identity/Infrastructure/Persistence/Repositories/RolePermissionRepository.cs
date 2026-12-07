@@ -156,6 +156,12 @@ public sealed class RolePermissionRepository(IdentityDbContext db) : IRolePermis
         }
     }
 
+    public Task DeleteRoleAsync(Role role, CancellationToken cancellationToken)
+    {
+        db.Roles.Remove(role);
+        return Task.CompletedTask;
+    }
+
     public async Task RotateSecurityStampForRoleUsersAsync(int roleId, CancellationToken cancellationToken)
     {
         var users = await db.UserRoles

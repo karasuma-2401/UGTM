@@ -13,6 +13,7 @@ public static class AuditActions
     public const string RoleDescriptionChanged = "Identity.Role.DescriptionChanged";
     public const string RoleHidden = "Identity.Role.Hidden";
     public const string RoleUnhidden = "Identity.Role.Unhidden";
+    public const string RoleDeleted = "Identity.Role.Deleted";
     public const string RolePermissionsChanged = "Identity.Role.PermissionsChanged";
     public const string SessionRevoked = "Identity.Session.Revoked";
     public const string UserSessionsRevoked = "Identity.User.SessionsRevoked";

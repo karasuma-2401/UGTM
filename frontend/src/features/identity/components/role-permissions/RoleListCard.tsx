@@ -33,9 +33,6 @@ export function RoleListCard({
   const [searchTerm, setSearchTerm] = useState('');
   const [visibilityFilter, setVisibilityFilter] = useState<RoleVisibilityFilter>('all');
 
-  const hiddenCount = roles.filter((role) => role.isHidden).length;
-  const activeCount = roles.length - hiddenCount;
-
   const filteredRoles = roles.filter((role) => {
     if (visibilityFilter === 'active' && role.isHidden) return false;
     if (visibilityFilter === 'hidden' && !role.isHidden) return false;

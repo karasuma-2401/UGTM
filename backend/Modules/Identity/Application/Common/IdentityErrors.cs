@@ -122,9 +122,17 @@ public static class IdentityErrors
         "Identity.CannotHideSystemRole",
         "Không thể ẩn vai trò mặc định của hệ thống.");
 
+    public static readonly Error CannotDeleteSystemRole = Error.Validation(
+        "Identity.CannotDeleteSystemRole",
+        "Không thể xóa vai trò mặc định của hệ thống.");
+
     public static readonly Error RoleInUse = Error.Conflict(
         "Identity.RoleInUse",
         "Không thể ẩn vai trò đang được gán cho người dùng.");
+
+    public static readonly Error CannotDeleteRoleInUse = Error.Conflict(
+        "Identity.RoleInUse",
+        "Không thể xóa vai trò đang được gán cho người dùng.");
 
     public static readonly Error RoleAlreadyHidden = Error.Conflict(
         "Identity.RoleAlreadyHidden",
