@@ -763,7 +763,7 @@ function AuthorizedReportView({ report }: { report: SimilarityReport }) {
                       <span>{chip.label}</span>
                       <span
                         className={cn(
-                          'rounded-md px-1.5 py-0 text-[10px] font-semibold tabular-nums',
+                          'rounded-md px-1.5 py-0 text-[11px] font-semibold tabular-nums',
                           isActive ? 'bg-primary/15 text-primary dark:bg-primary/20' : 'bg-surface-card text-ink-muted',
                         )}
                       >

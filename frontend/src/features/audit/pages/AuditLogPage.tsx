@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ScrollText, RefreshCw, FileSpreadsheet } from 'lucide-react';
+import { RefreshCw, FileSpreadsheet } from 'lucide-react';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -295,7 +295,7 @@ export const AuditLogPage: React.FC = () => {
 
   return (
     <div className="min-w-0 space-y-5">
-      <PageHeader compact accent title="Nhật ký thao tác" icon={<ScrollText />}>
+      <PageHeader compact accent title="Nhật ký thao tác">
         <Button
           type="button"
           variant="success"

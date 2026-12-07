@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { InlineAlert } from '@/components/ui/inline-alert';
 import { RichTextContent } from '@/components/ui/rich-text-content';
 import { useSyllabusSubmission } from '../hooks/useSyllabusSubmission';
@@ -12,6 +14,7 @@ import {
 } from '../components/submission';
 
 export function SyllabusSubmissionPage() {
+  const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const {
     statusQuery,
     groupDetailQuery,
@@ -58,8 +61,8 @@ export function SyllabusSubmissionPage() {
         setSelectedFile(file);
       }}
       onSubmit={() => {
-        if (selectedFile) {
-          submitMutation.mutate(selectedFile);
+        if (selectedFile && canSubmit) {
+          setConfirmSubmitOpen(true);
         }
       }}
       isSubmitting={submitMutation.isPending}
@@ -172,6 +175,47 @@ export function SyllabusSubmissionPage() {
           {uploadCard}
         </>
       )}
+
+      <ConfirmDialog
+        open={confirmSubmitOpen}
+        onClose={() => {
+          if (!submitMutation.isPending) setConfirmSubmitOpen(false);
+        }}
+        onConfirm={() => {
+          if (!selectedFile || submitMutation.isPending) return;
+          setConfirmSubmitOpen(false);
+          submitMutation.mutate(selectedFile);
+        }}
+        type="brand"
+        title={`Xác nhận nộp Đề cương chi tiết v${nextVersionNo}?`}
+        description={
+          <div className="space-y-2.5 text-left text-xs text-ink-body">
+            <p>
+              Sau khi nộp, hồ sơ Đề cương sẽ chuyển sang trạng thái chờ thẩm định Cổng 1. Nhóm
+              không thể tự thay đổi tệp trừ khi được yêu cầu chỉnh sửa.
+            </p>
+            {selectedFile && (
+              <div className="rounded-lg border border-line-input/80 bg-surface-subtle/60 p-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-ink-muted">Tệp báo cáo:</span>
+                  <span className="font-medium text-ink-primary truncate max-w-[220px]">
+                    {selectedFile.name}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-ink-muted">Phiên bản:</span>
+                  <span className="font-medium text-ink-primary tabular-nums">
+                    v{nextVersionNo}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        }
+        confirmText={`Xác nhận nộp v${nextVersionNo}`}
+        cancelText="Kiểm tra lại"
+        isConfirming={submitMutation.isPending}
+      />
     </ThesisSubmissionWorkspace>
   );
 }

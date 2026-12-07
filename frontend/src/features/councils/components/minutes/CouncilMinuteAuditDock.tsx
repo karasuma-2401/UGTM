@@ -233,7 +233,7 @@ export function CouncilMinuteAuditDock({
                             <span className="line-through">
                               {formatScoreDecimal(item.score, 2)} × {item.weight}
                             </span>
-                            <span className="rounded bg-tone-danger-bg px-1 py-0.5 text-[10px] font-semibold text-tone-danger-icon ring-1 ring-tone-danger-border/70">
+                            <span className="rounded bg-tone-danger-bg px-1 py-0.5 text-[11px] font-semibold text-tone-danger-icon ring-1 ring-tone-danger-border/70">
                               Loại
                             </span>
                           </span>

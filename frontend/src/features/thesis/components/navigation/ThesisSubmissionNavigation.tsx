@@ -76,7 +76,7 @@ export function ThesisSubmissionNavigation({
           gate && !gate.isLoading && gate.state === 'completed' && gate.shortLabel ? (
             <span
               className={cn(
-                'hidden md:inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none whitespace-nowrap',
+                'hidden md:inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-none whitespace-nowrap',
                 pillToneClasses[gate.state],
               )}
             >

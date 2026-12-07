@@ -109,7 +109,7 @@ export function RolePermissionEditor({
               Thay đổi phân quyền có hiệu lực khi phiên đăng nhập của người dùng được làm mới.
             </span>
             {isDirty && (
-              <Badge variant="warning" className="text-[10px] font-medium">
+              <Badge variant="warning" className="text-[11px] font-medium">
                 Có thay đổi chưa lưu
               </Badge>
             )}

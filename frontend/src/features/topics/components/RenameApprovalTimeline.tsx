@@ -337,7 +337,7 @@ export function RenameApprovalTimeline({
                     ) : (
                       isActiveTarget &&
                       step.state !== 'current' && (
-                        <span className="rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-ink-body">
+                        <span className="rounded bg-surface-muted px-1.5 py-0.5 text-[11px] font-medium text-ink-body">
                           Đang xem
                         </span>
                       )

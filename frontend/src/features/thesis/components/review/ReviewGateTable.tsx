@@ -121,7 +121,7 @@ export function ReviewGateTable({
                   v{row.latestVersionNo}
                 </span>
                 {row.latestVersionNo > 1 && (
-                  <Badge variant="info" className="px-1.5 py-0 text-[10px]">
+                  <Badge variant="info" className="px-1.5 py-0 text-[11px]">
                     Nộp lại
                   </Badge>
                 )}
@@ -303,7 +303,7 @@ export function ReviewGateTable({
                       v{row.latestVersionNo}
                     </span>
                     {row.latestVersionNo > 1 && (
-                      <Badge variant="info" className="px-1.5 py-0 text-[10px]">
+                      <Badge variant="info" className="px-1.5 py-0 text-[11px]">
                         Nộp lại
                       </Badge>
                     )}

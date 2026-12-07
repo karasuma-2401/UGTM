@@ -2,18 +2,24 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import campusPhoto from '../../../assets/background_campus.png';
-import { campusViews, TOUR_DURATION_MS } from './campusJourney';
+import campusPhoto from '../../../assets/background_campus.jpg';
+import { campusViews } from './campusJourney';
 import { createCampusWalkers } from './campusWalkers';
-import { createCampusTour } from './campusTour';
+import { createCampusCinemaTour } from './campusTour';
 import { CampusLoading } from './CampusLoading';
 import { captureCampusDaylight } from './campusDaylight';
 import {
   CAMPUS_OVERVIEW_FOV,
   campusFramePoints,
-  campusFlightLens,
   frameCampusOverview,
 } from './campusFraming';
+
+export interface CinemaShotInfo {
+  index: number;
+  total: number;
+  title: string;
+  subtitle: string;
+}
 let campusAsset: Promise<THREE.Group> | undefined;
 function loadCampus() {
   campusAsset ??= new GLTFLoader()
@@ -30,23 +36,29 @@ export default function CampusScene({
   view = 0,
   resetKey = 0,
   interactive = false,
+  desktopDrag = true,
   zoomStep = 0,
   visitors = [],
   serverTime,
   walking = true,
   touring = false,
   onViewChange,
+  onShotChange,
+  onInteractStart,
   onReady,
 }: {
   view?: number;
   resetKey?: number;
   interactive?: boolean;
+  desktopDrag?: boolean;
   zoomStep?: number;
   visitors?: string[];
   serverTime?: number;
   walking?: boolean;
   touring?: boolean;
   onViewChange?: (index: number) => void;
+  onShotChange?: (shot: CinemaShotInfo | null) => void;
+  onInteractStart?: () => void;
   onReady?: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -61,11 +73,26 @@ export default function CampusScene({
   const appliedZoomStep = useRef(0);
   const readyCallback = useRef(onReady);
   const viewCallback = useRef(onViewChange);
+  const shotCallback = useRef(onShotChange);
+  const interactCallback = useRef(onInteractStart);
+  const [finePointer, setFinePointer] = useState(
+    () => typeof window !== 'undefined' && matchMedia('(hover: hover) and (pointer: fine)').matches,
+  );
+  useEffect(() => {
+    const query = matchMedia('(hover: hover) and (pointer: fine)');
+    const sync = () => setFinePointer(query.matches);
+    sync();
+    query.addEventListener('change', sync);
+    return () => query.removeEventListener('change', sync);
+  }, []);
   useEffect(() => {
     readyCallback.current = onReady;
     viewCallback.current = onViewChange;
-  }, [onReady, onViewChange]);
+    shotCallback.current = onShotChange;
+    interactCallback.current = onInteractStart;
+  }, [onReady, onViewChange, onShotChange, onInteractStart]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const directOrbit = interactive || (desktopDrag && finePointer);
 
   useEffect(() => {
     const container = host.current;
@@ -83,7 +110,15 @@ export default function CampusScene({
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(CAMPUS_OVERVIEW_FOV, 1, 0.25, 700);
-    camera.position.copy(targetPosition);
+    if (reduced.matches) {
+      camera.position.copy(targetPosition);
+    } else {
+      camera.position.set(
+        targetPosition.x - 18,
+        targetPosition.y + 18,
+        targetPosition.z + 32,
+      );
+    }
     const fill = new THREE.HemisphereLight('#dbeaff', '#808468', 1.35);
     const sun = new THREE.DirectionalLight('#fff0d7', 3.05);
     sun.position.set(-88, 83, 45);
@@ -120,18 +155,88 @@ export default function CampusScene({
     );
     shadow.rotation.x = -Math.PI / 2;
     scene.add(shadow);
+
+    // Real 3D sunlit sky dome + horizon mist skirt used exclusively during
+    // intimate cinema flycam shots so buildings sit in an atmospheric world
+    // rather than floating against a flat CSS box.
+    const cinemaSkyMaterial = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      uniforms: {
+        uOpacity: { value: 0 },
+      },
+      vertexShader: `varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `varying vec3 vDir;
+        uniform float uOpacity;
+        void main() {
+          vec3 d = normalize(vDir);
+          float h = clamp(d.y, 0.0, 1.0);
+          vec3 horizon = vec3(0.94, 0.92, 0.87);
+          vec3 midSky = vec3(0.57, 0.77, 0.91);
+          vec3 zenith = vec3(0.24, 0.49, 0.79);
+          vec3 col = mix(horizon, midSky, smoothstep(0.0, 0.28, h));
+          col = mix(col, zenith, smoothstep(0.24, 0.92, h));
+          vec3 sunDir = normalize(vec3(-88.0, 83.0, 45.0));
+          float sunAmt = max(dot(d, sunDir), 0.0);
+          col += vec3(1.0, 0.92, 0.74) * (pow(sunAmt, 14.0) * 0.28 + pow(sunAmt, 180.0) * 0.55);
+          gl_FragColor = vec4(col, uOpacity);
+        }`,
+    });
+    const cinemaSky = new THREE.Mesh(new THREE.SphereGeometry(360, 32, 20), cinemaSkyMaterial);
+    cinemaSky.visible = false;
+    scene.add(cinemaSky);
+
+    const cinemaHorizonMaterial = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      uniforms: {
+        uOpacity: { value: 0 },
+      },
+      vertexShader: `varying vec2 vPos;
+        void main() {
+          vPos = position.xy;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `varying vec2 vPos;
+        uniform float uOpacity;
+        void main() {
+          float r = length(vPos);
+          vec3 nearGrass = vec3(0.56, 0.65, 0.49);
+          vec3 farMist = vec3(0.92, 0.91, 0.87);
+          vec3 col = mix(nearGrass, farMist, smoothstep(55.0, 210.0, r));
+          float alpha = (1.0 - smoothstep(230.0, 355.0, r)) * uOpacity;
+          gl_FragColor = vec4(col, alpha);
+        }`,
+    });
+    const cinemaHorizon = new THREE.Mesh(new THREE.CircleGeometry(360, 48), cinemaHorizonMaterial);
+    cinemaHorizon.rotation.x = -Math.PI / 2;
+    cinemaHorizon.position.y = -0.35;
+    cinemaHorizon.visible = false;
+    scene.add(cinemaHorizon);
+
+    const cinemaFog = new THREE.FogExp2('#e4ecee', 0.0021);
+    const defaultSunColor = new THREE.Color('#fff0d7');
+    const cinemaSunColor = new THREE.Color('#ffe4b8');
     const walkers = createCampusWalkers(scene);
-    const tour = createCampusTour();
+    const tour = createCampusCinemaTour();
     let tourRunning = false;
     let flightView = false;
     let tourPhase = 0;
-    let tourChapter = 0;
-    let selectedView = -1;
-    let selectedKey = -1;
-    let blendElapsed = 1;
+    let tourChapter = -1;
+    let tourShotIndex = -1;
+    let tourEntryElapsed = 1;
     let entryFov = CAMPUS_OVERVIEW_FOV;
     let entryOffsetX = 0,
       entryOffsetY = 0;
+    let selectedView = -1;
+    let selectedKey = -1;
     let framing: THREE.Vector3[] = [];
     let overview = true;
     let overviewNeedsFit = true;
@@ -142,11 +247,51 @@ export default function CampusScene({
     const tourTarget = new THREE.Vector3();
     const entryPosition = new THREE.Vector3();
     const entryTarget = new THREE.Vector3();
+    const gimbalPosition = new THREE.Vector3();
+    const gimbalTarget = new THREE.Vector3();
+    let gimbalInitialized = false;
     let walkingEnabled = true;
     let timeOffset = 0;
     let frozenTime = Date.now() / 1000;
     const clock = new THREE.Timer();
     clock.connect(document);
+    function setCinemaAtmosphere(immersive: number, progress: number | null, whip = 0) {
+      const active = immersive > 0.01;
+      cinemaSky.visible = active;
+      cinemaHorizon.visible = active;
+      cinemaSkyMaterial.uniforms.uOpacity.value = immersive;
+      cinemaHorizonMaterial.uniforms.uOpacity.value = immersive;
+      shadow.visible = immersive < 0.85;
+      if (active) {
+        cinemaFog.density = 0.0021 * immersive;
+        scene.fog = cinemaFog;
+        sun.color.copy(defaultSunColor).lerp(cinemaSunColor, immersive);
+        sun.intensity = 3.05 + 0.25 * immersive;
+        fill.intensity = 1.35 + 0.15 * immersive;
+      } else {
+        scene.fog = null;
+        sun.color.copy(defaultSunColor);
+        sun.intensity = 3.05;
+        fill.intensity = 1.35;
+      }
+      if (progress === null) {
+        delete element.dataset.cinemaTour;
+        element.style.removeProperty('--tour-progress');
+        element.style.removeProperty('--tour-whip');
+      } else {
+        element.dataset.cinemaTour = 'true';
+        element.style.setProperty('--tour-progress', `${(progress * 100).toFixed(2)}%`);
+        element.style.setProperty('--tour-whip', whip.toFixed(3));
+      }
+    }
+    function tourAspectFov(baseFov: number) {
+      const aspect = viewportWidth / Math.max(1, viewportHeight);
+      if (aspect >= 1.35) return baseFov;
+      const scale = Math.min(1.42, 1.35 / Math.max(0.65, aspect));
+      return THREE.MathUtils.radToDeg(
+        2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(baseFov) / 2) * scale),
+      );
+    }
     function setRenderSize(width: number, height: number) {
       if (
         renderer &&
@@ -168,6 +313,13 @@ export default function CampusScene({
     function beginManualView() {
       targetPosition = null;
       flightView = false;
+      tourRunning = false;
+      tourShotIndex = -1;
+      gimbalInitialized = false;
+      camera.up.set(0, 1, 0);
+      shotCallback.current?.(null);
+      setCinemaAtmosphere(0, null);
+      interactCallback.current?.();
       if (!overview || !renderer) return;
       // Convert the expanded overview into the fixed interaction viewport without
       // moving a single pixel. Auto-fitting after a dolly would cancel the zoom.
@@ -205,25 +357,44 @@ export default function CampusScene({
       const amount = reduced.matches ? 1 : 1 - Math.exp(-5 * dt);
       if (flightView && framing.length && (tourRunning || overviewNeedsFit)) {
         if (tourRunning && !reduced.matches)
-          tourPhase = (tourPhase + (delta * 1000) / TOUR_DURATION_MS) % 1;
+          tourPhase = (tourPhase + (dt * 1000) / tour.totalMs) % 1;
         const pose = tour.sample(tourPhase, tourPosition, tourTarget);
-        blendElapsed = Math.min(1, blendElapsed + dt / 1.1);
+        tourEntryElapsed = Math.min(1, tourEntryElapsed + dt / 0.7);
         const blend = reduced.matches
           ? 1
-          : blendElapsed ** 3 * (blendElapsed * (blendElapsed * 6 - 15) + 10);
-        camera.position.copy(entryPosition).lerp(tourPosition, blend);
-        controls.target.copy(entryTarget).lerp(tourTarget, blend);
+          : tourEntryElapsed ** 3 * (tourEntryElapsed * (tourEntryElapsed * 6 - 15) + 10);
+        if (!gimbalInitialized || reduced.matches) {
+          gimbalPosition.copy(tourPosition);
+          gimbalTarget.copy(tourTarget);
+          gimbalInitialized = true;
+        } else {
+          // Matched fluid-head cinema gimbal damping on both position and gaze.
+          gimbalPosition.lerp(tourPosition, 1 - Math.exp(-14 * dt));
+          gimbalTarget.lerp(tourTarget, 1 - Math.exp(-10 * dt));
+        }
+        camera.position.copy(entryPosition).lerp(gimbalPosition, blend);
+        controls.target.copy(entryTarget).lerp(gimbalTarget, blend);
+        camera.up.set(0, 1, 0);
         camera.lookAt(controls.target);
-        const lens = campusFlightLens(camera, framing, viewportWidth, viewportHeight, pose.fill);
-        camera.fov = THREE.MathUtils.lerp(entryFov, lens.fov, blend);
-        camera.setViewOffset(
-          viewportWidth,
-          viewportHeight,
-          THREE.MathUtils.lerp(entryOffsetX, lens.offsetX, blend),
-          THREE.MathUtils.lerp(entryOffsetY, lens.offsetY, blend),
-          viewportWidth,
-          viewportHeight,
-        );
+        const targetFov = tourAspectFov(pose.fov);
+        camera.fov = THREE.MathUtils.lerp(entryFov, targetFov, blend);
+        const nextOffsetX = THREE.MathUtils.lerp(entryOffsetX, 0, blend);
+        const nextOffsetY = THREE.MathUtils.lerp(entryOffsetY, 0, blend);
+        if (Math.abs(nextOffsetX) > 0.05 || Math.abs(nextOffsetY) > 0.05) {
+          camera.setViewOffset(
+            viewportWidth,
+            viewportHeight,
+            nextOffsetX,
+            nextOffsetY,
+            viewportWidth,
+            viewportHeight,
+          );
+        } else {
+          camera.clearViewOffset();
+          camera.aspect = viewportWidth / viewportHeight;
+          camera.updateProjectionMatrix();
+        }
+        setCinemaAtmosphere(pose.immersive * blend, tourPhase, reduced.matches ? 0 : pose.whip * blend);
         overviewNeedsFit = false;
         if (tourRunning && reduced.matches && !reducedTourTimer)
           reducedTourTimer = setTimeout(() => {
@@ -234,6 +405,15 @@ export default function CampusScene({
         if (pose.view !== tourChapter) {
           tourChapter = pose.view;
           viewCallback.current?.(pose.view);
+        }
+        if (pose.shotIndex !== tourShotIndex) {
+          tourShotIndex = pose.shotIndex;
+          shotCallback.current?.({
+            index: pose.shotIndex,
+            total: pose.shotCount,
+            title: pose.title,
+            subtitle: pose.subtitle,
+          });
         }
       } else if (targetPosition) {
         camera.position.lerp(targetPosition, amount);
@@ -284,6 +464,7 @@ export default function CampusScene({
         renderer = new THREE.WebGLRenderer({
           antialias: true,
           alpha: true,
+          preserveDrawingBuffer: true,
           powerPreference: 'low-power',
         });
         renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 700 ? 1.25 : 1.7));
@@ -336,6 +517,7 @@ export default function CampusScene({
               overview = false;
               flightView = true;
               delete element.dataset.buildingView;
+              controls!.minDistance = 7;
               controls!.maxPolarAngle = Math.PI - 0.08;
               entryPosition.copy(camera.position);
               entryTarget.copy(controls!.target);
@@ -343,18 +525,12 @@ export default function CampusScene({
               entryOffsetX =
                 (camera.view?.enabled ? camera.view.offsetX : 0) -
                 (parseFloat(renderer!.domElement.style.left) || 0);
-              entryOffsetY = camera.view?.enabled
-                ? camera.view.offsetY + camera.view.height - viewportHeight
-                : 0;
+              entryOffsetY =
+                (camera.view?.enabled ? camera.view.offsetY : 0) -
+                (parseFloat(renderer!.domElement.style.top) || 0);
               resetViewport();
-              // Cut from an interior or opposite-side view instead of crossing
-              // roofs during a straight-line transition to the aerial orbit.
-              tour.sample(tourPhase, tourPosition, tourTarget);
-              blendElapsed =
-                entryPosition.distanceTo(tourPosition) > 90 ||
-                entryTarget.distanceTo(tourTarget) > 45
-                  ? 1
-                  : 0;
+              gimbalInitialized = false;
+              tourEntryElapsed = 0;
               clock.reset();
             }
             requestRender();
@@ -377,6 +553,11 @@ export default function CampusScene({
             selectedKey = key;
             tourRunning = false;
             flightView = false;
+            tourShotIndex = -1;
+            gimbalInitialized = false;
+            camera.up.set(0, 1, 0);
+            shotCallback.current?.(null);
+            setCinemaAtmosphere(0, null);
             const selected = campusViews[index] ?? campusViews[0];
             const returningToOverview = !overview && !selected.detailFov;
             overview = !selected.detailFov;
@@ -412,7 +593,7 @@ export default function CampusScene({
           viewportHeight = height;
           resetViewport();
           overviewNeedsFit = true;
-          if (overview && !controls?.enabled) {
+          if (overview && !flightView) {
             const selected = campusViews[selectedView] ?? campusViews[0];
             targetPosition = new THREE.Vector3(...selected.position);
           }
@@ -452,7 +633,9 @@ export default function CampusScene({
     }
     let initialized = false;
     const intersection = new IntersectionObserver(
-      ([entry]) => {
+      (entries) => {
+        const entry = entries[entries.length - 1];
+        if (!entry) return;
         if (entry.isIntersecting && !visible) clock.reset();
         visible = entry.isIntersecting;
         if (visible && !initialized) {
@@ -484,8 +667,13 @@ export default function CampusScene({
       controls?.dispose();
       controller.current = null;
       shadow.geometry.dispose();
+      cinemaSky.geometry.dispose();
+      cinemaSkyMaterial.dispose();
+      cinemaHorizon.geometry.dispose();
+      cinemaHorizonMaterial.dispose();
       walkers.dispose();
       sun.shadow.dispose();
+      scene.fog = null;
       scene.environment = null;
       reflections?.dispose();
       (shadow.material as THREE.Material).dispose();
@@ -503,8 +691,10 @@ export default function CampusScene({
     controller.current?.tour(touring);
   }, [touring, status]);
   useEffect(() => {
-    if (controller.current) controller.current.controls.enabled = interactive;
-  }, [interactive, status]);
+    if (!controller.current) return;
+    controller.current.controls.enabled = directOrbit;
+    controller.current.controls.enableZoom = interactive;
+  }, [directOrbit, interactive, status]);
   useEffect(() => {
     if (!controller.current) return;
     const steps = zoomStep - appliedZoomStep.current;
@@ -521,7 +711,7 @@ export default function CampusScene({
   return (
     <div
       ref={host}
-      className={`campus-scene ${interactive ? 'is-interactive' : ''}`}
+      className={`campus-scene ${directOrbit ? 'is-interactive' : ''} ${interactive ? 'is-zoom-locked' : ''}`}
       role={status === 'ready' ? 'img' : undefined}
       aria-busy={status === 'loading'}
       aria-label={

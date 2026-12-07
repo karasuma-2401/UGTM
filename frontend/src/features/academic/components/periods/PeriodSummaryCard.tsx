@@ -101,7 +101,7 @@ export const PeriodSummaryCard: React.FC<PeriodSummaryCardProps> = ({
               </span>
               <span className="text-xs text-ink-muted">tuần</span>
             </div>
-            <span className="mt-1 inline-block text-[10px] text-ink-muted">
+            <span className="mt-1 inline-block text-[11px] text-ink-muted">
               {isStandard21Weeks ? 'Chu kỳ chuẩn' : 'Tùy chỉnh'}
             </span>
           </div>
@@ -114,7 +114,7 @@ export const PeriodSummaryCard: React.FC<PeriodSummaryCardProps> = ({
               <span className="text-lg font-bold text-ink-primary">7</span>
               <span className="text-xs text-ink-muted">giai đoạn</span>
             </div>
-            <span className="mt-1 inline-block text-[10px] text-ink-muted">
+            <span className="mt-1 inline-block text-[11px] text-ink-muted">
               Tuần 1 → {totalWeeks}
             </span>
           </div>

@@ -1,6 +1,6 @@
 import { OperationToast } from '@/shared/notifications';
 import axios from 'axios';
-import { ArrowLeft, ArrowRight, Check, Clock, LockKeyhole, Mail, Shield } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Clock, Mail, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -101,7 +101,13 @@ export function OtpPage() {
         },
       });
     } catch (err: unknown) {
-      setAttempts((prev) => prev + 1);
+      const nextAttempts = attempts + 1;
+      setAttempts(nextAttempts);
+      if (nextAttempts >= MAX_OTP_ATTEMPTS) {
+        sessionStorage.removeItem('ugtm_recovery_challenge_id');
+        sessionStorage.removeItem('ugtm_recovery_expires_at');
+        sessionStorage.removeItem('ugtm_recovery_reset_grant');
+      }
       if (axios.isAxiosError(err)) {
         const apiError = err.response?.data as ApiResponse<unknown> | undefined;
         setError(apiError?.error?.message || err.message || 'Mã xác thực không hợp lệ hoặc đã hết hạn.');
@@ -150,6 +156,13 @@ export function OtpPage() {
     }
   }
 
+  function handleRequestNewOtp() {
+    sessionStorage.removeItem('ugtm_recovery_challenge_id');
+    sessionStorage.removeItem('ugtm_recovery_expires_at');
+    sessionStorage.removeItem('ugtm_recovery_reset_grant');
+    navigate('/forgot-password', { replace: true });
+  }
+
   const displayDestination = email || 'Hộp thư định danh trường của bạn';
 
   return (
@@ -158,13 +171,8 @@ export function OtpPage() {
         <ArrowLeft size={14} />
         Quay lại Đăng nhập
       </Link>
-      <div className="auth-shield">
-        <Shield size={24} fill="currentColor" />
-      </div>
       <h1>Xác thực Mã bảo mật OTP</h1>
-      <p className="auth-subtitle">
-        Hệ thống đã gửi mã OTP 6 chữ số đến hộp thư định danh trường của bạn
-      </p>
+      <p className="auth-subtitle">Mã OTP 6 số đã được gửi đến</p>
       <div className="auth-destination">
         <Mail size={14} />
         <span>{displayDestination}</span>
@@ -222,10 +230,34 @@ export function OtpPage() {
             {isResending ? 'Đang gửi lại…' : `Gửi lại mã OTP ${resendSeconds > 0 ? `(${resendSeconds}s)` : ''}`}
           </button>
         </p>
-        {error && (
-          <p className="auth-error" role="alert">
-            {error}
-          </p>
+        {isLocked ? (
+          <div
+            role="alert"
+            className="my-4 rounded-xl border border-tone-danger-border bg-tone-danger-bg p-4 text-left text-sm text-tone-danger-text space-y-3"
+          >
+            <p className="font-semibold text-tone-danger-strong">
+              Mã OTP hiện tại đã bị hủy sau {MAX_OTP_ATTEMPTS} lần nhập sai.
+            </p>
+            <p className="text-xs leading-relaxed">
+              Vui lòng yêu cầu một mã xác thực mới để tiếp tục đặt lại mật khẩu.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              leftIcon={<RotateCcw size={14} />}
+              onClick={handleRequestNewOtp}
+              className="border-tone-danger-border bg-surface-card text-tone-danger-strong hover:bg-tone-danger-bg"
+            >
+              Yêu cầu mã OTP mới
+            </Button>
+          </div>
+        ) : (
+          error && (
+            <p className="auth-error" role="alert">
+              {error}
+            </p>
+          )
         )}
         <OperationToast message={notice} tone="info" onConsumed={() => setNotice('')} />
         <Button
@@ -236,13 +268,9 @@ export function OtpPage() {
           loadingText="Đang xác thực OTP…"
           rightIcon={<ArrowRight size={16} />}
         >
-          Xác nhận mã OTP và Tiếp tục
+          Xác nhận mã OTP
         </Button>
       </form>
-      <p className="auth-hint">
-        <LockKeyhole size={14} />
-        Bảo mật 2 lớp: OTP tối đa 5 lần thử. Sau 5 lần nhập sai, mã sẽ bị hủy.
-      </p>
     </section>
   );
 }

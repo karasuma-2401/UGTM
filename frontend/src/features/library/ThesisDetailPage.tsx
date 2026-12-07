@@ -39,6 +39,7 @@ export function ThesisDetailPage() {
           </h1>
           <p>{query.error.message}</p>
           <button
+            type="button"
             className="public-button public-button-outline"
             onClick={() => void query.refetch()}
           >

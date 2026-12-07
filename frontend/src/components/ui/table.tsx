@@ -138,7 +138,13 @@ export const TableHead = forwardRef<HTMLTableCellElement, TableHeadProps>(
         ref={ref}
         scope="col"
         aria-sort={
-          sortDirection === 'asc' ? 'ascending' : sortDirection === 'desc' ? 'descending' : 'none'
+          sortable
+            ? sortDirection === 'asc'
+              ? 'ascending'
+              : sortDirection === 'desc'
+                ? 'descending'
+                : 'none'
+            : undefined
         }
         className={cn(
           'h-11 px-4 py-3 align-middle text-xs font-semibold tracking-tight text-ink-secondary select-none',

@@ -43,7 +43,6 @@ export function UsersPage({ accountGroup }: UsersPageProps) {
         compact
         accent
         title="Tài khoản"
-        icon={<UsersRound />}
         navigation={<IdentityNavigation />}
       >
         {canManage && (

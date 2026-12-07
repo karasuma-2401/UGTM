@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { ArrowLeft, ArrowRight, LockKeyhole } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -75,9 +75,6 @@ export function ResetPasswordPage() {
         <ArrowLeft size={14} />
         Quay lại Đăng nhập
       </Link>
-      <div className="auth-shield">
-        <LockKeyhole size={24} />
-      </div>
       <h1>Thiết lập mật khẩu mới</h1>
       <p className="auth-subtitle">
         Hồ sơ đã được xác thực thành công. Tạo mật khẩu mới để tiếp tục truy cập Không gian Khóa luận.

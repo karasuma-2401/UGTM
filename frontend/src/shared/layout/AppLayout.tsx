@@ -1,6 +1,6 @@
-import { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
-import { Link, Outlet, useLocation } from 'react-router-dom';
-import ugtmLogo from '../../../assets/logo_UGTM.svg';
+import { Suspense, useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import ugtmLogo from '../../../assets/logo_UGTM_mark.svg';
 import {
   Search,
   Menu,
@@ -50,13 +50,19 @@ export function AppLayout() {
   });
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState('');
+  const [commandActiveIndex, setCommandActiveIndex] = useState(0);
   const [openMenuPath, setOpenMenuPath] = useState<string | null>(null);
   const location = useLocation();
+  const navigate = useNavigate();
   const pageContent = useRef<HTMLElement>(null);
   const sidebar = useRef<HTMLElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const sectionMenuRef = useRef<HTMLDivElement>(null);
   const sectionMenuTriggerRef = useRef<HTMLButtonElement>(null);
+  const commandTriggerRef = useRef<HTMLButtonElement>(null);
+  const commandDialogRef = useRef<HTMLDivElement>(null);
+  const commandInputRef = useRef<HTMLInputElement>(null);
+  const commandListRef = useRef<HTMLDivElement>(null);
   const sectionMenuOpen = openMenuPath === location.pathname;
 
   useEffect(() => {
@@ -166,6 +172,8 @@ export function AppLayout() {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         setOpenMenuPath(null);
+        setCommandQuery('');
+        setCommandActiveIndex(0);
         setCommandOpen((prev) => !prev);
       } else if (event.key === 'Escape') {
         setCommandOpen(false);
@@ -180,6 +188,41 @@ export function AppLayout() {
     window.addEventListener('keydown', handleGlobalShortcut);
     return () => window.removeEventListener('keydown', handleGlobalShortcut);
   }, []);
+
+  useEffect(() => {
+    if (!commandOpen) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const triggerFallback = commandTriggerRef.current;
+    commandInputRef.current?.focus();
+
+    const trapCommandFocus = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || !commandDialogRef.current) return;
+      const focusables = Array.from(
+        commandDialogRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled])',
+        ),
+      ).filter((el) => el.getClientRects().length > 0);
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (!first || !last) return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', trapCommandFocus);
+    return () => {
+      document.removeEventListener('keydown', trapCommandFocus);
+      const restoreTarget = previousFocus && document.contains(previousFocus)
+        ? previousFocus
+        : triggerFallback;
+      restoreTarget?.focus();
+    };
+  }, [commandOpen]);
 
   useEffect(() => {
     if (!sectionMenuOpen) return;
@@ -225,6 +268,19 @@ export function AppLayout() {
     );
   }, [flatNavItems, commandQuery]);
 
+  const safeCommandActiveIndex =
+    filteredCommandItems.length > 0
+      ? Math.min(commandActiveIndex, filteredCommandItems.length - 1)
+      : -1;
+
+  useEffect(() => {
+    if (!commandOpen || safeCommandActiveIndex < 0) return;
+    const activeEl = commandListRef.current?.querySelector<HTMLElement>(
+      `[data-command-index="${safeCommandActiveIndex}"]`,
+    );
+    activeEl?.scrollIntoView({ block: 'nearest' });
+  }, [commandOpen, safeCommandActiveIndex]);
+
   const activeNavEntry = useMemo(() => {
     let bestEntry: (typeof flatNavItems)[number] | null = null;
     let bestLength = -1;
@@ -255,10 +311,21 @@ export function AppLayout() {
     if (!user?.roles || user.roles.length === 0) return user?.email || 'Thành viên';
     return user.roles.map((r) => ROLE_DISPLAY_LABELS[r] || r).join(', ');
   }, [user]);
+  const totalVisibleNavItems = useMemo(
+    () => visibleSections.reduce((sum, section) => sum + section.items.length, 0),
+    [visibleSections],
+  );
+  const canCollapseSections = hasRole('Admin') || totalVisibleNavItems >= 8;
   const isProfilePage = location.pathname === '/profile';
 
   return (
     <div className="min-h-screen bg-surface-canvas flex text-ink-primary">
+      <a
+        href="#app-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-xl focus:bg-primary focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
+      >
+        Chuyển đến nội dung chính
+      </a>
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
@@ -307,25 +374,27 @@ export function AppLayout() {
             to="/"
             title="UGTM - Quản lý Khóa luận UIT"
             className={cn(
-              'flex min-w-0 flex-col items-start gap-1 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary',
-              sidebarCollapsed && 'lg:items-center',
+              'flex min-w-0 items-center gap-3 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary',
+              sidebarCollapsed && 'lg:justify-center lg:gap-0',
             )}
           >
             <img
               src={ugtmLogo}
               alt="UGTM"
-              className={cn(
-                'h-[18px] w-auto shrink-0 object-contain dark:brightness-125 dark:saturate-110',
-                sidebarCollapsed && 'lg:h-3.5',
-              )}
+              className="size-9 shrink-0 rounded-lg object-cover shadow-xs"
             />
             <span
               className={cn(
-                'text-[11px] font-medium leading-none tracking-wide text-ink-muted',
+                'flex min-w-0 flex-col',
                 sidebarCollapsed && 'lg:hidden',
               )}
             >
-              Quản lý Khóa luận UIT
+              <span className="truncate text-sm font-bold leading-tight tracking-tight text-ink-heading">
+                UGTM
+              </span>
+              <span className="truncate text-[11px] font-medium leading-tight tracking-wide text-ink-muted">
+                Quản lý Khóa luận UIT
+              </span>
             </span>
           </Link>
           <button
@@ -349,7 +418,7 @@ export function AppLayout() {
           pathname={location.pathname}
           activePath={activeNavEntry?.path}
           collapsed={sidebarCollapsed}
-          collapsible={hasRole('Admin')}
+          collapsible={canCollapseSections}
           userId={user?.id}
           onNavigate={() => setSidebarOpen(false)}
         />
@@ -433,7 +502,7 @@ export function AppLayout() {
               aria-label="Mở menu điều hướng"
               aria-expanded={sidebarOpen}
               aria-controls="app-sidebar"
-              className="lg:hidden p-2 rounded-lg text-ink-muted hover:bg-surface-muted"
+              className="lg:hidden flex size-11 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
             >
               <Menu className="size-5" />
             </button>
@@ -469,6 +538,26 @@ export function AppLayout() {
                             id="header-section-menu"
                             role="menu"
                             aria-label={activeNavEntry.sectionTitle}
+                            onKeyDown={(event) => {
+                              const items = Array.from(
+                                event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+                              );
+                              if (items.length === 0) return;
+                              const currentIndex = items.indexOf(document.activeElement as HTMLElement);
+                              if (event.key === 'ArrowDown') {
+                                event.preventDefault();
+                                items[(currentIndex + 1 + items.length) % items.length]?.focus();
+                              } else if (event.key === 'ArrowUp') {
+                                event.preventDefault();
+                                items[(currentIndex - 1 + items.length) % items.length]?.focus();
+                              } else if (event.key === 'Home') {
+                                event.preventDefault();
+                                items[0]?.focus();
+                              } else if (event.key === 'End') {
+                                event.preventDefault();
+                                items[items.length - 1]?.focus();
+                              }
+                            }}
                             className="absolute left-0 top-full z-50 mt-1.5 min-w-64 w-max max-w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-line-input/90 bg-surface-card p-1.5 shadow-lg animate-in fade-in-0 zoom-in-95 duration-150 dark:shadow-[0_16px_40px_rgba(0,0,0,0.55)]"
                           >
                             {activeSectionItems.map((item) => {
@@ -541,20 +630,22 @@ export function AppLayout() {
           {/* Header Right Actions: Quick Jump (Ctrl+K), Theme Switcher & Mobile Logout */}
           <div className="flex items-center gap-2">
             <button
+              ref={commandTriggerRef}
               type="button"
               onClick={() => {
                 setOpenMenuPath(null);
                 setCommandQuery('');
+                setCommandActiveIndex(0);
                 setCommandOpen(true);
               }}
-              className="flex items-center justify-between gap-3 h-9 px-3 sm:w-56 lg:w-64 rounded-xl border border-line-input/90 bg-surface-muted/70 hover:bg-surface-hover hover:border-line-strong text-xs text-ink-muted shadow-2xs transition-all cursor-pointer"
+              className="flex items-center justify-between gap-3 h-10 sm:h-9 px-3 sm:w-56 lg:w-64 rounded-xl border border-line-input/90 bg-surface-muted/70 hover:bg-surface-hover hover:border-line-strong text-xs text-ink-muted shadow-2xs transition-all cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               aria-label="Mở tìm kiếm nhanh phân hệ (Ctrl+K)"
             >
               <span className="flex items-center gap-2 truncate">
                 <Search className="size-3.5 text-ink-subtle shrink-0" />
                 <span className="truncate">Đi tới phân hệ nhanh...</span>
               </span>
-              <kbd className="hidden sm:inline-flex shrink-0 whitespace-nowrap items-center gap-0.5 rounded-md border border-line-input bg-surface-card px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-muted">
+              <kbd className="hidden sm:inline-flex shrink-0 whitespace-nowrap items-center gap-0.5 rounded-md border border-line-input bg-surface-card px-1.5 py-0.5 font-mono text-[11px] font-medium text-ink-muted">
                 Ctrl K
               </kbd>
             </button>
@@ -568,10 +659,11 @@ export function AppLayout() {
               size="sm"
               onClick={() => void logout()}
               disabled={isLoggingOut}
-              className="lg:hidden text-ink-muted hover:text-tone-danger-icon hover:bg-tone-danger-bg gap-1.5 text-xs font-medium"
+              className="lg:hidden min-h-11 min-w-11 text-ink-muted hover:text-tone-danger-icon hover:bg-tone-danger-bg gap-1.5 text-xs font-medium"
               title="Đăng xuất"
+              aria-label="Đăng xuất"
             >
-              <LogOut className="size-3.5" />
+              <LogOut className="size-4" />
               <span className="hidden sm:inline">Đăng xuất</span>
             </Button>
           </div>
@@ -579,8 +671,10 @@ export function AppLayout() {
 
         {/* Page Content Body */}
         <main
+          id="app-main"
+          tabIndex={-1}
           ref={pageContent}
-          className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto print:p-0 print:max-w-none"
+          className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto focus:outline-none print:p-0 print:max-w-none"
         >
           {user?.mustChangePassword && !isProfilePage && (
             <InlineAlert
@@ -599,7 +693,58 @@ export function AppLayout() {
               Mật khẩu hiện tại là mật khẩu tạm do Quản trị viên đặt lại. Vui lòng thiết lập mật khẩu mới để tiếp tục sử dụng đầy đủ các tính năng của hệ thống.
             </InlineAlert>
           )}
-          <Outlet />
+          <Suspense
+            fallback={
+              <>
+                <div className="ugtm-top-progress-rail" aria-hidden="true" />
+                <div className="space-y-4 py-2" role="status" aria-label="Đang tải trang">
+                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    <div className="rounded-xl border border-line bg-surface-card p-4 space-y-2.5">
+                      <div className="h-3 w-20 rounded ugtm-shimmer" />
+                      <div className="h-6 w-12 rounded ugtm-shimmer" />
+                    </div>
+                    <div className="rounded-xl border border-line bg-surface-card p-4 space-y-2.5">
+                      <div className="h-3 w-24 rounded ugtm-shimmer" />
+                      <div className="h-6 w-12 rounded ugtm-shimmer" />
+                    </div>
+                    <div className="rounded-xl border border-line bg-surface-card p-4 space-y-2.5">
+                      <div className="h-3 w-20 rounded ugtm-shimmer" />
+                      <div className="h-6 w-12 rounded ugtm-shimmer" />
+                    </div>
+                    <div className="rounded-xl border border-line bg-surface-card p-4 space-y-2.5">
+                      <div className="h-3 w-24 rounded ugtm-shimmer" />
+                      <div className="h-6 w-12 rounded ugtm-shimmer" />
+                    </div>
+                  </div>
+                  <div className="overflow-hidden rounded-2xl border border-line bg-surface-card">
+                    <div className="border-b border-line px-5 py-3.5">
+                      <div className="h-4 w-44 rounded ugtm-shimmer" />
+                    </div>
+                    <div className="divide-y divide-line">
+                      <div className="flex items-center justify-between gap-4 px-5 py-4">
+                        <div className="h-3.5 w-3/5 rounded ugtm-shimmer" />
+                        <div className="h-5 w-20 rounded-full ugtm-shimmer" />
+                      </div>
+                      <div className="flex items-center justify-between gap-4 px-5 py-4">
+                        <div className="h-3.5 w-1/2 rounded ugtm-shimmer" />
+                        <div className="h-5 w-20 rounded-full ugtm-shimmer" />
+                      </div>
+                      <div className="flex items-center justify-between gap-4 px-5 py-4">
+                        <div className="h-3.5 w-2/3 rounded ugtm-shimmer" />
+                        <div className="h-5 w-20 rounded-full ugtm-shimmer" />
+                      </div>
+                      <div className="flex items-center justify-between gap-4 px-5 py-4">
+                        <div className="h-3.5 w-5/12 rounded ugtm-shimmer" />
+                        <div className="h-5 w-20 rounded-full ugtm-shimmer" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </main>
       </div>
 
@@ -613,6 +758,7 @@ export function AppLayout() {
           onClick={() => setCommandOpen(false)}
         >
           <div
+            ref={commandDialogRef}
             className="w-full max-w-lg overflow-hidden rounded-2xl border border-line-input/80 bg-surface-card shadow-[0_24px_64px_-12px_rgba(15,23,42,0.22)] dark:shadow-[0_24px_64px_-12px_rgba(0,0,0,0.65)]"
             onClick={(event) => event.stopPropagation()}
           >
@@ -622,71 +768,117 @@ export function AppLayout() {
                 type="button"
                 onClick={() => setCommandOpen(false)}
                 aria-label="Đóng điều hướng nhanh"
-                className="rounded-lg p-1 text-ink-subtle hover:bg-surface-muted hover:text-ink-secondary"
+                className="flex size-8 items-center justify-center rounded-lg text-ink-subtle hover:bg-surface-muted hover:text-ink-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
               >
                 <X className="size-4" />
               </button>
             </div>
             <div className="p-3 border-b border-line-subtle">
               <Input
+                ref={commandInputRef}
                 type="text"
-                autoFocus
+                role="combobox"
+                aria-expanded="true"
+                aria-controls="command-palette-list"
+                aria-activedescendant={
+                  safeCommandActiveIndex >= 0
+                    ? `command-palette-option-${safeCommandActiveIndex}`
+                    : undefined
+                }
                 value={commandQuery}
-                onChange={(event) => setCommandQuery(event.target.value)}
+                onChange={(event) => {
+                  setCommandQuery(event.target.value);
+                  setCommandActiveIndex(0);
+                }}
+                onKeyDown={(event) => {
+                  if (filteredCommandItems.length === 0) return;
+                  if (event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    setCommandActiveIndex((prev) => (prev + 1) % filteredCommandItems.length);
+                  } else if (event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    setCommandActiveIndex(
+                      (prev) => (prev - 1 + filteredCommandItems.length) % filteredCommandItems.length,
+                    );
+                  } else if (event.key === 'Home') {
+                    event.preventDefault();
+                    setCommandActiveIndex(0);
+                  } else if (event.key === 'End') {
+                    event.preventDefault();
+                    setCommandActiveIndex(filteredCommandItems.length - 1);
+                  } else if (event.key === 'Enter' && safeCommandActiveIndex >= 0) {
+                    event.preventDefault();
+                    const target = filteredCommandItems[safeCommandActiveIndex];
+                    if (target) {
+                      setCommandOpen(false);
+                      navigate(target.path);
+                    }
+                  }
+                }}
                 leftIcon={<Search className="size-4 text-ink-subtle" />}
                 placeholder="Nhập tên trang, phân hệ hoặc giao diện..."
               />
             </div>
-            <div className="max-h-80 overflow-y-auto p-2 space-y-1">
+            <div ref={commandListRef} className="max-h-80 overflow-y-auto p-2 space-y-1">
               {filteredCommandItems.length === 0 ? (
                 <p className="py-8 text-center text-sm text-ink-muted">
                   Không tìm thấy phân hệ phù hợp với từ khóa.
                 </p>
               ) : (
-                filteredCommandItems.map((item) => {
-                  const Icon = item.icon;
-                  const isCurrent = activeNavEntry?.path === item.path;
-                  return (
-                    <Link
-                      key={item.path}
-                      to={item.path}
-                      onClick={() => setCommandOpen(false)}
-                      className={cn(
-                        'w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left text-sm transition-colors group',
-                        isCurrent
-                          ? 'bg-tone-info-bg text-primary font-semibold'
-                          : 'text-ink-secondary hover:bg-surface-muted/90 hover:text-ink-primary',
-                      )}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span
-                          className={cn(
-                            'flex size-8 shrink-0 items-center justify-center rounded-lg border transition-colors',
-                            isCurrent
-                              ? 'border-tone-info-border bg-surface-card text-primary'
-                              : 'border-line-input/80 bg-surface-elevated text-ink-muted group-hover:text-ink-heading',
-                          )}
-                        >
-                          <Icon className="size-4" />
-                        </span>
-                        <div className="min-w-0">
-                          <div className="truncate font-medium">{item.label}</div>
-                          <div className="text-xs text-ink-subtle truncate">{item.sectionTitle}</div>
-                        </div>
-                      </div>
-                      <span className="flex items-center gap-1 text-xs text-ink-subtle group-hover:text-primary shrink-0">
-                        {isCurrent ? (
-                          <span>Đang mở</span>
-                        ) : (
-                          <>
-                            <CornerDownLeft className="size-3.5" />
-                            <ArrowUpRight className="size-3.5" />
-                          </>
+                <div id="command-palette-list" role="listbox" aria-label="Danh sách phân hệ" className="space-y-1">
+                  {filteredCommandItems.map((item, index) => {
+                    const Icon = item.icon;
+                    const isCurrent = activeNavEntry?.path === item.path;
+                    const isActive = index === safeCommandActiveIndex;
+                    return (
+                      <Link
+                        key={item.path}
+                        id={`command-palette-option-${index}`}
+                        data-command-index={index}
+                        role="option"
+                        aria-selected={isActive}
+                        to={item.path}
+                        onMouseEnter={() => setCommandActiveIndex(index)}
+                        onClick={() => setCommandOpen(false)}
+                        className={cn(
+                          'w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left text-sm transition-colors group focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
+                          isActive
+                            ? 'bg-tone-info-bg text-primary font-semibold'
+                            : isCurrent
+                              ? 'bg-surface-muted/70 text-primary font-semibold'
+                              : 'text-ink-secondary hover:bg-surface-muted/90 hover:text-ink-primary',
                         )}
-                      </span>
-                    </Link>
-                  );
-                })
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className={cn(
+                              'flex size-8 shrink-0 items-center justify-center rounded-lg border transition-colors',
+                              isActive || isCurrent
+                                ? 'border-tone-info-border bg-surface-card text-primary'
+                                : 'border-line-input/80 bg-surface-elevated text-ink-muted group-hover:text-ink-heading',
+                            )}
+                          >
+                            <Icon className="size-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate font-medium">{item.label}</div>
+                            <div className="text-xs text-ink-subtle truncate">{item.sectionTitle}</div>
+                          </div>
+                        </div>
+                        <span className="flex items-center gap-1 text-xs text-ink-subtle group-hover:text-primary shrink-0">
+                          {isCurrent ? (
+                            <span>Đang mở</span>
+                          ) : (
+                            <>
+                              <CornerDownLeft className="size-3.5" />
+                              <ArrowUpRight className="size-3.5" />
+                            </>
+                          )}
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
               )}
 
               {/* Quick Theme Actions */}
@@ -714,7 +906,7 @@ export function AppLayout() {
                           });
                         }}
                         className={cn(
-                          'flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer',
+                          'flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
                           active
                             ? 'border-primary/40 bg-primary/10 text-primary dark:bg-primary/15'
                             : 'border-line-input/80 bg-surface-muted/70 text-ink-body hover:bg-surface-muted hover:text-ink-primary',
@@ -727,6 +919,10 @@ export function AppLayout() {
                   })}
                 </div>
               </div>
+            </div>
+            <div className="hidden sm:flex items-center justify-between border-t border-line-subtle bg-surface-subtle/60 px-4 py-2 text-[11px] text-ink-muted">
+              <span>↑↓ Di chuyển · Enter Mở trang</span>
+              <span>Esc Đóng</span>
             </div>
           </div>
         </div>

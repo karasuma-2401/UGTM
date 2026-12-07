@@ -345,7 +345,7 @@ export function CouncilApprovalDetailCard({
                     </p>
                   </div>
                   {group.isReviewerInCouncil && (
-                    <Badge variant="info" className="text-[10px] shrink-0">
+                    <Badge variant="info" className="text-[11px] shrink-0">
                       GVPB kiêm UV
                     </Badge>
                   )}

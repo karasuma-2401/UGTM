@@ -64,7 +64,7 @@ export function PermissionCheckboxItem({
       <div className="shrink-0 text-right">
         <span
           className={cn(
-            'text-[10px] font-medium px-2 py-0.5 rounded',
+            'text-[11px] font-medium px-2 py-0.5 rounded',
             checked ? 'bg-tone-info-bg text-tone-info-text' : 'bg-surface-muted text-ink-muted',
           )}
         >

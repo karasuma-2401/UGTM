@@ -25,9 +25,9 @@ export function TableFloatingBar({
     if (!isVisible || !onClearSelection) return;
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        onClearSelection?.();
-      }
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
+      onClearSelection?.();
     }
 
     window.addEventListener('keydown', handleKeyDown);

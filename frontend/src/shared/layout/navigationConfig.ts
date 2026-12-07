@@ -53,7 +53,6 @@ export interface NavSectionConfig {
 export const navigationSections: NavSectionConfig[] = [
   {
     id: 'overview',
-    roles: ['Admin'],
     items: [
       {
         label: 'Tổng quan',
