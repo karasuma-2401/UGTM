@@ -85,9 +85,12 @@ function harness() {
       'PageHeader',
       'Button',
       'ConfirmDialog',
+      'Dialog',
+      'Input',
       'IdentityNavigation',
       'RoleListCard',
       'RolePermissionEditor',
+      'RoleDetailsDrawer',
     ].map((name) => [name, { [name]: name }]),
   );
   const dependencies = {
@@ -105,7 +108,11 @@ function harness() {
       },
     },
     '@tanstack/react-query': {
-      useQueryClient: () => ({ setQueryData() {} }),
+      useQueryClient: () => ({
+        setQueryData() {},
+        invalidateQueries() {},
+        removeQueries() {},
+      }),
       useQuery: () => ({
         isSuccess: true,
         data: [{ module: 'Identity', permissions: [{ id: 40 }, { id: 41 }] }],
@@ -122,14 +129,18 @@ function harness() {
     '@/components/ui/page-header': components.PageHeader,
     '@/components/ui/button': components.Button,
     '@/components/ui/confirm-dialog': components.ConfirmDialog,
-    'lucide-react': { ShieldCheck: 'ShieldCheck' },
+    '@/components/ui/dialog': components.Dialog,
+    '@/components/ui/input': components.Input,
+    'lucide-react': { ShieldCheck: 'ShieldCheck', Plus: 'Plus' },
     '../components/users/IdentityNavigation': components.IdentityNavigation,
     '../components/role-permissions/RoleListCard': components.RoleListCard,
     '../components/role-permissions/RolePermissionEditor': components.RolePermissionEditor,
+    '../components/role-permissions/RoleDetailsDrawer': components.RoleDetailsDrawer,
     '../constants/systemRoles': { SYSTEM_ROLES },
     '../hooks/useRoles': { useRoles: () => ({ data: SYSTEM_ROLES }), roleDisplay: (role) => role },
     '@/components/ui/skeleton': { Skeleton: 'Skeleton' },
     '../services/rolePermissionApi': { rolePermissionApi: {} },
+    '../services/userApi': { getUserErrorMessage: (err) => String(err) },
   };
   const { RolePermissionPage } = load(
     'features/identity/pages/RolePermissionPage.tsx',
@@ -139,7 +150,10 @@ function harness() {
     cursor = 0;
     tree = RolePermissionPage();
   };
-  const props = (type) => walk(tree, (node) => node.type === type)[0]?.props;
+  const props = (type) => {
+    const nodes = walk(tree, (node) => node.type === type);
+    return (nodes.find((node) => node.props?.open) ?? nodes[0])?.props;
+  };
   render();
   return {
     render,
