@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -113,5 +115,47 @@ public sealed class CampusPresenceTests
         var authenticated = await (await client.PostAsJsonAsync("/api/campus/presence", first)).Content.ReadFromJsonAsync<CampusSnapshot>();
         Assert.Equal(2, authenticated!.Visitors.Length);
         Assert.DoesNotContain("private-account-id", JsonSerializer.Serialize(authenticated));
+    }
+
+    [Fact]
+    public async Task Visitors_use_uniform_ephemeral_ids_without_exposing_visitor_id_or_permanent_user_hash_and_rotate_after_leaving()
+    {
+        var clock = new Clock();
+        var store = new MemoryCampusPresenceStore(clock);
+
+        var guest = Join();
+        var guestSnap = await store.HeartbeatAsync(guest, null);
+        var guestDisplayId1 = Assert.Single(guestSnap.Visitors);
+        Assert.StartsWith("v", guestDisplayId1, StringComparison.Ordinal);
+        Assert.DoesNotContain(guest.VisitorId.ToString("N"), guestDisplayId1, StringComparison.OrdinalIgnoreCase);
+
+        // Leaving destroys guest display ID; rejoining mints a new non-linkable display ID.
+        await store.HeartbeatAsync(guest with { Leaving = true }, null);
+        var guestRejoined = await store.HeartbeatAsync(guest, null);
+        var guestDisplayId2 = Assert.Single(guestRejoined.Visitors);
+        Assert.StartsWith("v", guestDisplayId2, StringComparison.Ordinal);
+        Assert.NotEqual(guestDisplayId1, guestDisplayId2);
+
+        // Authenticated user also receives uniform "v" prefix (no g/u distinction) and no permanent SHA-256 account hash.
+        var accountId = "student-account-42";
+        var permanentHash = "u" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"campus:{accountId}")));
+
+        var userSession1 = await store.HeartbeatAsync(Join(), accountId);
+        var activeDisplay1 = Assert.Single(userSession1.Visitors, id => id != guestDisplayId2);
+        Assert.StartsWith("v", activeDisplay1, StringComparison.Ordinal);
+        Assert.DoesNotContain(permanentHash, userSession1.Visitors);
+        Assert.All(userSession1.Visitors, v => Assert.StartsWith("v", v, StringComparison.Ordinal));
+
+        // While active, a second tab/browser shares the exact same active display ID.
+        var secondBrowser = await store.HeartbeatAsync(Join(), accountId);
+        Assert.Equal(userSession1.Visitors, secondBrowser.Visitors);
+
+        // After lease expiry, rejoining with the same accountId gets a brand-new ephemeral display ID.
+        clock.Now = clock.Now.AddSeconds(CampusPresence.LeaseSeconds + 1);
+        var userAfterExpiry = await store.HeartbeatAsync(Join(), accountId);
+        var activeDisplay2 = Assert.Single(userAfterExpiry.Visitors);
+        Assert.StartsWith("v", activeDisplay2, StringComparison.Ordinal);
+        Assert.NotEqual(activeDisplay1, activeDisplay2);
+        Assert.DoesNotContain(permanentHash, activeDisplay2, StringComparison.OrdinalIgnoreCase);
     }
 }

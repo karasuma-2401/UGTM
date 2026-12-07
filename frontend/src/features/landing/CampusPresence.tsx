@@ -9,10 +9,15 @@ import type { PresenceSnapshot, PresenceContext } from './campusPresenceContext'
 
 function visitorId() {
   try {
-    const stored = localStorage.getItem('ugtm_campus_visitor');
+    try {
+      localStorage.removeItem('ugtm_campus_visitor');
+    } catch {
+      // Ignore storage errors when clearing legacy persistent key.
+    }
+    const stored = sessionStorage.getItem('ugtm_campus_visitor');
     if (stored && /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(stored)) return stored;
     const id = crypto.randomUUID();
-    localStorage.setItem('ugtm_campus_visitor', id);
+    sessionStorage.setItem('ugtm_campus_visitor', id);
     return id;
   } catch {
     // Private browsing/storage restrictions still allow this tab to participate.
