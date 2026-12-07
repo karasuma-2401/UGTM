@@ -1,0 +1,21 @@
+@startuml
+title UC-SV-02 — Đăng ký thiết bị nhận push
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Chấp nhận nhận thông báo trên thiết bị;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Gửi thông tin đăng ký theo cài đặt;
+:Liên kết với tài khoản hiện tại;
+:Thu hồi đăng ký khi không dùng;
+:Có đăng ký hoặc trạng thái đã thu hồi;
+else (Chưa)
+:Token không hợp lệ bị từ chối;
+endif
+stop
+@enduml

@@ -1,0 +1,21 @@
+@startuml
+title UC-AI-01 — Tiếp nhận quét và lập chỉ mục
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Gửi yêu cầu và tệp PDF hoặc DOCX;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Kiểm tra nội dung và dấu tệp;
+:Ghi job trước khi chuyển hàng đợi;
+:Trả định danh để theo dõi;
+:Có một job xác định cho tài liệu, phiên bản và\nloại việc;
+else (Chưa)
+:Cùng định danh và cùng tệp trả job cũ;
+endif
+stop
+@enduml

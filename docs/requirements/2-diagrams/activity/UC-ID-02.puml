@@ -1,0 +1,21 @@
+@startuml
+title UC-ID-02 — Kích hoạt tài khoản
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Yêu cầu gửi thư kích hoạt;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Tạo yêu cầu có thời hạn và xếp thư vào hàng đợi;
+:Mở liên kết, xác minh và chọn mật khẩu;
+:Tiêu thụ token và chuyển tài khoản sang hoạt\nđộng;
+:Có thể đăng nhập bằng mật khẩu vừa đặt;
+else (Chưa)
+:Token sai hoặc hết hạn bị từ chối;
+endif
+stop
+@enduml

@@ -1,0 +1,24 @@
+@startuml
+title UC-TP-06 — Xếp sinh viên trực tiếp và theo dõi nhóm
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "GVHD" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Xếp sinh viên trực tiếp và theo dõi nhóm
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Giảng viên không được giao không tự xếp vào đề tài\nngười khác
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Tra cứu sinh viên phù hợp
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Kiểm tra tư cách, chỉ tiêu và phân công
+System -> System: Xếp trực tiếp vào đề tài theo luồng được cho phép
+System -> System: Đọc danh sách nhóm và hồ sơ của nhóm
+System --> UI: Nhóm và tư cách thành viên được ghi theo luồng xếp
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

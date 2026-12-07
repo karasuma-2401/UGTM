@@ -36,6 +36,7 @@ public static class ConfiguredGradeComponents
             bool ignored;
             string? reason;
             Guid[] sourceIds;
+            Guid[] consumedIds;
             if (c.Source == "CouncilAverage")
             {
                 var council = sources.Where(s => s.Source.StartsWith("Council", StringComparison.Ordinal)).ToArray();
@@ -45,7 +46,8 @@ public static class ConfiguredGradeComponents
                 score = accepted.Average(s => s.Score!.Value);
                 ignored = false;
                 reason = null;
-                sourceIds = council.Select(s => s.Id).Order().ToArray();
+                sourceIds = accepted.Select(s => s.Id).Order().ToArray();
+                consumedIds = council.Select(s => s.Id).Order().ToArray();
             }
             else if (c.Source is "Advisor" or "Reviewer" or "CouncilChairman" or "CouncilSecretary" or "CouncilMember")
             {
@@ -57,10 +59,11 @@ public static class ConfiguredGradeComponents
                 ignored = !includeExcluded && source.Ignored;
                 reason = source.ExclusionReason;
                 sourceIds = [source.Id];
+                consumedIds = sourceIds;
             }
             else return Fail("UnsupportedSource");
 
-            if (sourceIds.Any(id => !used.Add(id))) return Fail("AmbiguousSource");
+            if (consumedIds.Any(id => !used.Add(id))) return Fail("AmbiguousSource");
             var refs = JsonSerializer.Serialize(sourceIds.Select(id => id.ToString("N")).ToArray());
             components.Add(new(c.Code, c.Name, c.Source, score, c.Weight, ignored, reason, refs));
             resolutions.Add(new object[] { c.Id.ToString("N"), true, refs, score.ToString("G29", CultureInfo.InvariantCulture), ignored, reason ?? "" });

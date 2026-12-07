@@ -1,0 +1,26 @@
+@startuml
+title UC-TH-07 — Thẩm định giữa kỳ
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Văn phòng Khoa" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Thẩm định giữa kỳ
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Từ chối thiếu phản hồi bị chặn
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Mở danh sách giữa kỳ
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Đọc phiên bản và các kết luận trước
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+Actor -> UI: Chọn đạt, cần sửa hoặc từ chối
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Ghi quyết định và chuyển nhóm theo kết quả
+System --> UI: Nhóm tiếp tục, sửa báo cáo hoặc dừng
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

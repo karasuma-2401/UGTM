@@ -1,0 +1,24 @@
+@startuml
+title UC-SV-05 — Ghi nhận hiện diện campus
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Người chưa đăng nhập" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Ghi nhận hiện diện campus
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Redis đã cấu hình nhưng lỗi trả trạng thái tạm không\nphục vụ
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Trang tạo thông tin khách và tab
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Gửi nhịp hiện diện
+System -> System: Hệ thống cập nhật thời hạn và khử trùng
+System -> System: Trang đọc số hiện diện gần đây
+System --> UI: Có số hiện diện web trong khoảng ngắn
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

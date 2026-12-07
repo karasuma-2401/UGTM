@@ -1,0 +1,70 @@
+@startuml
+hide footbox
+autonumber
+skinparam defaultFontName Segoe UI
+skinparam defaultFontSize 14
+skinparam maxMessageSize 190
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam sequence {
+  ArrowColor #52657D
+  LifeLineBorderColor #94A3B8
+  ParticipantBorderColor #1D4ED8
+  ParticipantBackgroundColor #EFF6FF
+  GroupBorderColor #94A3B8
+  GroupBackgroundColor #F8FAFC
+}
+title UGTM · Vòng đời upload và dọn object\nLuồng đề cương dùng ThesisUploadLifecycle
+
+participant "SubmitSyllabus\nHandler" as handler
+participant "ThesisUpload\nLifecycle" as lifecycle
+database "PostgreSQL\nnghiệp vụ" as db
+participant "Kho object\nS3 / MinIO" as storage
+participant "ThesisUpload\nCleanupWorker" as worker
+
+group 1. Ghi nhận attempt trước khi upload
+  handler -> lifecycle : BeginAsync(objectKey)
+  lifecycle -> db : Lưu attempt Uploading\nbằng DbContext độc lập
+  db --> lifecycle : Commit attempt, lease 10 phút
+  lifecycle --> handler : attemptId
+  handler -> storage : UploadAsync(objectKey, content)
+  storage --> handler : Upload thành công hoặc lỗi
+end
+
+opt Upload thành công và xử lý tiếp đến bước lưu hồ sơ
+  handler -> handler : Chuẩn bị hồ sơ, SubmissionFile\nvà các bản ghi outbox
+  handler -> lifecycle : SaveAsync(attemptId, saveCallback)
+  lifecycle -> db : Mở transaction, khóa attempt\nvà kiểm tra trạng thái, lease
+  alt Attempt hợp lệ và callback lưu thành công
+    lifecycle -> db : Lưu Committed cùng hồ sơ,\nmetadata tệp và outbox
+    lifecycle -> db : Commit transaction
+    lifecycle --> handler : Thành công
+  else Lease hết hạn, callback lỗi hoặc exception
+    lifecycle -> db : Kết thúc transaction chưa commit\nvà rollback thay đổi
+    lifecycle --> handler : Lỗi nghiệp vụ hoặc exception
+  end
+end
+
+group 2. Đối soát sau request hoặc khi tiến trình bị gián đoạn
+  alt Request đi qua finally
+    handler -> lifecycle : FinishAsync(attemptId)
+  else Worker thu hồi attempt đến hạn
+    worker -> lifecycle : CleanExpiredAsync
+  end
+  lifecycle -> db : Dùng context mới và khóa attempt\nchờ transaction đang xử lý kết thúc
+  alt Attempt đã Committed hoặc có SubmissionFile tham chiếu
+    db --> lifecycle : Bằng chứng hồ sơ đã lưu
+    lifecycle -> lifecycle : Giữ object và kết thúc cleanup
+  else Chưa có tham chiếu, đủ điều kiện dọn
+    lifecycle -> db : Ghi Cleaning và lease dọn\nrồi commit trước khi gọi storage
+    lifecycle -> storage : DeleteAsync(objectKey)
+    alt Xóa thành công
+      storage --> lifecycle : Đã xóa hoặc object không tồn tại
+      lifecycle -> db : Ghi Cleaned, hẹn quét lại\ntrong khoảng một ngày đầu
+    else Lỗi khi xóa object
+      storage --> lifecycle : Lỗi storage
+      lifecycle -> db : Ghi CleanupPending, tăng RetryCount\nvà hẹn RetryAfterUtc
+    end
+  end
+end
+@enduml

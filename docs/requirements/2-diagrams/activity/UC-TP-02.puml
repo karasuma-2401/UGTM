@@ -1,0 +1,21 @@
+@startuml
+title UC-TP-02 — Gửi và thẩm định đề tài
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:GVHD gửi đề tài để thẩm định;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Khoa mở hàng đợi Submitted;
+:Khoa chọn duyệt, yêu cầu sửa hoặc từ chối;
+:Hệ thống lưu trạng thái và phản hồi;
+:Đề tài Approved, NeedRevision hoặc Rejected;
+else (Chưa)
+:Quyết định cần sửa hoặc từ chối thiếu lý do bị\nchặn;
+endif
+stop
+@enduml

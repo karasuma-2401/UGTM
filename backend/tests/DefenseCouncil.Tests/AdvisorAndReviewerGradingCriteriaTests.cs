@@ -14,6 +14,7 @@ using UGTM.Modules.DefenseCouncil.Domain.Repositories;
 using UGTM.Modules.Identity.Contracts.Authorization;
 using UGTM.Modules.Identity.Contracts.ReviewerAssignments;
 using UGTM.Modules.ThesisManagement.Contracts.AdvisorEvaluations;
+using UGTM.Modules.ThesisManagement.Contracts.DefenseCouncils;
 using UGTM.Modules.ThesisManagement.Contracts.ReviewerEvaluations;
 using UGTM.Modules.TopicCatalog.Contracts.AdvisorAssignments;
 using UGTM.Modules.TopicCatalog.Contracts.ReviewerAssignments;
@@ -30,6 +31,7 @@ public sealed class AdvisorAndReviewerGradingCriteriaTests
     private readonly Guid _advisorId = Guid.NewGuid();
     private readonly Guid _reviewerId = Guid.NewGuid();
     private readonly Guid _assignmentId = Guid.NewGuid();
+    private readonly FakeDefenseGroupContract _defenseGroupContract = new();
     private const string Checksum = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
     private readonly Guid _crit1Id = Guid.NewGuid();
@@ -481,6 +483,7 @@ public sealed class AdvisorAndReviewerGradingCriteriaTests
         repo.CriteriaList.AddRange(_criteria);
         var student1Id = Guid.NewGuid();
         var student2Id = Guid.NewGuid();
+        SeedConfirmedStudents(student1Id, student2Id);
 
         var handler = CreateAdvisorHandler(repo);
         var command = new SaveAdvisorEvaluationCommand(
@@ -518,6 +521,7 @@ public sealed class AdvisorAndReviewerGradingCriteriaTests
         var repo = new FakeAdvisorEvaluationRepo();
         repo.CriteriaList.AddRange(_criteria);
         var student1Id = Guid.NewGuid();
+        SeedConfirmedStudents(student1Id);
 
         var handler = CreateAdvisorHandler(repo);
         var command = new SaveAdvisorEvaluationCommand(
@@ -551,6 +555,7 @@ public sealed class AdvisorAndReviewerGradingCriteriaTests
         repo.CriteriaList.AddRange(_criteria);
         var student1Id = Guid.NewGuid();
         var student2Id = Guid.NewGuid();
+        SeedConfirmedStudents(student1Id, student2Id);
 
         var handler = CreateReviewerHandler(repo);
         var command = new SaveReviewerEvaluationCommand(
@@ -584,6 +589,182 @@ public sealed class AdvisorAndReviewerGradingCriteriaTests
         Assert.Equal(7.0m, result.Value.Evaluation.StudentScores.Single(s => s.StudentId == student2Id).Score);
     }
 
+    [Fact]
+    public async Task SaveAdvisorEvaluation_Submit_MissingConfirmedStudent_ReturnsMissingGroupStudentScores()
+    {
+        var repo = new FakeAdvisorEvaluationRepo();
+        repo.CriteriaList.AddRange(_criteria);
+        var student1Id = Guid.NewGuid();
+        var student2Id = Guid.NewGuid();
+        SeedConfirmedStudents(student1Id, student2Id);
+
+        var result = await CreateAdvisorHandler(repo).HandleAsync(new SaveAdvisorEvaluationCommand(
+            _finalReportId,
+            1,
+            null,
+            null,
+            "Hoàn thành",
+            Guid.NewGuid(),
+            StudentScores:
+            [
+                new StudentCriterionScoresInputDto(student1Id, [
+                    new CriterionScoreInputDto(_crit1Id, 5.0m),
+                    new CriterionScoreInputDto(_crit2Id, 3.0m)
+                ])
+            ],
+            Action: "Submit"));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("AdvisorEvaluation.MissingGroupStudentScores", result.Error.Code);
+    }
+
+    [Theory]
+    [InlineData("SaveDraft", true)]
+    [InlineData("Submit", false)]
+    public async Task SaveAdvisorEvaluation_OutsiderOrUnconfirmedStudent_ReturnsStudentNotInGroup(string action, bool pendingMember)
+    {
+        var repo = new FakeAdvisorEvaluationRepo();
+        repo.CriteriaList.AddRange(_criteria);
+        var confirmedStudentId = Guid.NewGuid();
+        var badStudentId = Guid.NewGuid();
+        _defenseGroupContract.Groups[_groupId] = new DefenseGroupSnapshotContractDto(
+            _groupId,
+            _topicId,
+            _batchId,
+            "FinalReportSubmitted",
+            DateTime.UtcNow,
+            [
+                new DefenseGroupMemberContractDto(confirmedStudentId, _batchId, "Confirmed"),
+                new DefenseGroupMemberContractDto(badStudentId, _batchId, pendingMember ? "Pending" : "Rejected")
+            ]);
+
+        var targetStudentId = pendingMember ? badStudentId : Guid.NewGuid();
+        var result = await CreateAdvisorHandler(repo).HandleAsync(new SaveAdvisorEvaluationCommand(
+            _finalReportId,
+            1,
+            null,
+            null,
+            action == "Submit" ? "Hoàn thành" : null,
+            Guid.NewGuid(),
+            StudentScores:
+            [
+                new StudentCriterionScoresInputDto(confirmedStudentId, [
+                    new CriterionScoreInputDto(_crit1Id, 5.0m),
+                    new CriterionScoreInputDto(_crit2Id, 3.0m)
+                ]),
+                new StudentCriterionScoresInputDto(targetStudentId, [
+                    new CriterionScoreInputDto(_crit1Id, 4.0m),
+                    new CriterionScoreInputDto(_crit2Id, 3.0m)
+                ])
+            ],
+            Action: action));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("AdvisorEvaluation.StudentNotInGroup", result.Error.Code);
+    }
+
+    [Fact]
+    public async Task SaveReviewerEvaluation_Submit_MissingConfirmedStudent_ReturnsMissingGroupStudentScores()
+    {
+        var repo = new FakeReviewerEvaluationRepo();
+        repo.CriteriaList.AddRange(_criteria);
+        var student1Id = Guid.NewGuid();
+        var student2Id = Guid.NewGuid();
+        SeedConfirmedStudents(student1Id, student2Id);
+
+        var result = await CreateReviewerHandler(repo).HandleAsync(new SaveReviewerEvaluationCommand(
+            _assignmentId,
+            ReviewerEvaluationAction.Submit,
+            1,
+            null,
+            null,
+            "Góp ý",
+            DefenseApprovalStatus.Approved,
+            Guid.NewGuid(),
+            StudentScores:
+            [
+                new StudentCriterionScoresInputDto(student1Id, [
+                    new CriterionScoreInputDto(_crit1Id, 5.0m),
+                    new CriterionScoreInputDto(_crit2Id, 3.0m)
+                ])
+            ]));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("ReviewerEvaluation.MissingGroupStudentScores", result.Error.Code);
+    }
+
+    [Theory]
+    [InlineData(ReviewerEvaluationAction.SaveDraft, true)]
+    [InlineData(ReviewerEvaluationAction.Submit, false)]
+    public async Task SaveReviewerEvaluation_OutsiderOrUnconfirmedStudent_ReturnsStudentNotInGroup(ReviewerEvaluationAction action, bool pendingMember)
+    {
+        var repo = new FakeReviewerEvaluationRepo();
+        repo.CriteriaList.AddRange(_criteria);
+        var confirmedStudentId = Guid.NewGuid();
+        var badStudentId = Guid.NewGuid();
+        _defenseGroupContract.Groups[_groupId] = new DefenseGroupSnapshotContractDto(
+            _groupId,
+            _topicId,
+            _batchId,
+            "FinalReportSubmitted",
+            DateTime.UtcNow,
+            [
+                new DefenseGroupMemberContractDto(confirmedStudentId, _batchId, "Confirmed"),
+                new DefenseGroupMemberContractDto(badStudentId, _batchId, pendingMember ? "Pending" : "Rejected")
+            ]);
+
+        var targetStudentId = pendingMember ? badStudentId : Guid.NewGuid();
+        var result = await CreateReviewerHandler(repo).HandleAsync(new SaveReviewerEvaluationCommand(
+            _assignmentId,
+            action,
+            1,
+            null,
+            null,
+            action == ReviewerEvaluationAction.Submit ? "Góp ý" : null,
+            action == ReviewerEvaluationAction.Submit ? DefenseApprovalStatus.Approved : null,
+            Guid.NewGuid(),
+            StudentScores:
+            [
+                new StudentCriterionScoresInputDto(confirmedStudentId, [
+                    new CriterionScoreInputDto(_crit1Id, 5.0m),
+                    new CriterionScoreInputDto(_crit2Id, 3.0m)
+                ]),
+                new StudentCriterionScoresInputDto(targetStudentId, [
+                    new CriterionScoreInputDto(_crit1Id, 4.0m),
+                    new CriterionScoreInputDto(_crit2Id, 3.0m)
+                ])
+            ]));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("ReviewerEvaluation.StudentNotInGroup", result.Error.Code);
+    }
+
+    [Fact]
+    public async Task SaveReviewerEvaluation_Submit_GroupLevelMode_SucceedsEvenWithMultiMemberGroup()
+    {
+        var repo = new FakeReviewerEvaluationRepo();
+        repo.CriteriaList.AddRange(_criteria);
+        SeedConfirmedStudents(Guid.NewGuid(), Guid.NewGuid());
+
+        var result = await CreateReviewerHandler(repo).HandleAsync(new SaveReviewerEvaluationCommand(
+            _assignmentId,
+            ReviewerEvaluationAction.Submit,
+            1,
+            null,
+            null,
+            "Chấm chung cả nhóm",
+            DefenseApprovalStatus.Approved,
+            Guid.NewGuid(),
+            Details:
+            [
+                new CriterionScoreInputDto(_crit1Id, 5.0m),
+                new CriterionScoreInputDto(_crit2Id, 3.5m)
+            ]));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(8.5m, result.Value.Evaluation.Score);
+    }
+
     // =========================================================================
     // Test Helpers & Fakes
     // =========================================================================
@@ -607,7 +788,8 @@ public sealed class AdvisorAndReviewerGradingCriteriaTests
         var currentUser = new FakeCurrentUser { UserId = _advisorId, IsAuthenticated = true, Roles = new HashSet<string> { "Lecturer" } };
 
         return new SaveAdvisorEvaluationHandler(
-            repo, idempotencyRepo, workflow, assignmentContract, coordinator, auditOutbox, currentUser, TimeProvider.System);
+            repo, idempotencyRepo, workflow, assignmentContract, coordinator, auditOutbox, currentUser, TimeProvider.System,
+            defenseGroupContract: _defenseGroupContract);
     }
 
     private SaveReviewerEvaluationHandler CreateReviewerHandler(FakeReviewerEvaluationRepo repo)
@@ -631,7 +813,19 @@ public sealed class AdvisorAndReviewerGradingCriteriaTests
         var audit = new ReviewerEvaluationAudit(new FakeDefenseCouncilAuditOutbox(), currentUser);
 
         return new SaveReviewerEvaluationHandler(
-            workflow, coordinator, assignmentRepo, repo, receipts, batches, auth, audit, currentUser, TimeProvider.System);
+            workflow, coordinator, assignmentRepo, repo, receipts, batches, auth, audit, currentUser, TimeProvider.System,
+            defenseGroupContract: _defenseGroupContract);
+    }
+
+    private void SeedConfirmedStudents(params Guid[] studentIds)
+    {
+        _defenseGroupContract.Groups[_groupId] = new DefenseGroupSnapshotContractDto(
+            _groupId,
+            _topicId,
+            _batchId,
+            "FinalReportSubmitted",
+            DateTime.UtcNow,
+            studentIds.Select(id => new DefenseGroupMemberContractDto(id, _batchId, "Confirmed")).ToList());
     }
 
     private static void Set(object target, string property, object? value)

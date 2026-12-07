@@ -1,0 +1,25 @@
+@startuml
+title UC-ID-10 — Tra cứu và xuất nhật ký kiểm toán
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Quản trị viên" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Tra cứu và xuất nhật ký kiểm toán
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Ngày đảo ngược bị chặn
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Chọn bộ lọc
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Đọc danh sách và thống kê
+Actor -> UI: Mở sự kiện để đối chiếu chi tiết
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Xuất CSV theo cùng bộ lọc
+System --> UI: Có tập bằng chứng và CSV tương ứng
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

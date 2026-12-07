@@ -1,9 +1,13 @@
+using System.Globalization;
 using UGTM.BuildingBlocks.Application.Caching;
+using UGTM.Modules.AcademicPeriods.Contracts.ScoreSummaries;
 using UGTM.Modules.DefenseCouncil.Application.AcademicResults.Dtos;
 using UGTM.Modules.DefenseCouncil.Application.Common;
+using UGTM.Modules.DefenseCouncil.Application.Grading;
 using UGTM.Modules.DefenseCouncil.Application.ScoreSummaries;
 using UGTM.Modules.DefenseCouncil.Domain.Entities;
 using UGTM.Modules.DefenseCouncil.Domain.Enums;
+using UGTM.Modules.DefenseCouncil.Domain.Grading;
 using UGTM.Modules.DefenseCouncil.Domain.Repositories;
 using UGTM.Modules.Identity.Contracts.Users;
 using UGTM.Modules.ThesisManagement.Contracts.DefenseCouncils;
@@ -25,7 +29,8 @@ public sealed class AcademicResultsWorkspaceLoader(
     ICouncilRepository councilRepository,
     IScoreSummaryStore scoreSummaryStore,
     IFinalSubmissionArchiveProofContract archiveProofContract,
-    ICacheService? cache = null)
+    ICacheService? cache = null,
+    IScoreSummaryConfigurationReader? scoreConfigReader = null)
 {
     private const string DefaultFacultyName = "Khoa CNTT";
 
@@ -148,12 +153,17 @@ public sealed class AcademicResultsWorkspaceLoader(
             ? await councilRepository.GetActiveReviewerIdsByGroupIdsAsync(allGroupIds, ct)
             : new Dictionary<Guid, Guid>();
 
+        ScoreSummaryConfigurationDto? activeConfig = null;
         if (normalizedPhase == "Final")
         {
             scoreFacts = await scoreSummaryStore.FactsAsync(allGroupIds, false, ct);
             scoreHistories = await scoreSummaryStore.HistoriesAsync(allGroupIds, ct);
             var proofs = await archiveProofContract.GetManyArchiveProofsAsync(allGroupIds, ct);
             archiveProofs = proofs.ToDictionary(p => p.GroupId);
+            if (scoreConfigReader is not null)
+            {
+                activeConfig = await scoreConfigReader.GetAsync(batchId, ct);
+            }
         }
 
         // Thu thập userIds cần đọc tên & mã
@@ -258,6 +268,7 @@ public sealed class AcademicResultsWorkspaceLoader(
                     facts,
                     history,
                     archiveProof,
+                    activeConfig,
                     students,
                     studentNames,
                     studentCodes,
@@ -473,6 +484,7 @@ public sealed class AcademicResultsWorkspaceLoader(
         ScoreFacts? facts,
         ScoreHistory? history,
         FinalSubmissionArchiveProofContractDto? archiveProof,
+        ScoreSummaryConfigurationDto? activeConfig,
         IReadOnlyList<AcademicResultStudentDto> students,
         IReadOnlyList<string> studentNames,
         IReadOnlyList<string> studentCodes,
@@ -498,7 +510,7 @@ public sealed class AcademicResultsWorkspaceLoader(
             .ToList() ?? [];
 
         decimal? councilScore = validCouncilScores.Count > 0
-            ? Math.Round(validCouncilScores.Average(), 2)
+            ? Math.Round(validCouncilScores.Average(), 2, MidpointRounding.AwayFromZero)
             : null;
 
         var minute = facts?.Minutes.FirstOrDefault();
@@ -655,11 +667,52 @@ public sealed class AcademicResultsWorkspaceLoader(
             detailLabel,
             finalScore);
 
+        var activeRevisionId = history?.Summary.PublishedRevisionId ?? history?.Summary.ActiveRevisionId;
+        var activeRevision = activeRevisionId.HasValue
+            ? history!.Revisions.SingleOrDefault(r => r.Id == activeRevisionId.Value)
+            : history?.Revisions.OrderByDescending(r => r.RevisionNo).FirstOrDefault();
+        var revisionComponents = activeRevision is not null && history is not null
+            ? history.Components.Where(c => c.RevisionId == activeRevision.Id).ToArray()
+            : Array.Empty<ScoreSummaryComponent>();
+        var reviewerInCouncil = council?.Members.Any(m => m.UserId == reviewerId) == true;
+        var formulaSnapshot = ResolveFormulaSnapshot(activeRevision, activeConfig, reviewerInCouncil);
+
         var enrichedStudents = students.Select(s =>
         {
-            var stuAdv = ResolveStudentEvaluationScore(advisorEval?.Id, s.StudentId, facts) ?? advisorScore;
-            var stuRev = ResolveStudentEvaluationScore(reviewerEval?.Id, s.StudentId, facts) ?? reviewerScore;
-            decimal? stuCouncil = councilScore;
+            if (activeRevision is not null && revisionComponents.Length > 0)
+            {
+                var resolved = StudentScoreCalculationHelper.Resolve(activeRevision, revisionComponents, facts, s.StudentId);
+                var stuAdv = resolved.Components.FirstOrDefault(c => c.Source == "Advisor")?.Score;
+                var stuRev = resolved.Components.FirstOrDefault(c => c.Source == "Reviewer")?.Score;
+                decimal? stuCouncil = null;
+                var councilAvgComp = resolved.Components.FirstOrDefault(c => c.Source == "CouncilAverage");
+                if (councilAvgComp is not null)
+                {
+                    stuCouncil = councilAvgComp.Score;
+                }
+                else
+                {
+                    var councilComps = resolved.Components
+                        .Where(c => c.Source.StartsWith("Council", StringComparison.Ordinal))
+                        .ToList();
+                    if (councilComps.Count > 0)
+                    {
+                        stuCouncil = Math.Round(councilComps.Average(c => c.Score), 2, MidpointRounding.AwayFromZero);
+                    }
+                }
+
+                return s with
+                {
+                    AdvisorScore = stuAdv,
+                    ReviewerScore = stuRev,
+                    CouncilScore = stuCouncil,
+                    FinalScore = resolved.FinalScore
+                };
+            }
+
+            var fallbackAdv = ResolveStudentEvaluationScore(advisorEval?.Id, s.StudentId, facts) ?? advisorScore;
+            var fallbackRev = ResolveStudentEvaluationScore(reviewerEval?.Id, s.StudentId, facts) ?? reviewerScore;
+            decimal? fallbackCouncil = councilScore;
             if (facts is not null)
             {
                 var stuCouncilScores = facts.Scores
@@ -668,25 +721,22 @@ public sealed class AcademicResultsWorkspaceLoader(
                     .ToList();
                 if (stuCouncilScores.Count > 0)
                 {
-                    stuCouncil = Math.Round(stuCouncilScores.Average(), 2);
+                    fallbackCouncil = Math.Round(stuCouncilScores.Average(), 2, MidpointRounding.AwayFromZero);
                 }
             }
 
-            decimal? stuFinal = finalScore;
-            if (facts is not null && facts.Details.Any(d => d.StudentId == s.StudentId))
+            decimal? fallbackFinal = finalScore;
+            if (activeConfig is { IsValid: true } && facts is not null && facts.Details.Any(d => d.StudentId == s.StudentId))
             {
-                if (stuAdv.HasValue && stuRev.HasValue && stuCouncil.HasValue)
-                {
-                    stuFinal = Math.Round(stuAdv.Value * 0.20m + stuRev.Value * 0.20m + stuCouncil.Value * 0.60m, 2, MidpointRounding.AwayFromZero);
-                }
+                fallbackFinal = TryCalculateConfiguredStudentScore(activeConfig, reviewerInCouncil, facts, council, s.StudentId) ?? finalScore;
             }
 
             return s with
             {
-                AdvisorScore = stuAdv,
-                ReviewerScore = stuRev,
-                CouncilScore = stuCouncil,
-                FinalScore = stuFinal
+                AdvisorScore = fallbackAdv,
+                ReviewerScore = fallbackRev,
+                CouncilScore = fallbackCouncil,
+                FinalScore = fallbackFinal
             };
         }).ToList();
 
@@ -712,7 +762,7 @@ public sealed class AcademicResultsWorkspaceLoader(
             reviewerScore,
             councilScore,
             finalScore,
-            FormulaSnapshot: "20% GVHD + 20% GVPB + 60% Hội đồng",
+            FormulaSnapshot: formulaSnapshot,
             archiveStatus,
             archiveStatusLabel,
             publicationStatus,
@@ -751,6 +801,90 @@ public sealed class AcademicResultsWorkspaceLoader(
                 statusLabel)];
 
         return new AcademicResultComputedRow(listItem, detail, exportRows);
+    }
+
+    private static string? ResolveFormulaSnapshot(
+        ScoreSummaryRevision? activeRevision,
+        ScoreSummaryConfigurationDto? activeConfig,
+        bool reviewerInCouncil)
+    {
+        if (activeRevision is not null)
+        {
+            return activeRevision.CalculationFormula;
+        }
+
+        if (activeConfig is { IsValid: true })
+        {
+            var applicable = activeConfig.Components
+                .Where(c => ConfiguredGradeComponents.Applies(c, reviewerInCouncil) && c.Weight > 0)
+                .OrderBy(c => c.OrderIndex)
+                .ThenBy(c => c.Id)
+                .Select(c => $"{c.Weight.ToString("G29", CultureInfo.InvariantCulture)}% {c.Name}")
+                .ToArray();
+
+            if (applicable.Length > 0)
+            {
+                return string.Join(" + ", applicable);
+            }
+        }
+
+        return null;
+    }
+
+    private static decimal? TryCalculateConfiguredStudentScore(
+        ScoreSummaryConfigurationDto config,
+        bool reviewerInCouncil,
+        ScoreFacts facts,
+        Council? council,
+        Guid studentId)
+    {
+        var sources = new List<ConfiguredGradeSource>();
+        foreach (var advisor in facts.Advisors)
+        {
+            var score = ResolveStudentEvaluationScore(advisor.Id, studentId, facts) ?? advisor.Score;
+            sources.Add(new ConfiguredGradeSource(advisor.Id, "Advisor", score, advisor.IsIgnoredInCalculation, advisor.ExclusionReason));
+        }
+
+        foreach (var reviewer in facts.Evaluations)
+        {
+            if (!reviewer.Score.HasValue)
+            {
+                continue;
+            }
+
+            var score = ResolveStudentEvaluationScore(reviewer.Id, studentId, facts) ?? reviewer.Score.Value;
+            sources.Add(new ConfiguredGradeSource(reviewer.Id, "Reviewer", score, reviewer.IsIgnoredInCalculation, reviewer.ExclusionReason));
+        }
+
+        foreach (var cs in facts.Scores)
+        {
+            var role = council?.Members.FirstOrDefault(m => m.Id == cs.CouncilMemberId)?.RoleInCouncil;
+            var sourceType = role switch
+            {
+                CouncilMemberRole.Chairman => "CouncilChairman",
+                CouncilMemberRole.Secretary => "CouncilSecretary",
+                _ => "CouncilMember"
+            };
+            var score = ResolveStudentEvaluationScore(cs.Id, studentId, facts) ?? cs.Score;
+            sources.Add(new ConfiguredGradeSource(cs.Id, sourceType, score, cs.IsIgnoredInCalculation, cs.ExclusionReason));
+        }
+
+        var resolved = ConfiguredGradeComponents.Resolve(config, reviewerInCouncil, sources);
+        if (resolved.IsFailure || !resolved.Value.Components.Any(c => !c.IsIgnoredInCalculation && c.Weight > 0))
+        {
+            return null;
+        }
+
+        try
+        {
+            var calc = new ThesisGradeCalculator().Calculate(
+                resolved.Value.Components.Select(c => new GradeContribution(c.ComponentCode, c.Score, c.Weight, c.IsIgnoredInCalculation)));
+            return decimal.Round(calc.FinalScore, 2, MidpointRounding.AwayFromZero);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or OverflowException)
+        {
+            return null;
+        }
     }
 
     private static decimal? ResolveStudentEvaluationScore(Guid? evaluationId, Guid studentId, ScoreFacts? facts)

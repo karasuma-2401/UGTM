@@ -1,0 +1,21 @@
+@startuml
+title UC-AI-03 — Đọc kho nguồn và bằng chứng đối chiếu
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Tra nguồn trong corpus;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Mở báo cáo của lần scan;
+:Đọc vị trí đoạn khớp, ngữ cảnh trích dẫn và tín\nhiệu mô hình;
+:Dùng bằng chứng để hỗ trợ thẩm định của người có\nthẩm quyền;
+:Có bằng chứng theo đoạn và trạng thái kho nguồn;
+else (Chưa)
+:Job chưa hoàn tất chưa có báo cáo cuối;
+endif
+stop
+@enduml

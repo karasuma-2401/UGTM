@@ -1,0 +1,129 @@
+@startuml
+title UGTM — Phân công phản biện, phiếu và tiêu chí
+left to right direction
+hide circle
+hide empty methods
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam titleFontSize 19
+skinparam titleFontColor #0F172A
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam linetype polyline
+skinparam nodesep 35
+skinparam ranksep 60
+skinparam padding 4
+skinparam ArrowColor #64748B
+skinparam ArrowFontSize 10
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #94A3B8
+  FontColor #0F172A
+  FontSize 13
+}
+entity "<b>advisor_evaluation</b>\n<size:10>councils</size>" as councils_advisor_evaluation #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} decision_by : uuid <<FK, NULL>>
+    {field} evaluated_by : uuid <<FK, NULL>>
+    {field} final_report_id : uuid <<FK, NULL>>
+    {field} group_id : uuid <<FK>>
+    {field} submission_file_id : uuid <<FK, NULL>>
+    {field} allows_reviewer_assignment : bool <<NULL>>
+    {field} comment : text <<NULL>>
+    {field} decision_at : timestamptz <<NULL>>
+    {field} evaluated_at : timestamptz
+    {field} exclusion_reason : text <<NULL>>
+    {field} is_ignored_in_calculation : bool
+    {field} is_legacy : bool
+    {field} rejection_reason : text <<NULL>>
+    {field} report_version_no : integer <<NULL>>
+    {field} score : numeric(4,2)
+    {field} submission_checksum_sha256 : varchar(64) <<NULL>>
+    {field} xmin : xid
+}
+entity "<b>reviewer_assignment</b>\n<size:10>councils</size>" as councils_reviewer_assignment #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} assigned_by : uuid <<FK>>
+    {field} group_id : uuid <<FK>>
+    {field} reviewer_id : uuid <<FK>>
+    {field} advisor_evaluation_id : uuid <<NULL>>
+    {field} advisor_id_at_assignment : uuid <<NULL>>
+    {field} assigned_at : timestamptz
+    {field} assignment_order : integer
+    {field} cancellation_reason : text <<NULL>>
+    {field} cancelled_at : timestamptz <<NULL>>
+    {field} cancelled_by : uuid <<NULL>>
+    {field} final_report_id : uuid <<NULL>>
+    {field} is_active : bool
+    {field} is_legacy : bool
+    {field} report_version_no : integer <<NULL>>
+    {field} submission_checksum_sha256 : varchar(64) <<NULL>>
+    {field} submission_file_id : uuid <<NULL>>
+    {field} xmin : xid
+}
+entity "<b>reviewer_evaluation</b>\n<size:10>councils</size>" as councils_reviewer_evaluation #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} assignment_id : uuid <<FK>>
+    {field} comment : text <<NULL>>
+    {field} created_at_utc : timestamptz <<NULL>>
+    {field} created_by : uuid <<NULL>>
+    {field} defense_approval : varchar(50) <<NULL>>
+    {field} evaluated_at : timestamptz
+    {field} evaluated_by : uuid <<NULL>>
+    {field} exclusion_reason : text <<NULL>>
+    {field} is_ignored_in_calculation : bool
+    {field} is_legacy : bool
+    {field} is_visible_to_student : bool
+    {field} revision_feedback : text <<NULL>>
+    {field} score : numeric(4,2) <<NULL>>
+    {field} status : varchar(50) <<NULL>>
+    {field} submitted_at_utc : timestamptz <<NULL>>
+    {field} submitted_by : uuid <<NULL>>
+    {field} xmin : xid
+}
+entity "<b>evaluation_detail</b>\n<size:10>councils</size>" as councils_evaluation_detail #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} criteria_id : uuid <<FK>>
+    {field} evaluation_id : uuid
+    {field} score : numeric(4,2)
+    {field} student_id : uuid <<NULL>>
+}
+entity "<b>grading_criteria</b>\n<size:10>councils</size>" as councils_grading_criteria #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} batch_id : uuid <<FK>>
+    {field} criteria_code : varchar(20)
+    {field} criteria_name : varchar(250)
+    {field} elo : varchar(100) <<NULL>>
+    {field} max_score : numeric(4,2)
+    {field} order_index : integer
+    {field} section_code : varchar(20) <<NULL>>
+    {field} section_name : varchar(250) <<NULL>>
+    {field} section_order : integer <<NULL>>
+}
+entity "<b>user</b>\n<size:10>identity · tham chiếu</size>" as identity_user [[identity-accounts.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+entity "<b>final_report</b>\n<size:10>thesis · tham chiếu</size>" as thesis_final_report [[thesis-final-report.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+entity "<b>student_group</b>\n<size:10>thesis · tham chiếu</size>" as thesis_student_group [[thesis-registration.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+entity "<b>submission_file</b>\n<size:10>thesis · tham chiếu</size>" as thesis_submission_file [[thesis-files.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+entity "<b>kltn_batch</b>\n<size:10>academic · tham chiếu</size>" as academic_kltn_batch [[academic.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+identity_user |o--o{ councils_advisor_evaluation : decision_by
+identity_user |o--o{ councils_advisor_evaluation : evaluated_by
+thesis_final_report |o--o{ councils_advisor_evaluation : final_report_id
+thesis_student_group ||--o| councils_advisor_evaluation : group_id
+thesis_submission_file |o--o{ councils_advisor_evaluation : submission_file_id
+councils_grading_criteria ||--o{ councils_evaluation_detail : criteria_id
+academic_kltn_batch ||--o{ councils_grading_criteria : batch_id
+identity_user ||--o{ councils_reviewer_assignment : assigned_by
+thesis_student_group ||--o{ councils_reviewer_assignment : group_id
+identity_user ||--o{ councils_reviewer_assignment : reviewer_id
+councils_reviewer_assignment ||--o| councils_reviewer_evaluation : assignment_id
+@enduml

@@ -1,0 +1,26 @@
+@startuml
+title UC-RS-06 — Tra cứu và xuất báo cáo kết quả
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Phòng Đào tạo" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Tra cứu và xuất báo cáo kết quả
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Thiếu quyền xuất bị từ chối
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Chọn đợt và bộ lọc
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Xem danh sách, giữa kỳ và cuối kỳ
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+Actor -> UI: Mở chi tiết nhóm để đọc nguồn kết quả
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Xuất báo cáo theo định dạng và phạm vi quyền
+System --> UI: Có báo cáo đúng phạm vi lọc
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

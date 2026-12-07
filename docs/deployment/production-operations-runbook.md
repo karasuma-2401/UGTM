@@ -136,6 +136,12 @@ $env:UGTM_PYTHON = 'C:\Projects\UGTM-Plagiarism-AI\.venv\Scripts\python.exe'
 
 State machine Bash cần Linux (CI hoặc container tạm). Test dùng Docker/network giả lập, không truy cập Neon/MinIO/Modal thật. Kiểm tra thêm actionlint, shellcheck, backend build/schema preflight và AI unit tests. Việc test local không thay thế một lần chạy GitHub/Vercel/Azure thật sau khi cấu hình secrets và merge được duyệt.
 
+## Đối soát thư mời nhóm và tệp nộp
+
+Khi thư mời tham gia nhóm chưa đến, kiểm tra bản ghi trong `thesis.topic_registration_email`, partition của worker và Data Protection key ring của môi trường. Worker cần đúng key ring để đọc nội dung chờ gửi. Thời hạn phản hồi lời mời được tính từ lần gửi thành công. [Bộ gửi thư mời](../../backend/Modules/ThesisManagement/Infrastructure/Notifications/TopicRegistrationEmailDispatcher.cs)
+
+Khi bản nộp lỗi nhưng tệp vẫn còn trong kho, đối chiếu bản ghi `thesis.submission_upload_attempt`, trạng thái `CleanupPending` hoặc `Cleaning` và nhật ký worker trước khi xử lý object. [Vòng đời tệp nộp](../../backend/Modules/ThesisManagement/Infrastructure/Storage/ThesisUploadLifecycle.cs)
+
 ## Nguồn kỹ thuật
 
 - [GitHub hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)

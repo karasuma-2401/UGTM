@@ -1,0 +1,20 @@
+@startuml
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+title UC-ID-11 — Quản trị phiên người dùng
+start
+:Chọn tài khoản đích;
+if (Có quyền và tài khoản tồn tại?) then (Có)
+  :Đọc phiên còn hiệu lực;
+  :Chọn một phiên hoặc toàn bộ;
+  if (Phiên đúng phạm vi?) then (Có)
+    :Thu hồi và ghi nhật ký;
+    :Trả số phiên đã xử lý;
+  else (Chưa)
+    :Trả lỗi phạm vi phiên;
+  endif
+else (Chưa)
+  :Trả lỗi tài khoản hoặc quyền;
+endif
+stop
+@enduml

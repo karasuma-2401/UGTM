@@ -1,0 +1,21 @@
+@startuml
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+title UC-ID-11 — Quản trị phiên người dùng
+actor "Người quản trị có quyền" as A
+boundary "Kênh quản trị" as U
+control "UGTM" as S
+A -> U: Chọn tài khoản đích
+U -> S: Tra phiên theo UserId
+S -> S: Kiểm tra identity.sessions.revoke và tài khoản
+S --> U: Phiên còn hiệu lực
+A -> U: Chọn thu hồi một hoặc tất cả
+U -> S: UserId và phạm vi thu hồi
+alt Tài khoản và phiên hợp lệ
+S -> S: Thu hồi và ghi nhật ký
+S --> U: Số phiên đã thu hồi
+else Sai phạm vi hoặc không đủ quyền
+S --> U: Phản hồi nguyên nhân
+end
+U --> A: Kết quả
+@enduml

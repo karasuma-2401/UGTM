@@ -1,0 +1,26 @@
+@startuml
+title UC-CO-05 — Tra lịch bảo vệ
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Sinh viên" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Tra lịch bảo vệ
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Chưa được xếp trả trạng thái chưa có lịch
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Mở thông tin lịch từ công việc của mình
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Xác định Hội đồng và phạm vi
+Actor -> UI: Đọc phòng, ca, nhóm và thành viên
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+Actor -> UI: Đối chiếu lịch trước buổi bảo vệ
+UI -> System: Thông tin hoặc lựa chọn ở bước 4
+System --> UI: Người tham gia biết lịch liên quan
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

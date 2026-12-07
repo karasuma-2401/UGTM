@@ -1,0 +1,25 @@
+@startuml
+title UC-FN-06 — Nộp bản sửa sau phản biện
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Sinh viên" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Nộp bản sửa sau phản biện
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Bản sửa ngoài hạn hoặc sai trạng thái bị chặn
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Đọc góp ý được chia sẻ
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Kiểm tra quyền nộp bản sửa
+Actor -> UI: Gửi tệp cập nhật theo loại Revised
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Lưu lịch sử bản sửa để Hội đồng đọc theo quyền
+System --> UI: Có bản sửa phân biệt với bản gốc dùng phản biện
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

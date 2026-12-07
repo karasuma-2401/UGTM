@@ -14,6 +14,7 @@ import { TableSkeleton } from '@/components/ui/table-skeleton';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 
 import {
+  AdminResetPasswordDialog,
   UserFormDialog,
   StudentImportDialog,
   UsersTable,
@@ -21,7 +22,7 @@ import {
   UserFilterBar,
 } from '../components/users';
 import { getUserErrorMessage } from '../services/userApi';
-import { useUsers } from '../hooks';
+import { canResetUserPassword, useUsers } from '../hooks';
 import type { AccountGroup } from '../types/user.types';
 
 interface UsersPageProps {
@@ -31,7 +32,7 @@ interface UsersPageProps {
 export function UsersPage({ accountGroup }: UsersPageProps) {
   const queryClient = useQueryClient();
   const { permissions, filters, data, modals, actions } = useUsers(accountGroup);
-  const { isStudent, canManage, canImport, currentUserId } = permissions;
+  const { isStudent, canManage, canImport, isAdmin, currentUserId } = permissions;
 
   const users = data.data;
   const selectedUser = users?.items.find((item) => item.id === modals.selectedRowId) ?? null;
@@ -86,6 +87,12 @@ export function UsersPage({ accountGroup }: UsersPageProps) {
           error={
             actions.saveMutation.error ? getUserErrorMessage(actions.saveMutation.error) : null
           }
+          canResetPassword={
+            modals.editingUser
+              ? canResetUserPassword(modals.editingUser, currentUserId, isAdmin)
+              : false
+          }
+          onResetPassword={actions.handleOpenResetPassword}
           onClose={() => modals.setIsFormOpen(false)}
           onSave={(values) => {
             actions.saveMutation.mutate({
@@ -93,6 +100,22 @@ export function UsersPage({ accountGroup }: UsersPageProps) {
               values,
             });
           }}
+        />
+      )}
+
+      {actions.resetPasswordUser && canManage && (
+        <AdminResetPasswordDialog
+          key={actions.resetPasswordUser.id}
+          user={actions.resetPasswordUser}
+          isSubmitting={actions.resetPasswordMutation.isPending}
+          error={
+            actions.resetPasswordMutation.error
+              ? getUserErrorMessage(actions.resetPasswordMutation.error)
+              : null
+          }
+          result={actions.resetPasswordResult}
+          onSubmit={actions.handleSubmitResetPassword}
+          onClose={actions.handleCloseResetPassword}
         />
       )}
 
@@ -281,6 +304,7 @@ export function UsersPage({ accountGroup }: UsersPageProps) {
               pageSize={users.pageSize}
               currentUserId={currentUserId}
               canManage={canManage}
+              isAdmin={isAdmin}
               isChangingStatus={isBusy}
               onEdit={actions.handleOpenForm}
               selectedRowId={modals.selectedRowId}
@@ -292,6 +316,7 @@ export function UsersPage({ accountGroup }: UsersPageProps) {
               }}
               onChangeStatus={actions.handleChangeStatus}
               onResendActivation={actions.handleResendActivation}
+              onResetPassword={actions.handleOpenResetPassword}
             />
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center text-sm text-ink-muted">

@@ -1,0 +1,43 @@
+@startuml
+!include <C4/C4_Component>
+LAYOUT_LEFT_RIGHT()
+skinparam defaultFontName Segoe UI
+skinparam defaultFontSize 14
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam nodesep 35
+skinparam ranksep 65
+title UGTM · C3 — Component\nRanh giới bên trong container Backend nghiệp vụ
+
+Container(web, "Web UGTM", "React / TypeScript", "Gọi endpoint nghiệp vụ.")
+Container_Boundary(api, "Backend nghiệp vụ · Một ASP.NET Core host") {
+  Component(http, "HTTP pipeline và composition root", "ASP.NET Core", "Ghép module, xác thực phiên,\nphân quyền và xử lý lỗi.")
+  Component(identity, "Identity", ".NET / EF Core", "Tài khoản, vai trò, phiên,\nemail tài khoản và kiểm toán.")
+  Component(academic, "AcademicPeriods", ".NET / EF Core", "Đợt, lịch giai đoạn,\ncấu hình và phiên bản điểm.")
+  Component(topics, "TopicCatalog", ".NET / EF Core", "Đề xuất, thẩm định,\ncông bố và quản lý đề tài.")
+  Component(thesis, "ThesisManagement", ".NET / EF Core", "Nhóm, hồ sơ, đổi tên, lưu chiểu,\ntệp và worker tích hợp AI.")
+  Component(defense, "DefenseCouncil", ".NET / EF Core", "Phân công, phiếu đánh giá,\nHội đồng và kết quả.")
+  Component(notifications, "Notifications", ".NET / EF Core", "Hộp tin, relay sự kiện,\ngửi email và nhắc hạn.")
+  Component(coordinators, "Transaction coordinators", ".NET / EF Core / Npgsql", "Ghép các DbContext cần thiết\ntrong cùng PostgreSQL transaction.")
+}
+ContainerDb(db, "Database nghiệp vụ", "PostgreSQL", "Schema riêng cho sáu module.\nKhóa ngoại liên schema.")
+
+Rel(web, http, "Gọi API", "HTTPS / JSON")
+Rel(http, identity, "Định tuyến đến endpoint")
+Rel(http, academic, "Định tuyến đến endpoint")
+Rel(http, topics, "Định tuyến đến endpoint")
+Rel(http, thesis, "Định tuyến đến endpoint")
+Rel(http, defense, "Định tuyến đến endpoint")
+Rel(http, notifications, "Định tuyến đến endpoint")
+Rel(identity, db, "IdentityDbContext", "schema identity")
+Rel(academic, db, "AcademicPeriodsDbContext", "schema academic")
+Rel(topics, db, "TopicCatalogDbContext", "schema topics")
+Rel(thesis, db, "ThesisManagementDbContext", "schema thesis")
+Rel(defense, db, "DefenseCouncilDbContext", "schema councils")
+Rel(notifications, db, "NotificationsDbContext", "schema notifications")
+Rel(topics, coordinators, "Workflow cần phối hợp", "interface")
+Rel(thesis, coordinators, "Workflow cần phối hợp", "interface")
+Rel(defense, coordinators, "Workflow cần phối hợp", "interface")
+Rel(coordinators, db, "Dùng chung connection\nvà transaction", "Npgsql")
+
+@enduml

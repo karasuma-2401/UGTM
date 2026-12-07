@@ -43,8 +43,13 @@ public sealed class UserQueryReader(IdentityDbContext db) : IUserQueryReader
         }
 
         var totalCount = await usersQuery.CountAsync(cancellationToken);
+        var offset = ((long)query.PageNumber - 1) * query.PageSize;
+        if (offset >= totalCount || offset > int.MaxValue)
+        {
+            return new PagedResult<UserSummaryDto>([], totalCount, query.PageNumber, query.PageSize);
+        }
 
-        var isAsc = string.Equals(query.SortOrder, "asc", StringComparison.OrdinalIgnoreCase);
+        var isAsc = string.IsNullOrWhiteSpace(query.SortOrder) ? false : string.Equals(query.SortOrder, "asc", StringComparison.OrdinalIgnoreCase);
         var sortedUsers = (query.SortBy?.ToLowerInvariant()) switch
         {
             "fullname" => isAsc
@@ -65,7 +70,7 @@ public sealed class UserQueryReader(IdentityDbContext db) : IUserQueryReader
         };
 
         var pagedUsers = await sortedUsers
-            .Skip((query.PageNumber - 1) * query.PageSize)
+            .Skip((int)offset)
             .Take(query.PageSize)
             .Select(u => new
             {

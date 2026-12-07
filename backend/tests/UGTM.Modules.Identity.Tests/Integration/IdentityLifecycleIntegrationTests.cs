@@ -250,6 +250,24 @@ public sealed class IdentityLifecycleIntegrationTests(PostgreSqlFixture fixture)
         Assert.Contains(audit.Entries, entry => entry.Action == AuditActions.PasswordReset);
     }
 
+    [Fact]
+    public async Task User_query_reader_with_extreme_page_number_returns_empty_page_without_overflow()
+    {
+        var tokens = new OpaqueTokenService();
+        await SeedPendingStudentAsync(tokens, new IdentitySecurityPolicy());
+
+        await using var db = CreateDbContext();
+        var reader = new UserQueryReader(db);
+        var page = await reader.GetUsersAsync(
+            new UGTM.Modules.Identity.Application.Users.GetUsers.GetUsersQuery(PageNumber: int.MaxValue, PageSize: 20),
+            CancellationToken.None);
+
+        Assert.Equal(1, page.TotalCount);
+        Assert.Empty(page.Items);
+        Assert.Equal(int.MaxValue, page.PageNumber);
+        Assert.Equal(20, page.PageSize);
+    }
+
     private async Task<(Guid UserId, string ActivationToken)> SeedPendingStudentAsync(
         OpaqueTokenService tokens,
         IdentitySecurityPolicy policy)

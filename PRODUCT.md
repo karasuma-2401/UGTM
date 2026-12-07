@@ -36,9 +36,10 @@ Vai trò và quyền thực tế phải đọc từ source và API. Không coi d
 
 ## Nguồn sự thật
 
+Hồ sơ nghiệp vụ để đọc và rà theo mẫu môn học nằm tại [Hồ sơ phân tích yêu cầu](docs/requirements/README.md).
+
 - `README.md`: phạm vi và cách chạy dự án.
-- `docs/Requirements.md`: yêu cầu nghiệp vụ.
-- `docs/ApiContract/`: API contract.
+- [Các module backend](backend/Modules) và [cấu hình OpenAPI](backend/host/Api/OpenApi/OpenApiConfiguration.cs) xác định các thao tác và hợp đồng HTTP đang triển khai.
 - `frontend/src/app/router.tsx` và `frontend/src/shared/layout/navigationConfig.ts`: route và điều hướng hiện tại.
 - Backend và test liên quan: validation, quyền và chuyển trạng thái thực tế.
 

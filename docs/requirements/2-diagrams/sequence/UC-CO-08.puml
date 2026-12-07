@@ -1,0 +1,26 @@
+@startuml
+title UC-CO-08 — Khóa và mở khóa đặc biệt biên bản
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Thư ký Hội đồng" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Khóa và mở khóa đặc biệt biên bản
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Người không là Thư ký hoặc Admin không khóa được
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Đọc điều kiện và phiên bản biên bản
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Thư ký hoặc Admin xác thực mật khẩu để khóa
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+System -> System: Ghi trạng thái khóa và nhật ký
+Actor -> UI: Khi được phép, người có thẩm quyền mở đặc biệt kèm\nlý do
+UI -> System: Thông tin hoặc lựa chọn ở bước 4
+System --> UI: Biên bản khóa hoặc được mở đặc biệt có căn cứ
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

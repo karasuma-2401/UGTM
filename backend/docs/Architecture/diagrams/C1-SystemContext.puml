@@ -1,0 +1,30 @@
+@startuml
+!include <C4/C4_Context>
+LAYOUT_TOP_DOWN()
+skinparam defaultFontName Segoe UI
+skinparam defaultFontSize 14
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam nodesep 45
+skinparam ranksep 55
+title UGTM · C1 — System Context\nNgười sử dụng và hệ thống bên ngoài
+
+Person(student, "Sinh viên", "Đăng ký nhóm, nộp hồ sơ\nvà theo dõi kết quả.")
+Person(lecturer, "Giảng viên", "Hướng dẫn, phản biện,\ntham gia Hội đồng và đánh giá.")
+Person(academic, "Khoa và Phòng đào tạo", "Quản lý đợt, duyệt hồ sơ,\nđiều phối bảo vệ và kết quả.")
+Person(admin, "Quản trị và vận hành", "Quản lý tài khoản, phân quyền,\ncấu hình và theo dõi hệ thống.")
+Person(reader, "Độc giả", "Tra cứu khóa luận\nđược công khai.")
+
+System(ugtm, "UGTM", "Quản lý đề tài và hồ sơ,\nđánh giá, lưu chiểu\nvà kiểm tra tương đồng.")
+System_Ext(email, "Dịch vụ email", "Tiếp nhận thư tài khoản, lời mời\nvà thông báo do UGTM gửi.")
+
+Rel_R(student, ugtm, "Đăng ký, nộp hồ sơ\nvà theo dõi tiến độ")
+Rel_R(lecturer, ugtm, "Hướng dẫn và đánh giá")
+Rel_R(academic, ugtm, "Điều phối, phê duyệt\nvà công bố kết quả")
+Rel_D(admin, ugtm, "Quản trị và vận hành")
+Rel_U(reader, ugtm, "Tra cứu thư viện")
+Rel_R(ugtm, email, "Gửi yêu cầu chuyển email")
+
+Lay_D(student, lecturer)
+Lay_D(lecturer, academic)
+@enduml

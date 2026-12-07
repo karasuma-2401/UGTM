@@ -1,0 +1,21 @@
+@startuml
+title UC-RN-02 — GVHD xác nhận đổi tên
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Mở đơn của nhóm mình;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Đối chiếu tên hiện tại, tên đề nghị và lý do;
+:Đồng ý hoặc từ chối;
+:Ghi quyết định, chuyển đúng cấp tiếp theo;
+:Đơn AdvisorConfirmed hoặc dừng tại GVHD;
+else (Chưa)
+:Người không được giao bị từ chối;
+endif
+stop
+@enduml

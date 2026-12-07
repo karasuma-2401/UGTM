@@ -1,0 +1,25 @@
+@startuml
+title UC-CO-01 — Lập dự thảo và lịch Hội đồng
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Văn phòng Khoa" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Lập dự thảo và lịch Hội đồng
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Mã trùng trong đợt bị chặn
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Chọn đợt và lập dự thảo
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Nhập lịch bảo vệ
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+System -> System: Kiểm tra mã và phạm vi đợt
+System -> System: Lưu dự thảo để thêm người và nhóm
+System --> UI: Có Hội đồng Draft
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

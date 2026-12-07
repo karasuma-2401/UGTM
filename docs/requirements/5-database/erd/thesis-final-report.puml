@@ -1,0 +1,68 @@
+@startuml
+title UGTM — Báo cáo cuối kỳ và lượt quét tương đồng
+left to right direction
+hide circle
+hide empty methods
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam titleFontSize 19
+skinparam titleFontColor #0F172A
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam linetype polyline
+skinparam nodesep 35
+skinparam ranksep 60
+skinparam padding 4
+skinparam ArrowColor #64748B
+skinparam ArrowFontSize 10
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #94A3B8
+  FontColor #0F172A
+  FontSize 13
+}
+entity "<b>final_report</b>\n<size:10>thesis</size>" as thesis_final_report #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} group_id : uuid <<FK>>
+    {field} current_version_no : integer
+    {field} status : varchar(50)
+    {field} submitted_at : timestamptz
+    {field} xmin : xid
+    {field} version_type : varchar(50)
+}
+entity "<b>final_report_plagiarism_scan</b>\n<size:10>thesis</size>" as thesis_final_report_plagiarism_scan #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} final_report_id : uuid <<FK>>
+    {field} submission_file_id : uuid <<FK>>
+    {field} attempt_count : integer
+    {field} cited_findings_count : integer <<NULL>>
+    {field} completed_at : timestamptz <<NULL>>
+    {field} created_at : timestamptz
+    {field} error_code : varchar(128) <<NULL>>
+    {field} error_message : varchar(2000) <<NULL>>
+    {field} job_id : uuid <<NULL>>
+    {field} last_polled_at : timestamptz <<NULL>>
+    {field} matched_characters : integer <<NULL>>
+    {field} max_reranker_score : float8 <<NULL>>
+    {field} next_check_after_utc : timestamptz <<NULL>>
+    {field} raw_report_json : jsonb <<NULL>>
+    {field} scanned_characters : integer <<NULL>>
+    {field} scanned_chunks : integer <<NULL>>
+    {field} similarity_coverage : float8 <<NULL>>
+    {field} status : varchar(50)
+    {field} suspected_findings_count : integer <<NULL>>
+    {field} uncited_findings_count : integer <<NULL>>
+    {field} xmin : xid
+    {field} version_no : integer
+    {field} worker_partition : varchar(100) <<NULL>>
+}
+entity "<b>student_group</b>\n<size:10>thesis · tham chiếu</size>" as thesis_student_group [[thesis-registration.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+entity "<b>submission_file</b>\n<size:10>thesis · tham chiếu</size>" as thesis_submission_file [[thesis-files.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+thesis_student_group ||--o{ thesis_final_report : group_id
+thesis_final_report ||--o{ thesis_final_report_plagiarism_scan : final_report_id
+thesis_submission_file ||--o{ thesis_final_report_plagiarism_scan : submission_file_id
+@enduml

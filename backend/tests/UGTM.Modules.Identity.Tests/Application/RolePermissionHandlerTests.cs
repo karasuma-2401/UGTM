@@ -3,6 +3,7 @@ using UGTM.Modules.Identity.Application.Common;
 using UGTM.Modules.Identity.Application.Persistence;
 using UGTM.Modules.Identity.Application.Permissions.GetPermissions;
 using UGTM.Modules.Identity.Application.Roles.CreateRole;
+using UGTM.Modules.Identity.Application.Roles.DeleteRole;
 using UGTM.Modules.Identity.Application.Roles.GetRolePermissions;
 using UGTM.Modules.Identity.Application.Roles.GetRoles;
 using UGTM.Modules.Identity.Application.Roles.UpdateRolePermissions;
@@ -639,6 +640,72 @@ public sealed class RolePermissionHandlerTests
         Assert.True((await handler.HandleAsync(7, new string('x', 255), CancellationToken.None)).IsSuccess);
     }
 
+    [Fact]
+    public async Task DeleteRoleHandler_deletes_unused_custom_role_both_visible_and_hidden_and_audits()
+    {
+        var repo = new FakeRolePermissionRepository();
+        repo.Roles.AddRange([
+            new Role { Id = 7, RoleName = "Reviewer", IsHidden = false },
+            new Role { Id = 8, RoleName = "ArchiveStaff", IsHidden = true }
+        ]);
+        repo.RolePermissions.Add(new RolePermission { RoleId = 7, PermissionId = 1 });
+
+        var audit = new FakeAuditLogWriter();
+        var handler = new DeleteRoleHandler(repo, new DirectUnitOfWork(), audit);
+
+        var visibleResult = await handler.HandleAsync(new DeleteRoleCommand(7), CancellationToken.None);
+        Assert.True(visibleResult.IsSuccess);
+        Assert.Equal(7, visibleResult.Value.RoleId);
+        Assert.Equal("Reviewer", visibleResult.Value.RoleName);
+        Assert.DoesNotContain(repo.Roles, r => r.Id == 7);
+        Assert.DoesNotContain(repo.RolePermissions, rp => rp.RoleId == 7);
+
+        var hiddenResult = await handler.HandleAsync(new DeleteRoleCommand(8), CancellationToken.None);
+        Assert.True(hiddenResult.IsSuccess);
+        Assert.Equal(8, hiddenResult.Value.RoleId);
+        Assert.DoesNotContain(repo.Roles, r => r.Id == 8);
+
+        Assert.Equal(2, audit.Entries.Count);
+        Assert.All(audit.Entries, entry =>
+        {
+            Assert.Equal(AuditActions.RoleDeleted, entry.Action);
+            Assert.Equal("Role", entry.TargetType);
+        });
+    }
+
+    [Fact]
+    public async Task DeleteRoleHandler_rejects_system_role_in_use_role_and_unknown_role()
+    {
+        var repo = new FakeRolePermissionRepository();
+        repo.Roles.AddRange([
+            new Role { Id = 1, RoleName = nameof(SystemRoleName.Admin) },
+            new Role { Id = 7, RoleName = "Reviewer" }
+        ]);
+        repo.UserRoles.Add(new UserRole { UserId = Guid.NewGuid(), RoleId = 7 });
+
+        var audit = new FakeAuditLogWriter();
+        var handler = new DeleteRoleHandler(repo, new DirectUnitOfWork(), audit);
+
+        var systemResult = await handler.HandleAsync(new DeleteRoleCommand(1), CancellationToken.None);
+        Assert.False(systemResult.IsSuccess);
+        Assert.Equal(IdentityErrors.CannotDeleteSystemRole.Code, systemResult.Error.Code);
+
+        var inUseResult = await handler.HandleAsync(new DeleteRoleCommand(7), CancellationToken.None);
+        Assert.False(inUseResult.IsSuccess);
+        Assert.Equal(IdentityErrors.CannotDeleteRoleInUse.Code, inUseResult.Error.Code);
+
+        var missingResult = await handler.HandleAsync(new DeleteRoleCommand(999), CancellationToken.None);
+        Assert.False(missingResult.IsSuccess);
+        Assert.Equal(IdentityErrors.RoleNotFound.Code, missingResult.Error.Code);
+
+        var invalidIdResult = await handler.HandleAsync(new DeleteRoleCommand(0), CancellationToken.None);
+        Assert.False(invalidIdResult.IsSuccess);
+        Assert.Equal(IdentityErrors.RoleNotFound.Code, invalidIdResult.Error.Code);
+
+        Assert.Equal(2, repo.Roles.Count);
+        Assert.Empty(audit.Entries);
+    }
+
     private sealed class FakeRolePermissionRepository : IRolePermissionRepository
     {
         public List<Permission> Permissions { get; } = [];
@@ -728,6 +795,13 @@ public sealed class RolePermissionHandlerTests
             {
                 RolePermissions.Add(new RolePermission { RoleId = roleId, PermissionId = pid, AssignedAt = assignedAt });
             }
+            return Task.CompletedTask;
+        }
+
+        public Task DeleteRoleAsync(Role role, CancellationToken cancellationToken)
+        {
+            Roles.Remove(role);
+            RolePermissions.RemoveAll(rp => rp.RoleId == role.Id);
             return Task.CompletedTask;
         }
 

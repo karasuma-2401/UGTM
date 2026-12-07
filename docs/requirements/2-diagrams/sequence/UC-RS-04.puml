@@ -1,0 +1,25 @@
+@startuml
+title UC-RS-04 — Công bố kết quả theo đợt
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Văn phòng Khoa" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Công bố kết quả theo đợt
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Một nhóm lỗi thời khiến cả lượt bị từ chối
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Rà các nhóm và bản kết quả
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Chọn danh sách để công bố
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+System -> System: Kiểm tra lại toàn bộ nguồn, phiên bản, lưu chiểu và\nđợt
+System -> System: Ghi phát hành nguyên tử và tạo thông báo
+System --> UI: Có kết quả chính thức PublishedToStudent
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

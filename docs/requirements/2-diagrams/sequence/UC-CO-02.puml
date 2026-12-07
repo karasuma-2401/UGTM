@@ -1,0 +1,25 @@
+@startuml
+title UC-CO-02 — Bố trí thành viên Hội đồng
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Văn phòng Khoa" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Bố trí thành viên Hội đồng
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Trùng ghế Chủ tịch hoặc Thư ký bị chặn
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Tra ứng viên và cờ xung đột
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Chọn thành phần, vai trò
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+System -> System: Kiểm tra trùng người và ghế bắt buộc
+System -> System: Thêm, thay bộ hoặc gỡ thành viên theo điều kiện
+System --> UI: Cơ cấu thành viên được ghi
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

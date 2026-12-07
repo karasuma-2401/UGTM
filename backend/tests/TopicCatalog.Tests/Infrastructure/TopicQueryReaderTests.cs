@@ -568,6 +568,66 @@ public sealed class TopicQueryReaderTests
         Assert.DoesNotContain("PhoneNumber", json);
     }
 
+    [Fact]
+    public async Task Availability_sort_and_filter_compute_occupancy_lightweight_and_hydrate_registrations_only_for_paged_topics()
+    {
+        var advisorId = Guid.NewGuid();
+        var t1 = new Topic { Id = Guid.NewGuid(), BatchId = Guid.NewGuid(), AdvisorId = advisorId, TitleVi = "Available 2 slots", Status = TopicStatus.Published, StudentNumber = 2, CreatedAt = BaseTime };
+        var t2 = new Topic { Id = Guid.NewGuid(), BatchId = Guid.NewGuid(), AdvisorId = advisorId, TitleVi = "Available 1 slot A", Status = TopicStatus.Published, StudentNumber = 2, CreatedAt = BaseTime.AddMinutes(1) };
+        var t3 = new Topic { Id = Guid.NewGuid(), BatchId = Guid.NewGuid(), AdvisorId = advisorId, TitleVi = "Available 1 slot B", Status = TopicStatus.Published, StudentNumber = 2, CreatedAt = BaseTime.AddMinutes(2) };
+        var t4 = new Topic { Id = Guid.NewGuid(), BatchId = Guid.NewGuid(), AdvisorId = advisorId, TitleVi = "Full topic", Status = TopicStatus.Published, StudentNumber = 1, CreatedAt = BaseTime.AddMinutes(3) };
+
+        var regMap = new Dictionary<Guid, TopicRegistrationContractDto>
+        {
+            [t2.Id] = new(Guid.NewGuid(), t2.Id, "InProgress", BaseTime, [new TopicMemberContractDto(Guid.NewGuid(), t2.BatchId, BaseTime)]),
+            [t3.Id] = new(Guid.NewGuid(), t3.Id, "InProgress", BaseTime, [new TopicMemberContractDto(Guid.NewGuid(), t3.BatchId, BaseTime)]),
+            [t4.Id] = new(Guid.NewGuid(), t4.Id, "InProgress", BaseTime, [new TopicMemberContractDto(Guid.NewGuid(), t4.BatchId, BaseTime)])
+        };
+        var contract = new FakeRegistrationContract(regMap);
+        var reader = TopicQueryReader.CreateInMemory([t1, t2, t3, t4], contract, new FakeStudentInfoReader(), new FixedTimeProvider(BaseTime));
+
+        // 1. GetAllTopicsAsync with availability=available & pageSize=1: uses lightweight occupancy counts only (0 full registration graph queries!).
+        var availablePage = await reader.GetAllTopicsAsync(new GetAllTopicsQuery(null, null, PageNumber: 1, PageSize: 1, SortBy: "availableSlots", SortOrder: "desc", Availability: "available"));
+        Assert.Equal(3, availablePage.TotalCount);
+        Assert.Equal(t1.Id, Assert.Single(availablePage.Items).Id);
+        Assert.Equal(1, contract.OccupancyCalls);
+        Assert.Equal(0, contract.RegistrationBatchCalls);
+
+        // 2. GetMyTopicsAsync with RegistrationStatus="Registered" (matches t2 & t3) & pageSize=1:
+        //    filters all candidates via lightweight occupancy, then hydrates full registrations ONLY for the 1 paged topic!
+        contract.ResetCounts();
+        var myPage = await reader.GetMyTopicsAsync(new GetMyTopicsQuery(PageNumber: 1, PageSize: 1, RegistrationStatus: "Registered", SortBy: "createdAt", SortOrder: "desc"), advisorId, false);
+        Assert.Equal(2, myPage.TotalCount);
+        Assert.Equal(t3.Id, Assert.Single(myPage.Items).Id);
+        Assert.Equal(1, contract.OccupancyCalls);
+        Assert.Equal(1, contract.RegistrationBatchCalls);
+        Assert.Equal([t3.Id], contract.LastRegistrationBatchIds);
+    }
+
+    [Fact]
+    public async Task Pagination_with_extreme_page_number_returns_empty_page_without_overflow()
+    {
+        var advisorId = Guid.NewGuid();
+        var topics = new List<Topic>
+        {
+            new() { Id = Guid.NewGuid(), BatchId = Guid.NewGuid(), AdvisorId = advisorId, TitleVi = "Published Topic", Status = TopicStatus.Published, StudentNumber = 2, CreatedAt = BaseTime }
+        };
+        var contract = new FakeRegistrationContract();
+        var reader = TopicQueryReader.CreateInMemory(topics, contract, new FakeStudentInfoReader(), new FixedTimeProvider(BaseTime));
+
+        var allPage = await reader.GetAllTopicsAsync(new GetAllTopicsQuery(null, null, PageNumber: int.MaxValue, PageSize: 20));
+        Assert.Equal(1, allPage.TotalCount);
+        Assert.Empty(allPage.Items);
+
+        var availPage = await reader.GetAllTopicsAsync(new GetAllTopicsQuery(null, null, PageNumber: int.MaxValue, PageSize: 20, Availability: "available"));
+        Assert.Equal(1, availPage.TotalCount);
+        Assert.Empty(availPage.Items);
+
+        var myPage = await reader.GetMyTopicsAsync(new GetMyTopicsQuery(PageNumber: int.MaxValue, PageSize: 20), advisorId, false);
+        Assert.Equal(1, myPage.TotalCount);
+        Assert.Empty(myPage.Items);
+    }
+
     private sealed class FakeAdvisorNameReader(Guid advisorId) : IAdvisorNameReader
     {
         public int Calls { get; private set; }
@@ -595,12 +655,48 @@ public sealed class TopicQueryReaderTests
         private readonly IReadOnlyDictionary<Guid, TopicRegistrationContractDto> _data =
             data ?? new Dictionary<Guid, TopicRegistrationContractDto>();
 
+        public int OccupancyCalls { get; private set; }
+        public int RegistrationBatchCalls { get; private set; }
+        public List<Guid> LastRegistrationBatchIds { get; private set; } = [];
+
+        public void ResetCounts()
+        {
+            OccupancyCalls = 0;
+            RegistrationBatchCalls = 0;
+            LastRegistrationBatchIds = [];
+        }
+
+        public Task<IReadOnlyDictionary<Guid, TopicOccupancyContractDto>> GetOccupancyByTopicIdsAsync(
+            IEnumerable<Guid> topicIds,
+            DateTime nowUtc,
+            CancellationToken cancellationToken = default)
+        {
+            OccupancyCalls++;
+            var ids = topicIds.Distinct().ToArray();
+            var result = new Dictionary<Guid, TopicOccupancyContractDto>();
+            foreach (var id in ids)
+            {
+                if (_data.TryGetValue(id, out var reg))
+                {
+                    result[id] = new TopicOccupancyContractDto(
+                        reg.Members.Count(m => m.ConfirmationStatus == "Confirmed"),
+                        reg.Members.Count(m => m.ConfirmationStatus == "Pending"
+                            && (!m.ConfirmationExpiresAtUtc.HasValue || m.ConfirmationExpiresAtUtc.Value > nowUtc)),
+                        reg.Members.Count);
+                }
+            }
+
+            return Task.FromResult<IReadOnlyDictionary<Guid, TopicOccupancyContractDto>>(result);
+        }
+
         public Task<IReadOnlyDictionary<Guid, TopicRegistrationContractDto>> GetRegistrationsByTopicIdsAsync(
             IEnumerable<Guid> topicIds,
             CancellationToken cancellationToken = default)
         {
-            var result = topicIds
-                .Distinct()
+            RegistrationBatchCalls++;
+            var ids = topicIds.Distinct().ToArray();
+            LastRegistrationBatchIds = ids.ToList();
+            var result = ids
                 .Where(_data.ContainsKey)
                 .ToDictionary(id => id, id => _data[id]);
             return Task.FromResult<IReadOnlyDictionary<Guid, TopicRegistrationContractDto>>(result);

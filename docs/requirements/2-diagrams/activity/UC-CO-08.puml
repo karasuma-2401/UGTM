@@ -1,0 +1,21 @@
+@startuml
+title UC-CO-08 — Khóa và mở khóa đặc biệt biên bản
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Đọc điều kiện và phiên bản biên bản;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Thư ký hoặc Admin xác thực mật khẩu để khóa;
+:Ghi trạng thái khóa và nhật ký;
+:Khi được phép, người có thẩm quyền mở đặc biệt\nkèm lý do;
+:Biên bản khóa hoặc được mở đặc biệt có căn cứ;
+else (Chưa)
+:Người không là Thư ký hoặc Admin không khóa được;
+endif
+stop
+@enduml

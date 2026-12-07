@@ -1,0 +1,21 @@
+@startuml
+title UC-AC-02 — Điều chỉnh lịch và hạn cổng xét
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Mở lịch hiện hữu và chọn phần cần điều chỉnh;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Nhập nguyên bộ lịch hoặc ba hạn của một cổng;
+:Kiểm tra thứ tự thời gian và phiên bản hiện tại;
+:Lưu lịch, ghi lý do thay đổi và trả timeline mới;
+:Lịch áp dụng được cập nhật đúng đợt;
+else (Chưa)
+:Sửa lịch đợt mở thiếu lý do bị chặn;
+endif
+stop
+@enduml

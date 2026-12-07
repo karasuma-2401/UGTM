@@ -1,0 +1,25 @@
+@startuml
+title UC-TP-03 — Công bố và tra danh mục đề tài
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Văn phòng Khoa" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Công bố và tra danh mục đề tài
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Đề tài chưa được duyệt không được công bố
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Khoa chọn đề tài đã được duyệt
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Kiểm tra trước khi công bố danh mục
+Actor -> UI: Sinh viên tìm đề tài và xem chi tiết còn chỗ
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Giảng viên đọc tình trạng nhóm thuộc phạm vi của\nmình
+System --> UI: Danh mục Published có thể được dùng đăng ký
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

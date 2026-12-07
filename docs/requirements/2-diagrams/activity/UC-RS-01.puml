@@ -1,0 +1,21 @@
+@startuml
+title UC-RS-01 — Nộp gói lưu chiểu
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Đọc tình trạng sau bảo vệ và hạn nộp;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Chọn hai tệp cùng thông tin song ngữ;
+:Kiểm tra bằng chứng biên bản và quyền thay gói;
+:Lưu phiên bản gói, danh sách tệp và dấu kiểm tra;
+:Có package Submitted đúng phiên bản;
+else (Chưa)
+:Đã AdvisorConfirmed cản nộp đè trực tiếp;
+endif
+stop
+@enduml

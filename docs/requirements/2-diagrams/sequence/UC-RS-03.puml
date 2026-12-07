@@ -1,0 +1,24 @@
+@startuml
+title UC-RS-03 — Tính và rà soát điểm tổng hợp
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Văn phòng Khoa" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Tính và rà soát điểm tổng hợp
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Thiếu đầu điểm hoặc tổng trọng số bằng 0 bị chặn
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Đọc điều kiện sẵn sàng
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Chọn tính theo cấu hình đang hiệu lực
+System -> System: Tập hợp thành phần được công nhận và trọng số
+System -> System: Lưu revision, snapshot đầu vào, công thức và kết quả\nlàm tròn
+System --> UI: Có bản kết quả dự thảo giải thích được phép tính
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

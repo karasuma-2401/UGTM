@@ -48,6 +48,12 @@ public sealed record ThesisLibraryQuery(string? Q = null, string? Year = null, s
 public interface IThesisLibraryCatalog
 {
     Task<IReadOnlyList<ThesisLibraryPublication>> GetPublicationsAsync(CancellationToken token);
+
+    async Task<ThesisLibraryPublication?> GetBySlugAsync(string slug, DateTimeOffset now, CancellationToken token)
+        => ThesisLibrarySearch.Published(await GetPublicationsAsync(token), now).SingleOrDefault(p => p.Slug == slug);
+
+    async Task<Result<PublicThesisPageDto>> SearchAsync(ThesisLibraryQuery query, DateTimeOffset now, CancellationToken token)
+        => ThesisLibrarySearch.Search(await GetPublicationsAsync(token), query, now);
 }
 
 public static class ThesisLibrarySearch
@@ -80,13 +86,13 @@ public static class ThesisLibrarySearch
             all.Select(p => p.Semester).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct().Order(StringComparer.Ordinal).ToArray(),
             all.Select(p => p.Department).Where(d => !string.IsNullOrWhiteSpace(d)).Distinct().Order(StringComparer.Create(CultureInfo.GetCultureInfo("vi-VN"), false)).ToArray()));
     }
-    private static bool Matches(ThesisLibraryPublication publication, string[] terms)
+    public static bool Matches(ThesisLibraryPublication publication, string[] terms)
     {
         if (terms.Length == 0) return true;
         var corpus = Fold($"{publication.Title} {publication.Abstract} {string.Join(' ', publication.Authors)} {publication.Advisor} {string.Join(' ', publication.Keywords)}");
         return terms.All(term => corpus.Contains(term, StringComparison.Ordinal));
     }
-    private static string Fold(string value)
+    public static string Fold(string value)
     {
         var result = new StringBuilder();
         foreach (var c in value.Normalize(NormalizationForm.FormD))

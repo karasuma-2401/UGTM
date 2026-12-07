@@ -1,0 +1,81 @@
+@startuml
+hide footbox
+autonumber
+skinparam defaultFontName Segoe UI
+skinparam defaultFontSize 14
+skinparam maxMessageSize 175
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam sequence {
+  ArrowColor #52657D
+  LifeLineBorderColor #94A3B8
+  ParticipantBorderColor #1D4ED8
+  ParticipantBackgroundColor #EFF6FF
+  GroupBorderColor #94A3B8
+  GroupBackgroundColor #F8FAFC
+}
+title UGTM · Tác vụ quét tương đồng bất đồng bộ\nLưu job, xử lý, khôi phục và đồng bộ kết quả
+
+participant ".NET scan worker\nvà handler" as backend
+participant "AI API\nFastAPI" as api
+database "PostgreSQL\nAI" as db
+queue "Broker AI\nRedis / Celery" as broker
+participant "Celery\nworker" as worker
+participant "GPU\nInference" as gpu
+participant "AI\nReconciler" as reconciler
+
+group 1. Tiếp nhận một job quét mới
+  backend -> backend : Đọc scan PendingSubmission\nvà tệp đã lưu trong S3
+  backend -> api : POST /api/v1/scans\nmetadata và tệp
+  api -> api : Kiểm tra metadata, dấu tệp\nvà lưu tệp đầu vào
+  api -> db : insert_job và commit\ntrạng thái queued
+  api -> broker : scan_document.delay(jobId)
+  alt Phát tác vụ thành công
+    broker --> api : Đã nhận tác vụ
+    api -> db : Ghi enqueued_at
+  else Phát tác vụ gặp lỗi
+    broker --> api : Lỗi broker hoặc kết nối
+    api -> api : safe_enqueue_job ghi nhận lỗi\njob đã lưu được giữ lại
+  end
+  api --> backend : 202 Accepted và jobId
+  backend -> backend : Lưu JobId và trạng thái Queued\nvào database nghiệp vụ
+end
+
+group 2. Thực thi khi broker chuyển tác vụ
+  broker -> worker : scan_document(jobId)
+  worker -> db : Đọc job, đặt processing\nvà ghi heartbeat
+  worker -> worker : Đọc tệp từ storage,\nparse và chọn chunk để quét
+  alt Inference và xử lý thành công
+    worker -> gpu : Embedding các đoạn văn bản
+    gpu --> worker : Vector
+    worker -> db : Truy hồi các nguồn ứng viên
+    worker -> gpu : Reranking các cặp ứng viên
+    gpu --> worker : Điểm so khớp
+    worker -> db : Lưu report và completed\nnếu status, attempt còn khớp
+  else Inference gặp lỗi
+    worker -> gpu : Gọi inference trong pipeline
+    gpu --> worker : InferenceError
+    worker -> db : Lưu checkpoint và retry_after\nhoặc failed khi hết số lần thử
+    opt Còn lượt thử
+      worker -> broker : apply_async với countdown\njob ở waiting_for_compute
+    end
+  end
+end
+
+opt Có job queued bị gián đoạn hoặc waiting_for_compute đến hạn
+  reconciler -> db : Tìm các job cần khôi phục
+  db --> reconciler : Job đủ điều kiện
+  reconciler -> broker : Đưa lại tác vụ vào hàng đợi
+  reconciler -> db : Ghi enqueued_at và reconciled_at\nkhi phát thành công
+end
+
+group 3. Backend đồng bộ kết quả theo lịch polling
+  backend -> api : GET /api/v1/jobs/{jobId}
+  api --> backend : Trạng thái, mã lỗi và retry_after
+  opt Trạng thái completed
+    backend -> api : Đọc report schema v3
+    api --> backend : Report JSON
+    backend -> backend : Kiểm tra summary, lưu report\nvà kết quả vào database nghiệp vụ
+  end
+end
+@enduml

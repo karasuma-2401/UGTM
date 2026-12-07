@@ -87,11 +87,12 @@ public sealed class FinalReportPlagiarismScan
         WorkerPartition = normalized;
     }
 
-    public void MarkQueued(Guid jobId, DateTime nowUtc)
+    public void MarkQueued(Guid jobId, DateTime nowUtc, DateTime? nextCheckUtc = null)
     {
         JobId = jobId;
         Status = PlagiarismScanStatus.Queued;
         LastPolledAt = nowUtc;
+        NextCheckAfterUtc = nextCheckUtc;
         ErrorCode = null;
         ErrorMessage = null;
     }

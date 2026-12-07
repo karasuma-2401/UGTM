@@ -88,7 +88,7 @@ async def save_upload(file: UploadFile) -> tuple[str, str, str]:
                     )
 
         storage = get_storage()
-        object_key = f"uploads/{digest.hexdigest()[:16]}_{filename}"
+        object_key = f"uploads/{digest.hexdigest()[:16]}_{uuid.uuid4().hex}_{filename}"
         storage.upload_file(path, object_key)
         path.unlink(missing_ok=True)
         return object_key, digest.hexdigest(), filename
@@ -97,6 +97,42 @@ async def save_upload(file: UploadFile) -> tuple[str, str, str]:
         raise
     finally:
         await file.close()
+
+
+def _cleanup_storage_object(object_key: str) -> None:
+    """Best-effort delete of an unattached upload from the configured storage backend."""
+    try:
+        get_storage().delete_file(object_key)
+    except Exception:
+        logger.warning(
+            "Failed to clean up unattached upload object %s",
+            object_key,
+            exc_info=True,
+        )
+
+
+def _cleanup_unattached_upload(object_key: str) -> None:
+    # Wait for the original transaction to finish before checking its outcome.
+    # A dropped COMMIT acknowledgement does not establish that the insert rolled back.
+    try:
+        with connect() as con:
+            con.execute("SET LOCAL lock_timeout = '5s'")
+            con.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                (object_key,),
+            )
+            referenced = con.execute(
+                "SELECT 1 FROM integrity.jobs WHERE file_path = %s LIMIT 1",
+                (object_key,),
+            ).fetchone()
+            if referenced is None:
+                _cleanup_storage_object(object_key)
+    except Exception:
+        logger.warning(
+            "Retained upload %s because its database reference could not be verified",
+            object_key,
+            exc_info=True,
+        )
 
 
 def insert_job(
@@ -110,6 +146,10 @@ def insert_job(
 ):
     job_id = str(uuid.uuid4())
     with connect() as con:
+        con.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (path,),
+        )
         created = con.execute(
             """
             INSERT INTO integrity.jobs
@@ -278,13 +318,13 @@ async def add_source(
             sha,
         )
     except Exception:
-        Path(path).unlink(missing_ok=True)
+        _cleanup_unattached_upload(path)
         raise
 
     if created:
         safe_enqueue_job(job_id, "index")
     else:
-        Path(path).unlink(missing_ok=True)
+        _cleanup_storage_object(path)
     return {"job_id": job_id, "status": "queued" if created else "existing"}
 
 
@@ -312,13 +352,13 @@ async def start_scan(
             sha,
         )
     except Exception:
-        Path(path).unlink(missing_ok=True)
+        _cleanup_unattached_upload(path)
         raise
 
     if created:
         safe_enqueue_job(job_id, "scan")
     else:
-        Path(path).unlink(missing_ok=True)
+        _cleanup_storage_object(path)
     return {"job_id": job_id, "status": "queued" if created else "existing"}
 
 

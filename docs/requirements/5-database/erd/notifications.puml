@@ -1,0 +1,88 @@
+@startuml
+title UGTM — Người nhận, kênh chuyển và thiết bị
+left to right direction
+hide circle
+hide empty methods
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam titleFontSize 19
+skinparam titleFontColor #0F172A
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam linetype polyline
+skinparam nodesep 35
+skinparam ranksep 60
+skinparam padding 4
+skinparam ArrowColor #64748B
+skinparam ArrowFontSize 10
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #94A3B8
+  FontColor #0F172A
+  FontSize 13
+}
+entity "<b>device_registration</b>\n<size:10>notifications</size>" as notifications_device_registration #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} user_id : uuid <<FK>>
+    {field} created_at : timestamptz
+    {field} installation_id : varchar(128)
+    {field} last_seen_at : timestamptz
+    {field} platform : varchar(30)
+    {field} revoked_at : timestamptz <<NULL>>
+    {field} token : text
+    {field} token_hash : varchar(64)
+    {field} user_agent : varchar(256) <<NULL>>
+}
+entity "<b>notification</b>\n<size:10>notifications</size>" as notifications_notification #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} academic_batch_id : uuid <<FK, NULL>>
+    {field} recipient_id : uuid <<FK>>
+    {field} action_path : varchar(500) <<NULL>>
+    {field} content : text
+    {field} created_at : timestamptz
+    {field} deduplication_key : varchar(200) <<NULL>>
+    {field} expires_at : timestamptz <<NULL>>
+    {field} is_read : bool
+    {field} notification_type : varchar(100)
+    {field} priority : varchar(20)
+    {field} read_at : timestamptz <<NULL>>
+    {field} resource_id : uuid <<NULL>>
+    {field} resource_type : varchar(64) <<NULL>>
+    {field} source_event_id : uuid <<NULL>>
+    {field} source_module : varchar(64)
+    {field} title : varchar(200)
+}
+entity "<b>notification_delivery</b>\n<size:10>notifications</size>" as notifications_notification_delivery #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} notification_id : uuid <<FK>>
+    {field} attempt_count : integer
+    {field} channel : varchar(20)
+    {field} created_at : timestamptz
+    {field} destination : varchar(256)
+    {field} last_error_code : varchar(100) <<NULL>>
+    {field} last_error_message : text <<NULL>>
+    {field} next_attempt_at : timestamptz
+    {field} payload_json : jsonb <<NULL>>
+    {field} sent_at : timestamptz <<NULL>>
+    {field} status : varchar(30)
+}
+entity "<b>notification_preference</b>\n<size:10>notifications</size>" as notifications_notification_preference #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} user_id : uuid <<FK>>
+    {field} category : varchar(64)
+    {field} channel : varchar(20)
+    {field} is_enabled : bool
+    {field} updated_at : timestamptz
+}
+entity "<b>user</b>\n<size:10>identity · tham chiếu</size>" as identity_user [[identity-accounts.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+entity "<b>kltn_batch</b>\n<size:10>academic · tham chiếu</size>" as academic_kltn_batch [[academic.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+identity_user ||--o{ notifications_device_registration : user_id
+academic_kltn_batch |o--o{ notifications_notification : academic_batch_id
+identity_user ||--o{ notifications_notification : recipient_id
+notifications_notification ||--o{ notifications_notification_delivery : notification_id
+identity_user ||--o{ notifications_notification_preference : user_id
+@enduml

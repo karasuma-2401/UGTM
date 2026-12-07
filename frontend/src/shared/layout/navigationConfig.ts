@@ -227,13 +227,14 @@ export const navigationSections: NavSectionConfig[] = [
       {
         label: 'Tài khoản',
         path: '/modules/identity/students',
-        activePaths: ['/modules/identity/staff', '/modules/identity/roles'],
+        activePaths: ['/modules/identity/staff'],
         icon: UserCog,
         permission: 'identity.users.read',
       },
       {
         label: 'Phân quyền',
         path: '/modules/identity/permissions',
+        activePaths: ['/modules/identity/roles'],
         icon: ShieldCheck,
         permissions: ['identity.roles.manage', 'identity.permissions.read'],
         requireAllPermissions: true,

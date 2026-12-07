@@ -1,0 +1,130 @@
+@startuml
+title UGTM — Đợt khóa luận, lịch và cấu hình điểm
+left to right direction
+hide circle
+hide empty methods
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam titleFontSize 19
+skinparam titleFontColor #0F172A
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam linetype polyline
+skinparam nodesep 35
+skinparam ranksep 60
+skinparam padding 4
+skinparam ArrowColor #64748B
+skinparam ArrowFontSize 10
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #94A3B8
+  FontColor #0F172A
+  FontSize 13
+}
+entity "<b>audit_outbox_message</b>\n<size:10>academic</size>" as academic_audit_outbox_message #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} action : varchar(100)
+    {field} attempt_count : integer
+    {field} created_at : timestamptz
+    {field} last_error : varchar(1000) <<NULL>>
+    {field} next_attempt_at : timestamptz
+    {field} payload_json : jsonb
+    {field} processed_at : timestamptz <<NULL>>
+}
+entity "<b>kltn_batch</b>\n<size:10>academic</size>" as academic_kltn_batch #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} schedule_template_version_id : uuid <<FK, NULL>>
+    {field} academic_year : varchar(20)
+    {field} batch_name : varchar(100)
+    {field} created_at : timestamptz
+    {field} created_by : uuid <<NULL>>
+    {field} end_date : date
+    {field} semester : integer
+    {field} start_date : date
+    {field} status : varchar(50)
+    {field} time_zone_id : varchar(100)
+    {field} updated_at : timestamptz <<NULL>>
+    {field} updated_by : uuid <<NULL>>
+    {field} xmin : xid
+}
+entity "<b>notification_event_outbox</b>\n<size:10>academic</size>" as academic_notification_event_outbox #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} attempt_count : integer
+    {field} created_at : timestamptz
+    {field} event_id : uuid
+    {field} event_type : varchar(100)
+    {field} last_error_code : varchar(100) <<NULL>>
+    {field} next_attempt_at : timestamptz
+    {field} payload_json : jsonb
+    {field} payload_version : integer
+    {field} processed_at : timestamptz <<NULL>>
+}
+entity "<b>schedule_template_version</b>\n<size:10>academic</size>" as academic_schedule_template_version #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} created_at : timestamptz
+    {field} created_by : uuid <<NULL>>
+    {field} name : varchar(200)
+    {field} published_at : timestamptz <<NULL>>
+    {field} published_by : uuid <<NULL>>
+    {field} retired_at : timestamptz <<NULL>>
+    {field} status : varchar(50)
+    {field} template_code : varchar(100)
+    {field} time_zone_id : varchar(100)
+    {field} version_no : integer
+}
+entity "<b>score_component_config</b>\n<size:10>academic</size>" as academic_score_component_config #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} config_id : uuid <<FK>>
+    {field} applicability : varchar(50)
+    {field} component_code : varchar(100)
+    {field} component_name : varchar(200)
+    {field} is_required : bool
+    {field} minimum_score : numeric(4,2) <<NULL>>
+    {field} order_index : integer
+    {field} requires_approval : bool
+    {field} source : varchar(50)
+    {field} weight : numeric(9,4)
+}
+entity "<b>score_weight_config</b>\n<size:10>academic</size>" as academic_score_weight_config #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} batch_id : uuid <<FK>>
+    {field} calculation_method : varchar(50)
+    {field} change_reason : varchar(1000) <<NULL>>
+    {field} created_at : timestamptz
+    {field} created_by : uuid <<NULL>>
+    {field} published_at : timestamptz <<NULL>>
+    {field} published_by : uuid <<NULL>>
+    {field} retired_at : timestamptz <<NULL>>
+    {field} status : varchar(50)
+    {field} updated_at : timestamptz <<NULL>>
+    {field} xmin : xid
+    {field} version_no : integer
+}
+entity "<b>stage</b>\n<size:10>academic</size>" as academic_stage #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} batch_id : uuid <<FK>>
+    {field} deadline_at_utc : timestamptz
+    {field} end_date : date
+    {field} is_overridden : bool
+    {field} order_index : integer
+    {field} stage_code : varchar(100)
+    {field} stage_name : varchar(150)
+    {field} start_date : date
+}
+entity "<b>stage_template_definition</b>\n<size:10>academic</size>" as academic_stage_template_definition #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} template_version_id : uuid <<FK>>
+    {field} deadline_adjustment_policy : varchar(50)
+    {field} default_deadline_local_time : time without time zone
+    {field} end_offset_days : integer
+    {field} order_index : integer
+    {field} stage_code : varchar(100)
+    {field} stage_name : varchar(150)
+    {field} start_offset_days : integer
+}
+academic_schedule_template_version |o--o{ academic_kltn_batch : schedule_template_version_id
+academic_score_weight_config ||--o{ academic_score_component_config : config_id
+academic_kltn_batch ||--o{ academic_score_weight_config : batch_id
+academic_kltn_batch ||--o{ academic_stage : batch_id
+academic_schedule_template_version ||--o{ academic_stage_template_definition : template_version_id
+@enduml

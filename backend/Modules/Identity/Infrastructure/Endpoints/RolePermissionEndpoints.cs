@@ -6,6 +6,7 @@ using UGTM.BuildingBlocks.Application.Responses;
 using UGTM.Modules.Identity.Application.Permissions.Dtos;
 using UGTM.Modules.Identity.Application.Permissions.GetPermissions;
 using UGTM.Modules.Identity.Application.Roles.CreateRole;
+using UGTM.Modules.Identity.Application.Roles.DeleteRole;
 using UGTM.Modules.Identity.Application.Roles.Dtos;
 using UGTM.Modules.Identity.Application.Roles.GetRolePermissions;
 using UGTM.Modules.Identity.Application.Roles.GetRoles;
@@ -218,6 +219,31 @@ public static class RolePermissionEndpoints
             .Produces<ApiResponse<object>>(StatusCodes.Status404NotFound)
             .Produces<ApiResponse<object>>(StatusCodes.Status409Conflict);
 
+        rolesGroup.MapDelete("/{id:int}", DeleteRoleAsync)
+            .WithSummary("Xóa vĩnh viễn vai trò không sử dụng")
+            .WithDescription("""
+                Xóa vĩnh viễn một vai trò tùy chỉnh (Custom Role) khỏi cơ sở dữ liệu (áp dụng cho cả vai trò đang hiển thị và đã ẩn).
+                Điều kiện xóa:
+                - Vai trò không thuộc 6 vai trò mặc định của hệ thống (`Admin`, `Faculty`, `AcademicAffairs`, `Lecturer`, `Student`, `CouncilMember`).
+                - Chưa có bất kỳ người dùng nào đang được gán vai trò này (`userCount == 0`).
+                - Toàn bộ liên kết phân quyền (`role_permission`) của vai trò sẽ bị xóa theo (cascade).
+
+                Yêu cầu Bearer token có quyền `identity.roles.manage` hoặc người dùng có vai trò `Admin`.
+                - Thành công: 200 OK kèm thông tin `DeleteRoleResultDto`.
+                - Cố tình xóa vai trò hệ thống: 400 Bad Request (`Identity.CannotDeleteSystemRole`).
+                - Thiếu token hoặc token không hợp lệ: 401 Unauthorized.
+                - Không đủ quyền: 403 Forbidden.
+                - Không tìm thấy vai trò: 404 Not Found (`Identity.RoleNotFound`).
+                - Vai trò đang có người dùng sử dụng: 409 Conflict (`Identity.RoleInUse`).
+                """)
+            .RequireAuthorization($"Permission:{PermissionCodes.IdentityRolesManage}")
+            .Produces<ApiResponse<DeleteRoleResultDto>>(StatusCodes.Status200OK)
+            .Produces<ApiResponse<object>>(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden)
+            .Produces<ApiResponse<object>>(StatusCodes.Status404NotFound)
+            .Produces<ApiResponse<object>>(StatusCodes.Status409Conflict);
+
         return endpoints;
     }
 
@@ -305,6 +331,15 @@ public static class RolePermissionEndpoints
         CancellationToken cancellationToken)
     {
         var result = await handler.HandleAsync(new UpdateRoleVisibilityCommand(id, request?.IsHidden), cancellationToken);
+        return result.ToHttpResult();
+    }
+
+    private static async Task<IResult> DeleteRoleAsync(
+        [FromRoute] int id,
+        DeleteRoleHandler handler,
+        CancellationToken cancellationToken)
+    {
+        var result = await handler.HandleAsync(new DeleteRoleCommand(id), cancellationToken);
         return result.ToHttpResult();
     }
 }

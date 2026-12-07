@@ -31,6 +31,7 @@ using UGTM.Modules.Identity.Application.Permissions.GetPermissions;
 using UGTM.Modules.Identity.Application.Provisioning;
 using UGTM.Modules.Identity.Application.Recovery;
 using UGTM.Modules.Identity.Application.Roles.CreateRole;
+using UGTM.Modules.Identity.Application.Roles.DeleteRole;
 using UGTM.Modules.Identity.Application.Roles.GetRolePermissions;
 using UGTM.Modules.Identity.Application.Roles.GetRoles;
 using UGTM.Modules.Identity.Application.Roles.UpdateRolePermissions;
@@ -208,6 +209,7 @@ public sealed class IdentityModule : IModule
         services.AddScoped<GetRolesHandler>();
         services.AddScoped<GetRolePermissionsHandler>();
         services.AddScoped<CreateRoleHandler>();
+        services.AddScoped<DeleteRoleHandler>();
         services.AddScoped<UpdateRolePermissionsHandler>();
         services.AddScoped<UpdateRoleVisibilityHandler>();
         services.AddScoped<UpdateRoleDescriptionHandler>();

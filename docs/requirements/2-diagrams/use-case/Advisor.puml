@@ -1,0 +1,38 @@
+@startuml
+title UGTM — GVHD
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+left to right direction
+actor "GVHD" as A
+rectangle "UGTM" {
+usecase "UC-TP-01\nĐề xuất và sửa đề tài" as UC_TP_01
+usecase "UC-TP-02\nGửi và thẩm định đề tài" as UC_TP_02
+usecase "UC-TP-03\nCông bố và tra danh mục đề tài" as UC_TP_03
+usecase "UC-TP-06\nXếp sinh viên trực tiếp và theo dõi\nnhóm" as UC_TP_06
+usecase "UC-TH-03\nLập mốc tiến độ" as UC_TH_03
+usecase "UC-TH-05\nNhận xét và yêu cầu sửa tiến độ" as UC_TH_05
+usecase "UC-RN-02\nGVHD xác nhận đổi tên" as UC_RN_02
+usecase "UC-FN-02\nGVHD đánh giá và bàn giao phản biện" as UC_FN_02
+usecase "UC-FN-07\nĐọc báo cáo tương đồng" as UC_FN_07
+usecase "UC-FN-08\nYêu cầu quét lại và khôi phục tác\nvụ" as UC_FN_08
+usecase "UC-CO-05\nTra lịch bảo vệ" as UC_CO_05
+usecase "UC-RS-02\nXác nhận và trả sửa gói lưu chiểu" as UC_RS_02
+}
+A --> UC_TP_01
+A --> UC_TP_02
+A --> UC_TP_03
+A --> UC_TP_06
+A --> UC_TH_03
+A --> UC_TH_05
+A --> UC_RN_02
+A --> UC_FN_02
+A --> UC_FN_07
+A --> UC_FN_08
+A --> UC_CO_05
+A --> UC_RS_02
+@enduml

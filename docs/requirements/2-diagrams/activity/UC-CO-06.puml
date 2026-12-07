@@ -1,0 +1,21 @@
+@startuml
+title UC-CO-06 — Chấm bảo vệ theo barem
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Chọn nhóm trong Hội đồng của mình;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Đọc barem và tư cách chấm;
+:Nhập đủ điểm tiêu chí theo phạm vi;
+:Kiểm tra và ghi phiếu cùng thời điểm;
+:Có phiếu chấm bảo vệ hợp lệ;
+else (Chưa)
+:Điểm âm hoặc vượt mức tiêu chí bị chặn;
+endif
+stop
+@enduml

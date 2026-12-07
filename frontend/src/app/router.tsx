@@ -37,7 +37,6 @@ import {
   ResetPasswordPage,
   ResultsEntryPage,
   ReviewerAssignmentPage,
-  RoleManagementPage,
   RolePermissionPage,
   SchoolRosterPage,
   ScoreConfigPage,
@@ -393,11 +392,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'roles',
-            element: (
-              <ProtectedRoute requiredPermissions={['identity.roles.manage']}>
-                <RoleManagementPage />
-              </ProtectedRoute>
-            ),
+            element: <Navigate to="/modules/identity/permissions" replace />,
           },
           {
             path: 'permissions',

@@ -1,0 +1,21 @@
+@startuml
+title UC-FN-05 — Xét điều kiện bảo vệ và đọc góp ý
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Đọc phiên bản nguồn và cấu hình hiệu lực;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Xác định ngưỡng phản biện theo phạm vi áp dụng;
+:Trả điều kiện đủ hoặc thiếu cho người phụ trách;
+:Sinh viên đọc phần góp ý đã được phép chia sẻ;
+:Biết điều kiện bảo vệ và nội dung được chia sẻ;
+else (Chưa)
+:Thiếu ngưỡng trả thiếu cấu hình;
+endif
+stop
+@enduml

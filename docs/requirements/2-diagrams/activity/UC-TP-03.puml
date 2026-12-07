@@ -1,0 +1,21 @@
+@startuml
+title UC-TP-03 — Công bố và tra danh mục đề tài
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Khoa chọn đề tài đã được duyệt;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Kiểm tra trước khi công bố danh mục;
+:Sinh viên tìm đề tài và xem chi tiết còn chỗ;
+:Giảng viên đọc tình trạng nhóm thuộc phạm vi của\nmình;
+:Danh mục Published có thể được dùng đăng ký;
+else (Chưa)
+:Đề tài chưa được duyệt không được công bố;
+endif
+stop
+@enduml

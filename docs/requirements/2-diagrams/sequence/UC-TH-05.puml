@@ -1,0 +1,26 @@
+@startuml
+title UC-TH-05 — Nhận xét và yêu cầu sửa tiến độ
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "GVHD" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Nhận xét và yêu cầu sửa tiến độ
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Không có phân công thì không xét sản phẩm
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Mở sản phẩm theo mốc
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Đọc tệp, minh chứng và các phiên bản
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+Actor -> UI: Nhập phản hồi hoặc yêu cầu sửa
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Lưu nhận xét để sinh viên tiếp tục
+System --> UI: Phản hồi hiện ở mốc tương ứng
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

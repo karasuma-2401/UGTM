@@ -1,0 +1,45 @@
+@startuml
+title UGTM — Bảng kỹ thuật tạo ngoài model EF
+left to right direction
+hide circle
+hide empty methods
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam titleFontSize 19
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam linetype polyline
+skinparam nodesep 30
+skinparam ranksep 45
+skinparam entityBackgroundColor #FFFFFF
+skinparam entityBorderColor #94A3B8
+skinparam ArrowColor #64748B
+
+entity "<b>grading_rubric_usage</b>\n<size:10>councils</size>" as R {
+  {field} * batch_id : uuid <<PK>>
+    {field} used_at_utc : timestamptz
+}
+entity "<b>cache_revision</b>\n<size:10>public</size>" as C {
+  {field} * singleton : boolean <<PK>>
+    {field} revision : uuid
+    {field} last_transaction : xid8
+}
+entity "<b>__ef_migrations_history</b>\n<size:10>public</size>" as M {
+  {field} * MigrationId : varchar(150) <<PK>>
+    {field} ProductVersion : varchar(32)
+}
+note bottom of R
+  Ghi nhận đợt đã dùng barem.
+  Trigger ghi dấu khi có chi tiết chấm.
+  Dấu này được kiểm tra trước khi thay barem.
+end note
+note bottom of C
+  Một dòng được cập nhật theo giao dịch.
+  Phục vụ kiểm tra phiên bản dữ liệu đọc.
+end note
+note bottom of M
+  EF quản lý lịch sử migration.
+end note
+R -[hidden]right- C
+C -[hidden]right- M
+@enduml

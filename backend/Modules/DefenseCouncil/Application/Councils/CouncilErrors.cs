@@ -120,6 +120,15 @@ public static class CouncilErrors
     public static Error CriteriaRequired =>
         Error.Validation("Council.CriteriaRequired", "Danh sách điểm tiêu chí không được để trống.");
 
+    public static Error NoConfirmedGroupMembers =>
+        Error.Conflict("Council.NoConfirmedGroupMembers", "Nhóm đề tài chưa có sinh viên xác nhận tham gia để chấm điểm theo từng sinh viên.");
+
+    public static Error StudentNotInGroup(Guid studentId) =>
+        Error.Validation("Council.StudentNotInGroup", $"Sinh viên '{studentId}' không phải là thành viên đã xác nhận của nhóm đề tài này.");
+
+    public static Error MissingGroupStudentScores =>
+        Error.Validation("Council.MissingGroupStudentScores", "Khi chấm điểm theo từng sinh viên, phải nhập đầy đủ điểm cho toàn bộ thành viên đã xác nhận của nhóm.");
+
     public static Error DuplicateCriteriaInRequest =>
         Error.Validation("Council.DuplicateCriteriaInRequest", "Phát hiện tiêu chí đánh giá bị lặp lại trong yêu cầu chấm điểm.");
 

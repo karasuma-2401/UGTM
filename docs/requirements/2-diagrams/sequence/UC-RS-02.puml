@@ -1,0 +1,25 @@
+@startuml
+title UC-RS-02 — Xác nhận và trả sửa gói lưu chiểu
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "GVHD" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Xác nhận và trả sửa gói lưu chiểu
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Khoa không xác nhận trước GVHD
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: GVHD kiểm tra bản sửa và xác nhận gói Submitted
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Khoa đọc đúng gói đã AdvisorConfirmed
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+System -> System: Khoa xác nhận lưu chiểu hoặc yêu cầu sửa có lý do
+System -> System: Ghi quyết định gắn package và phiên bản
+System --> UI: Gói AdvisorConfirmed, NeedRevision hoặc\nArchiveConfirmed
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

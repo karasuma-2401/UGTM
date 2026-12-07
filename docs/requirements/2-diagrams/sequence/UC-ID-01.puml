@@ -1,0 +1,24 @@
+@startuml
+title UC-ID-01 — Đăng nhập
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Người chưa đăng nhập" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Đăng nhập
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Sai thông tin hoặc tài khoản chưa hoạt động trả lỗi\nđăng nhập
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Mở trang và nhập thông tin
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Kiểm tra mật khẩu, trạng thái và số lần thử
+System -> System: Tạo phiên, access token và refresh cookie
+System -> System: Nạp hồ sơ, chuyển đến trang tổng quan
+System --> UI: Có phiên hợp lệ gắn với người dùng
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

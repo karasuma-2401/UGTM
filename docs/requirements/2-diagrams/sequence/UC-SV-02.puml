@@ -1,0 +1,25 @@
+@startuml
+title UC-SV-02 — Đăng ký thiết bị nhận push
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Người dùng đăng nhập" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Đăng ký thiết bị nhận push
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Token không hợp lệ bị từ chối
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Chấp nhận nhận thông báo trên thiết bị
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+System -> System: Gửi thông tin đăng ký theo cài đặt
+System -> System: Liên kết với tài khoản hiện tại
+Actor -> UI: Thu hồi đăng ký khi không dùng
+UI -> System: Thông tin hoặc lựa chọn ở bước 4
+System --> UI: Có đăng ký hoặc trạng thái đã thu hồi
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

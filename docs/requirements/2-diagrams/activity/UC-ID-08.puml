@@ -1,0 +1,21 @@
+@startuml
+title UC-ID-08 — Quản lý vai trò và quyền
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Đọc quyền theo module;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Tạo vai trò tùy chỉnh hoặc chọn vai trò hiện hữu;
+:Thay tập quyền hoặc trạng thái hiển thị;
+:Kiểm tra điều kiện và cập nhật dấu bảo mật khi\ntập quyền đổi;
+:Vai trò có tập quyền mới;
+else (Chưa)
+:Vai trò hệ thống hoặc còn người dùng bị chặn ẩn;
+endif
+stop
+@enduml

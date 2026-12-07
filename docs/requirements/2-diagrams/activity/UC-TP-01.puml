@@ -1,0 +1,21 @@
+@startuml
+title UC-TP-01 — Đề xuất và sửa đề tài
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Mở danh sách đề tài hướng dẫn;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Tạo đề tài hoặc mở bản được phép sửa;
+:Nhập nội dung và chỉ tiêu;
+:Kiểm tra rồi lưu bản đề tài;
+:Đề tài lưu ở trạng thái thích hợp để gửi xét;
+else (Chưa)
+:Người ngoài quyền sở hữu không sửa được;
+endif
+stop
+@enduml

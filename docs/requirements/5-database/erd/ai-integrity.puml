@@ -1,0 +1,73 @@
+@startuml
+title UGTM AI — Công việc, nguồn và chỉ mục nội dung
+left to right direction
+hide circle
+hide empty methods
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam titleFontSize 19
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam linetype polyline
+skinparam nodesep 30
+skinparam ranksep 45
+skinparam entityBackgroundColor #FFFFFF
+skinparam entityBorderColor #94A3B8
+skinparam ArrowColor #64748B
+entity "<b>jobs</b>\n<size:10>integrity</size>" as integrity_jobs {
+  {field} * id : uuid <<PK>>
+    {field} job_type : text
+    {field} corpus_id : text
+    {field} document_key : text
+    {field} version : integer
+    {field} filename : text
+    {field} file_path : text
+    {field} file_sha256 : text
+    {field} status : text
+    {field} report : jsonb <<NULL>>
+    {field} error_code : text <<NULL>>
+    {field} created_at : timestamptz
+    {field} updated_at : timestamptz
+    {field} document_family : text <<NULL>>
+    {field} processing_permission : text
+    {field} attempt : integer
+    {field} max_attempts : integer
+    {field} last_heartbeat : timestamptz
+    {field} checkpoint : jsonb
+    {field} retry_after : timestamptz <<NULL>>
+    {field} worker_id : text <<NULL>>
+    {field} enqueued_at : timestamptz <<NULL>>
+    {field} reconciled_at : timestamptz <<NULL>>
+}
+entity "<b>sources</b>\n<size:10>integrity</size>" as integrity_sources {
+  {field} * id : bigserial <<PK>>
+    {field} corpus_id : text
+    {field} source_key : text
+    {field} version : integer
+    {field} filename : text
+    {field} file_sha256 : text
+    {field} is_active : boolean
+    {field} indexed_at : timestamptz <<NULL>>
+    {field} document_family : text <<NULL>>
+    {field} normalized_text_sha256 : text <<NULL>>
+    {field} processing_permission : text
+}
+entity "<b>chunks</b>\n<size:10>integrity</size>" as integrity_chunks {
+  {field} * id : bigserial <<PK>>
+    {field} source_id : bigint <<FK>>
+    {field} chunk_no : integer
+    {field} page_number : integer <<NULL>>
+    {field} start_offset : integer
+    {field} end_offset : integer
+    {field} content : text
+    {field} embedding : vector(1024)
+    {field} tsv : tsvector
+}
+entity "<b>schema_migrations</b>\n<size:10>integrity</size>" as integrity_schema_migrations {
+  {field} * version : varchar(255) <<PK>>
+    {field} applied_at : timestamptz
+    {field} checksum_sha256 : varchar(64)
+}
+integrity_sources ||--o{ integrity_chunks : source_id
+integrity_jobs .. integrity_sources : corpus, document key, version
+@enduml

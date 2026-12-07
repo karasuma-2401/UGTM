@@ -1,0 +1,23 @@
+@startuml
+title UC-SV-03 — Tạo lời nhắc hạn và chuyển tin
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Thời gian" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Đến lịch chạy tác vụ nhắc
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Lỗi email hoặc push được xét retry riêng
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+System -> System: Tác vụ nền đọc hạn và tình trạng hồ sơ
+System -> System: Chọn người nhận theo công việc còn thiếu
+System -> System: Tạo tin cá nhân hoặc bản tổng hợp cho nhân sự
+System -> System: Chuyển theo kênh và ghi trạng thái gửi
+System --> UI: Có tin và dấu giao nhận theo kênh
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

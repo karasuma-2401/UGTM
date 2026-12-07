@@ -1,0 +1,26 @@
+@startuml
+title UC-ID-08 — Quản lý vai trò và quyền
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Quản trị viên" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Quản lý vai trò và quyền
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Vai trò hệ thống hoặc còn người dùng bị chặn ẩn
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Đọc quyền theo module
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Tạo vai trò tùy chỉnh hoặc chọn vai trò hiện hữu
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+Actor -> UI: Thay tập quyền hoặc trạng thái hiển thị
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Kiểm tra điều kiện và cập nhật dấu bảo mật khi tập\nquyền đổi
+System --> UI: Vai trò có tập quyền mới
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

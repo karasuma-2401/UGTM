@@ -1,0 +1,63 @@
+@startuml
+hide footbox
+autonumber
+skinparam defaultFontName Segoe UI
+skinparam defaultFontSize 14
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam sequence {
+  ArrowColor #52657D
+  LifeLineBorderColor #94A3B8
+  ParticipantBorderColor #1D4ED8
+  ParticipantBackgroundColor #EFF6FF
+  GroupBorderColor #94A3B8
+  GroupBackgroundColor #F8FAFC
+}
+title UGTM · Luồng giao dịch liên module\nPhê duyệt cuối đơn đổi tên đề tài
+
+actor "PĐT" as user
+participant "Handler duyệt cuối\nThesisManagement" as handler
+participant "RenameRequest\nTransactionCoordinator" as coordinator
+participant "ThesisManagement\nDbContext" as thesis
+participant "ITopicRenameContract\nTopicCatalogDbContext" as topics
+database "PostgreSQL\nnghiệp vụ" as db
+participant "Audit / Notification\nworkers" as workers
+
+user -> handler : Phê duyệt yêu cầu đổi tên
+handler -> handler : Kiểm tra quyền và quyết định đầu vào
+handler -> coordinator : ExecuteAsync(callback)
+coordinator -> db : Mở connection và transaction
+coordinator -> topics : Tham gia connection và transaction chung
+coordinator -> handler : Thực hiện callback
+handler -> thesis : Khóa đơn, kiểm tra FacultyApproved và nhóm
+thesis -> db : Đọc bản ghi, giữ khóa
+db --> thesis : Đơn và nhóm
+thesis --> handler : Dữ liệu đã kiểm tra
+
+alt Điều kiện hợp lệ và tên mới được chấp nhận
+  handler -> topics : UpdateTopicTitlesAsync
+  topics -> db : Khóa đề tài, kiểm tra trùng tên,\nghi tên và SaveChanges trong transaction
+  db --> topics : Đã ghi trong transaction
+  topics --> handler : Cập nhật tên thành công
+  handler -> thesis : Hoàn tất đơn, mở quyền nộp lại,\nthêm audit và notification outbox
+  handler -> thesis : TrySaveChangesAsync
+  thesis -> db : Ghi trạng thái và outbox
+  handler --> coordinator : Result.Success
+  coordinator -> topics : SaveChangesAsync
+  coordinator -> thesis : SaveChangesAsync
+  coordinator -> db : Commit
+  coordinator --> handler : Kết quả đã commit
+  handler --> user : Trả kết quả phê duyệt
+  ... Worker đọc sự kiện sau commit ...
+  workers -> db : Đọc outbox qua context của nguồn
+  db --> workers : Sự kiện đã commit
+  workers -> db : Ghi audit / thông báo và trạng thái xử lý
+else Kiểm tra thất bại hoặc lỗi khi xử lý
+  handler --> coordinator : Result.Failure hoặc exception
+  coordinator -> db : Rollback
+  coordinator -> thesis : Làm sạch ChangeTracker
+  coordinator -> topics : Làm sạch ChangeTracker
+  coordinator --> handler : Kết quả lỗi hoặc ném lại exception
+  handler --> user : Phản hồi lỗi theo cơ chế API
+end
+@enduml

@@ -1,0 +1,166 @@
+@startuml
+title UGTM — Lưu chiểu, phiên bản gói và công bố công trình
+left to right direction
+hide circle
+hide empty methods
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam titleFontSize 19
+skinparam titleFontColor #0F172A
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam linetype polyline
+skinparam nodesep 35
+skinparam ranksep 60
+skinparam padding 4
+skinparam ArrowColor #64748B
+skinparam ArrowFontSize 10
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #94A3B8
+  FontColor #0F172A
+  FontSize 13
+}
+entity "<b>final_submission</b>\n<size:10>thesis</size>" as thesis_final_submission #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} advisor_confirmed_by : uuid <<FK, NULL>>
+    {field} archived_confirmed_by : uuid <<FK, NULL>>
+    {field} group_id : uuid <<FK>>
+    {field} abstract_en : text <<NULL>>
+    {field} abstract_vi : text <<NULL>>
+    {field} advisor_confirmed_at : timestamptz <<NULL>>
+    {field} archived_confirmed_at : timestamptz <<NULL>>
+    {field} current_package_id : uuid <<NULL>>
+    {field} current_version_no : integer
+    {field} faculty_feedback : text <<NULL>>
+    {field} is_legacy : bool
+    {field} keywords_en : varchar(1000) <<NULL>>
+    {field} keywords_vi : varchar(1000) <<NULL>>
+    {field} legacy_snapshot : jsonb <<NULL>>
+    {field} status : varchar(50)
+    {field} submitted_at_utc : timestamptz <<NULL>>
+    {field} submitted_by : uuid <<NULL>>
+    {field} xmin : xid
+}
+entity "<b>final_submission_package</b>\n<size:10>thesis</size>" as thesis_final_submission_package #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} submission_id : uuid <<FK>>
+    {field} abstract_en : text
+    {field} abstract_vi : text
+    {field} keywords_en : varchar(1000)
+    {field} keywords_vi : varchar(1000)
+    {field} manifest_sha256 : varchar(64)
+    {field} submitted_at_utc : timestamptz
+    {field} submitted_by : uuid
+    {field} version_no : integer
+}
+entity "<b>final_submission_package_file</b>\n<size:10>thesis</size>" as thesis_final_submission_package_file #FFFFFF {
+  {field} * package_id : uuid <<PK, FK>>
+  {field} * file_role : varchar(20) <<PK>>
+    {field} entity_type : varchar(50) <<FK>>
+    {field} submission_file_id : uuid <<FK>>
+    {field} submission_id : uuid <<FK>>
+    {field} version_no : integer <<FK>>
+}
+entity "<b>final_submission_review</b>\n<size:10>thesis</size>" as thesis_final_submission_review #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} package_id : uuid <<FK>>
+    {field} package_version_no : integer <<FK>>
+    {field} submission_id : uuid <<FK>>
+    {field} action : varchar(30)
+    {field} actor_id : uuid
+    {field} assigned_advisor_id : uuid
+    {field} decided_at_utc : timestamptz
+    {field} defense_proof_snapshot : jsonb
+    {field} idempotency_key : uuid
+    {field} manifest_sha256 : varchar(64)
+    {field} previous_status : varchar(50)
+    {field} reason : text <<NULL>>
+    {field} result_status : varchar(50)
+    {field} stage : varchar(10)
+}
+entity "<b>final_submission_corpus_index</b>\n<size:10>thesis</size>" as thesis_final_submission_corpus_index #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} final_submission_id : uuid <<FK>>
+    {field} package_id : uuid <<FK>>
+    {field} submission_file_id : uuid <<FK>>
+    {field} attempt_count : integer
+    {field} completed_at_utc : timestamptz <<NULL>>
+    {field} corpus_id : varchar(128)
+    {field} created_at_utc : timestamptz
+    {field} error_code : varchar(128) <<NULL>>
+    {field} error_message : varchar(2000) <<NULL>>
+    {field} job_id : uuid <<NULL>>
+    {field} last_polled_at_utc : timestamptz <<NULL>>
+    {field} next_check_after_utc : timestamptz <<NULL>>
+    {field} status : varchar(50)
+    {field} xmin : xid
+    {field} version_no : integer
+    {field} worker_partition : varchar(100) <<NULL>>
+}
+entity "<b>final_submission_idempotency</b>\n<size:10>thesis</size>" as thesis_final_submission_idempotency #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} actor_id : uuid
+    {field} created_at_utc : timestamptz
+    {field} fingerprint : varchar(64)
+    {field} idempotency_key : uuid
+    {field} operation : varchar(64)
+    {field} response_payload : jsonb
+    {field} response_status : integer
+}
+entity "<b>final_submission_upload_attempt</b>\n<size:10>thesis</size>" as thesis_final_submission_upload_attempt #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} committed_package_id : uuid <<FK, NULL>>
+    {field} group_id : uuid <<FK>>
+    {field} actor_id : uuid
+    {field} created_at_utc : timestamptz
+    {field} docx_object_key : varchar(1000)
+    {field} fingerprint : varchar(64)
+    {field} idempotency_key : uuid
+    {field} last_error_code : varchar(100) <<NULL>>
+    {field} lease_expires_at_utc : timestamptz
+    {field} operation : varchar(64)
+    {field} pdf_object_key : varchar(1000)
+    {field} retry_after_utc : timestamptz <<NULL>>
+    {field} retry_count : integer
+    {field} state : varchar(20)
+}
+entity "<b>imported_thesis_publication</b>\n<size:10>thesis</size>" as thesis_imported_thesis_publication #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} abstract : varchar(10000)
+    {field} academic_year : varchar(20)
+    {field} advisor : varchar(200)
+    {field} authors : text[]
+    {field} department : varchar(100)
+    {field} keywords : text[]
+    {field} published_at : timestamptz <<NULL>>
+    {field} semester : varchar(100)
+    {field} slug : varchar(100)
+    {field} source_corpus_id : varchar(128)
+    {field} source_file_sha256 : varchar(64)
+    {field} source_key : varchar(128)
+    {field} source_version : integer
+    {field} title : varchar(500)
+}
+entity "<b>user</b>\n<size:10>identity · tham chiếu</size>" as identity_user [[identity-accounts.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+entity "<b>student_group</b>\n<size:10>thesis · tham chiếu</size>" as thesis_student_group [[thesis-registration.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+entity "<b>submission_file</b>\n<size:10>thesis · tham chiếu</size>" as thesis_submission_file [[thesis-files.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+identity_user |o--o{ thesis_final_submission : advisor_confirmed_by
+identity_user |o--o{ thesis_final_submission : archived_confirmed_by
+thesis_student_group ||--o| thesis_final_submission : group_id
+thesis_final_submission ||--o{ thesis_final_submission_corpus_index : final_submission_id
+thesis_final_submission_package ||--o{ thesis_final_submission_corpus_index : package_id
+thesis_submission_file ||--o{ thesis_final_submission_corpus_index : submission_file_id
+thesis_final_submission ||--o{ thesis_final_submission_package : submission_id
+thesis_final_submission_package ||--o{ thesis_final_submission_package_file : package_id, submission_id, version_no
+thesis_submission_file ||--o{ thesis_final_submission_package_file : submission_file_id, entity_type, submission_id, version_no
+thesis_final_submission_package ||--o{ thesis_final_submission_review : package_id, submission_id, package_version_no
+thesis_final_submission_package |o--o{ thesis_final_submission_upload_attempt : committed_package_id
+thesis_student_group ||--o{ thesis_final_submission_upload_attempt : group_id
+@enduml

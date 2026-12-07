@@ -1,0 +1,36 @@
+@startuml
+title UGTM — Phòng Đào tạo
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+left to right direction
+actor "Phòng Đào tạo" as A
+rectangle "UGTM" {
+usecase "UC-ID-06\nQuản trị danh sách tài khoản" as UC_ID_06
+usecase "UC-ID-07\nNhập danh sách tài khoản XLSX" as UC_ID_07
+usecase "UC-AC-01\nLập đợt khóa luận" as UC_AC_01
+usecase "UC-AC-02\nĐiều chỉnh lịch và hạn cổng xét" as UC_AC_02
+usecase "UC-AC-03\nSoạn và phát hành cấu hình điểm" as UC_AC_03
+usecase "UC-AC-04\nMở, đóng và lưu trữ đợt" as UC_AC_04
+usecase "UC-AC-05\nThiết lập barem chấm" as UC_AC_05
+usecase "UC-RN-04\nPĐT quyết định cuối đổi tên" as UC_RN_04
+usecase "UC-CO-04\nTrình và phê duyệt Hội đồng" as UC_CO_04
+usecase "UC-CO-05\nTra lịch bảo vệ" as UC_CO_05
+usecase "UC-RS-06\nTra cứu và xuất báo cáo kết quả" as UC_RS_06
+}
+A --> UC_ID_06
+A --> UC_ID_07
+A --> UC_AC_01
+A --> UC_AC_02
+A --> UC_AC_03
+A --> UC_AC_04
+A --> UC_AC_05
+A --> UC_RN_04
+A --> UC_CO_04
+A --> UC_CO_05
+A --> UC_RS_06
+@enduml

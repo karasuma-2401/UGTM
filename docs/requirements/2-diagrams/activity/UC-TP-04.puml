@@ -1,0 +1,21 @@
+@startuml
+title UC-TP-04 — Đăng ký đề tài và mời thành viên
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Chọn đề tài còn chỉ tiêu;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Nhập người được mời nếu làm nhóm;
+:Kiểm tra cả hai sinh viên, chỉ tiêu và đăng ký\nhiện có;
+:Lập hoặc ghép nhóm, xác nhận người gửi và tạo\nlời mời;
+:Người gửi có nhóm, người được mời còn chờ xác\nnhận;
+else (Chưa)
+:Tự mời mình hoặc mời người đã có nhóm bị chặn;
+endif
+stop
+@enduml

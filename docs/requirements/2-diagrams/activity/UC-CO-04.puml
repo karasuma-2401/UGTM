@@ -1,0 +1,21 @@
+@startuml
+title UC-CO-04 — Trình và phê duyệt Hội đồng
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Khoa kiểm tra và gửi dự thảo;
+if (Đủ điều kiện thực hiện?) then (Có)
+:PĐT mở hồ sơ và rà điều kiện;
+:Nhập số quyết định, ngày ký và tham chiếu;
+:Kiểm tra lại nhóm, thành phần, lịch rồi phê\nduyệt;
+:Hội đồng được phê duyệt với thông tin quyết định;
+else (Chưa)
+:Thiếu Chủ tịch, Thư ký hoặc nhóm cản phê duyệt;
+endif
+stop
+@enduml

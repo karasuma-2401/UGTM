@@ -1,0 +1,57 @@
+@startuml
+title UGTM — Đề tài và sự kiện công bố
+left to right direction
+hide circle
+hide empty methods
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam titleFontSize 19
+skinparam titleFontColor #0F172A
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam linetype polyline
+skinparam nodesep 35
+skinparam ranksep 60
+skinparam padding 4
+skinparam ArrowColor #64748B
+skinparam ArrowFontSize 10
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #94A3B8
+  FontColor #0F172A
+  FontSize 13
+}
+entity "<b>notification_event_outbox</b>\n<size:10>topics</size>" as topics_notification_event_outbox #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} attempt_count : integer
+    {field} created_at : timestamptz
+    {field} event_id : uuid
+    {field} event_type : varchar(100)
+    {field} last_error_code : varchar(100) <<NULL>>
+    {field} next_attempt_at : timestamptz
+    {field} payload_json : jsonb
+    {field} payload_version : integer
+    {field} processed_at : timestamptz <<NULL>>
+}
+entity "<b>topic</b>\n<size:10>topics</size>" as topics_topic #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} advisor_id : uuid <<FK>>
+    {field} batch_id : uuid <<FK>>
+    {field} created_at : timestamptz
+    {field} description : text <<NULL>>
+    {field} requirements : text <<NULL>>
+    {field} review_note : varchar(2000) <<NULL>>
+    {field} status : varchar(50)
+    {field} student_number : integer <<NULL>>
+    {field} title_en : varchar(350) <<NULL>>
+    {field} title_vi : varchar(300)
+}
+entity "<b>user</b>\n<size:10>identity · tham chiếu</size>" as identity_user [[identity-accounts.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+entity "<b>kltn_batch</b>\n<size:10>academic · tham chiếu</size>" as academic_kltn_batch [[academic.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+identity_user ||--o{ topics_topic : advisor_id
+academic_kltn_batch ||--o{ topics_topic : batch_id
+@enduml

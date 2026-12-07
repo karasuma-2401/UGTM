@@ -1,0 +1,121 @@
+@startuml
+title UGTM — Đề cương, giữa kỳ và tiến độ
+left to right direction
+hide circle
+hide empty methods
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam titleFontSize 19
+skinparam titleFontColor #0F172A
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam linetype polyline
+skinparam nodesep 35
+skinparam ranksep 60
+skinparam padding 4
+skinparam ArrowColor #64748B
+skinparam ArrowFontSize 10
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #94A3B8
+  FontColor #0F172A
+  FontSize 13
+}
+entity "<b>syllabus</b>\n<size:10>thesis</size>" as thesis_syllabus #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} group_id : uuid <<FK>>
+    {field} reviewed_by : uuid <<FK, NULL>>
+    {field} current_version_no : integer
+    {field} faculty_feedback : text <<NULL>>
+    {field} reviewed_at : timestamptz <<NULL>>
+    {field} status : varchar(50)
+}
+entity "<b>midterm_report</b>\n<size:10>thesis</size>" as thesis_midterm_report #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} group_id : uuid <<FK>>
+    {field} reviewed_by : uuid <<FK, NULL>>
+    {field} current_version_no : integer
+    {field} faculty_feedback : text <<NULL>>
+    {field} reviewed_at : timestamptz <<NULL>>
+    {field} status : varchar(50)
+}
+entity "<b>review_gate_configuration</b>\n<size:10>thesis</size>" as thesis_review_gate_configuration #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} batch_id : uuid <<FK>>
+    {field} created_by : uuid <<FK>>
+    {field} updated_by : uuid <<FK>>
+    {field} created_at_utc : timestamptz
+    {field} faculty_response_deadline_utc : timestamptz
+    {field} final_closure_deadline_utc : timestamptz
+    {field} gate_type : varchar(50)
+    {field} initial_submission_deadline_utc : timestamptz
+    {field} updated_at_utc : timestamptz
+}
+entity "<b>submission_review</b>\n<size:10>thesis</size>" as thesis_submission_review #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} reviewed_by : uuid <<FK>>
+    {field} decision : varchar(50)
+    {field} feedback : text <<NULL>>
+    {field} gate_type : varchar(50)
+    {field} reviewed_at_utc : timestamptz
+    {field} submission_id : uuid
+    {field} version_no : integer
+}
+entity "<b>progress_milestone</b>\n<size:10>thesis</size>" as thesis_progress_milestone #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} created_by : uuid <<FK>>
+    {field} group_id : uuid <<FK>>
+    {field} created_at : timestamptz
+    {field} deadline : timestamptz
+    {field} description : text <<NULL>>
+    {field} title : varchar(250)
+}
+entity "<b>progress_report</b>\n<size:10>thesis</size>" as thesis_progress_report #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} group_id : uuid <<FK>>
+    {field} milestone_id : uuid <<FK>>
+    {field} advisor_feedback : text <<NULL>>
+    {field} current_version_no : integer
+    {field} reviewed_at : timestamptz <<NULL>>
+    {field} status : varchar(50)
+    {field} student_note : text <<NULL>>
+    {field} submitted_at : timestamptz
+    {field} xmin : xid
+}
+entity "<b>progress_report_version</b>\n<size:10>thesis</size>" as thesis_progress_report_version #FFFFFF {
+  {field} * id : uuid <<PK>>
+    {field} progress_report_id : uuid <<FK>>
+    {field} advisor_feedback : text <<NULL>>
+    {field} git_url : varchar(2048)
+    {field} is_late : bool
+    {field} reviewed_at : timestamptz <<NULL>>
+    {field} reviewed_by : uuid <<NULL>>
+    {field} status : varchar(50)
+    {field} student_note : text <<NULL>>
+    {field} submitted_at : timestamptz
+    {field} submitted_by : uuid
+    {field} version_no : integer
+}
+entity "<b>student_group</b>\n<size:10>thesis · tham chiếu</size>" as thesis_student_group [[thesis-registration.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+entity "<b>user</b>\n<size:10>identity · tham chiếu</size>" as identity_user [[identity-accounts.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+entity "<b>kltn_batch</b>\n<size:10>academic · tham chiếu</size>" as academic_kltn_batch [[academic.svg]] #F1F5F9 {
+  {field} * id : uuid <<PK>>
+}
+thesis_student_group ||--o| thesis_midterm_report : group_id
+identity_user |o--o{ thesis_midterm_report : reviewed_by
+identity_user ||--o{ thesis_progress_milestone : created_by
+thesis_student_group ||--o{ thesis_progress_milestone : group_id
+thesis_student_group ||--o{ thesis_progress_report : group_id
+thesis_progress_milestone ||--o{ thesis_progress_report : milestone_id
+thesis_progress_report ||--o{ thesis_progress_report_version : progress_report_id
+academic_kltn_batch ||--o{ thesis_review_gate_configuration : batch_id
+identity_user ||--o{ thesis_review_gate_configuration : created_by
+identity_user ||--o{ thesis_review_gate_configuration : updated_by
+identity_user ||--o{ thesis_submission_review : reviewed_by
+thesis_student_group ||--o| thesis_syllabus : group_id
+identity_user |o--o{ thesis_syllabus : reviewed_by
+@enduml

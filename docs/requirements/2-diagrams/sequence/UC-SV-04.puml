@@ -1,0 +1,26 @@
+@startuml
+title UC-SV-04 — Tra thư viện và đọc PDF đã công bố
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+actor "Người chưa đăng nhập" as Actor
+boundary "Giao diện hoặc kênh gọi" as UI
+control "UGTM" as System
+Actor -> UI: Tra thư viện và đọc PDF đã công bố
+UI -> System: Yêu cầu và thông tin đầu vào
+System -> System: Kiểm tra quyền, trạng thái và dữ liệu
+alt Điều kiện thực hiện chưa đạt
+System --> UI: Ấn phẩm chỉ có metadata vẫn tra được nhưng chưa mở\nPDF
+UI --> Actor: Phản hồi để xử lý
+else Điều kiện thực hiện đạt
+Actor -> UI: Tra danh mục theo bộ lọc
+UI -> System: Thông tin hoặc lựa chọn ở bước 1
+Actor -> UI: Mở chi tiết để đọc metadata
+UI -> System: Thông tin hoặc lựa chọn ở bước 2
+Actor -> UI: Nếu có tài liệu, đăng nhập và yêu cầu mở PDF
+UI -> System: Thông tin hoặc lựa chọn ở bước 3
+System -> System: Đối chiếu gói, phiên bản, mã kiểm tra rồi cấp liên\nkết năm phút
+System --> UI: Có thông tin công trình và PDF được cấp quyền
+UI --> Actor: Hiển thị kết quả
+end
+@enduml

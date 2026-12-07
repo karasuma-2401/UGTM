@@ -1,0 +1,21 @@
+@startuml
+title UC-AC-03 — Soạn và phát hành cấu hình điểm
+skinparam defaultFontName "Segoe UI"
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam ArrowColor #334155
+skinparam usecaseBackgroundColor #EFF6FF
+skinparam usecaseBorderColor #2563EB
+skinparam actorBorderColor #334155
+start
+:Tạo bản nháp đầu hoặc sao từ bản hiệu lực;
+if (Đủ điều kiện thực hiện?) then (Có)
+:Sửa thành phần và phạm vi áp dụng;
+:Kiểm tra điều kiện khi yêu cầu phát hành;
+:Chuyển nháp sang Active và bản Active cũ sang\nRetired;
+:Đợt có phiên bản cấu hình hiệu lực;
+else (Chưa)
+:Sửa bản Active bị chặn;
+endif
+stop
+@enduml
