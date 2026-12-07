@@ -41,9 +41,13 @@ public sealed partial class FinalReportWorkflowIntegrationTests
             {
                 db.Topics.Add(new Topic
                 {
-                    Id = Guid.NewGuid(), BatchId = _batchId, AdvisorId = _advisorId,
-                    TitleVi = $"Available {index}", StudentNumber = 2,
-                    Status = TopicStatus.Published, CreatedAt = SeedTime.AddMinutes(index + 1)
+                    Id = Guid.NewGuid(),
+                    BatchId = _batchId,
+                    AdvisorId = _advisorId,
+                    TitleVi = $"Available {index}",
+                    StudentNumber = 2,
+                    Status = TopicStatus.Published,
+                    CreatedAt = SeedTime.AddMinutes(index + 1)
                 });
             }
             await db.SaveChangesAsync();
