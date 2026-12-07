@@ -625,6 +625,27 @@ Table notifications.notification {
   }
 }
 
+Table notifications.notification_delivery {
+  id uuid [pk, not null]
+  attempt_count integer [not null, default: 0]
+  channel "character varying(20)" [not null]
+  created_at "timestamp with time zone" [not null]
+  destination "character varying(256)" [not null]
+  last_error_code "character varying(100)" [null]
+  last_error_message text [null]
+  lease_token uuid [null]
+  next_attempt_at "timestamp with time zone" [not null]
+  notification_id uuid [not null]
+  payload_json jsonb [null]
+  sent_at "timestamp with time zone" [null]
+  status "character varying(30)" [not null, default: 'Pending']
+
+  indexes {
+    (notification_id, channel, destination) [unique, name: 'ux_notification_delivery_unique_target']
+    next_attempt_at [name: 'ix_notification_delivery_pending']
+  }
+}
+
 Table thesis.final_report {
   id uuid [pk, not null]
   group_id uuid [not null]

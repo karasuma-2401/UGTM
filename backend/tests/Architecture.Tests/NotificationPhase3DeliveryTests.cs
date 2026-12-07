@@ -118,17 +118,24 @@ public sealed class NotificationPhase3DeliveryTests
         var permanentId = Guid.NewGuid();
         var fcmId = Guid.NewGuid();
 
+        var fcmLeaseToken = Guid.NewGuid();
+        var okLeaseToken = Guid.NewGuid();
+        var transientLeaseToken = Guid.NewGuid();
+        var exhaustedLeaseToken = Guid.NewGuid();
+        var permanentLeaseToken = Guid.NewGuid();
+
         var queueStore = new FakeDeliveryQueueStore(
         [
-            CreateClaimedEmail(okId, "ok@gm.uit.edu.vn", attemptCount: 0),
-            CreateClaimedEmail(transientId, "temp@gm.uit.edu.vn", attemptCount: 1),
-            CreateClaimedEmail(exhaustedId, "maxed@gm.uit.edu.vn", attemptCount: 4),
-            CreateClaimedEmail(permanentId, "missing@gm.uit.edu.vn", attemptCount: 0),
+            CreateClaimedEmail(okId, "ok@gm.uit.edu.vn", attemptCount: 0, okLeaseToken),
+            CreateClaimedEmail(transientId, "temp@gm.uit.edu.vn", attemptCount: 1, transientLeaseToken),
+            CreateClaimedEmail(exhaustedId, "maxed@gm.uit.edu.vn", attemptCount: 4, exhaustedLeaseToken),
+            CreateClaimedEmail(permanentId, "missing@gm.uit.edu.vn", attemptCount: 0, permanentLeaseToken),
             new ClaimedNotificationDelivery(
                 fcmId, Guid.NewGuid(), Guid.NewGuid(),
                 NotificationChannels.Fcm, Guid.NewGuid().ToString(),
                 AttemptCount: 0, PayloadJson: "{}",
-                "Push title", "Push body", "TEST", NotificationPriorities.Normal, "/thesis/proposal")
+                "Push title", "Push body", "TEST", NotificationPriorities.Normal, "/thesis/proposal",
+                fcmLeaseToken)
         ]);
 
         var emailSender = new FakeBatchEmailSender(item => item.Message.To switch
@@ -186,9 +193,15 @@ public sealed class NotificationPhase3DeliveryTests
         // FCM disabled -> Skipped cleanly
         Assert.Equal(NotificationDeliveryStatuses.Skipped, outcomes[fcmId].Status);
         Assert.Equal("FcmDisabled", outcomes[fcmId].ErrorCode);
+
+        Assert.Equal(okLeaseToken, outcomes[okId].LeaseToken);
+        Assert.Equal(transientLeaseToken, outcomes[transientId].LeaseToken);
+        Assert.Equal(exhaustedLeaseToken, outcomes[exhaustedId].LeaseToken);
+        Assert.Equal(permanentLeaseToken, outcomes[permanentId].LeaseToken);
+        Assert.Equal(fcmLeaseToken, outcomes[fcmId].LeaseToken);
     }
 
-    private static ClaimedNotificationDelivery CreateClaimedEmail(Guid id, string to, int attemptCount)
+    private static ClaimedNotificationDelivery CreateClaimedEmail(Guid id, string to, int attemptCount, Guid leaseToken)
         => new(
             id,
             Guid.NewGuid(),
@@ -201,7 +214,8 @@ public sealed class NotificationPhase3DeliveryTests
             "Nội dung chi tiết thông báo.",
             "SYLLABUS_INITIAL_DEADLINE_SOON",
             NotificationPriorities.Critical,
-            "/thesis/proposal");
+            "/thesis/proposal",
+            leaseToken);
 
     private sealed class FixedTimeProvider(DateTime utcNow) : TimeProvider
     {
@@ -215,7 +229,7 @@ public sealed class NotificationPhase3DeliveryTests
         public List<NotificationDeliveryOutcome> Outcomes { get; } = [];
 
         public Task<IReadOnlyList<ClaimedNotificationDelivery>> ClaimBatchAsync(
-            int batchSize, DateTime nowUtc, DateTime staleCutoffUtc, TimeSpan leaseDuration,
+            int batchSize, DateTime nowUtc, TimeSpan leaseDuration,
             CancellationToken cancellationToken = default)
         {
             if (_claimed) return Task.FromResult<IReadOnlyList<ClaimedNotificationDelivery>>([]);

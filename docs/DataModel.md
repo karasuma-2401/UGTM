@@ -755,6 +755,32 @@ PK: `id`.
 
 Index: `ix_notification_recipient_id` (recipient_id).
 
+### notifications.notification_delivery — NotificationDelivery
+
+[Entity](../backend/Modules/Notifications/Domain/Entities/NotificationDelivery.cs) · [EF configuration](../backend/Modules/Notifications/Infrastructure/Persistence/Configurations/NotificationDeliveryConfiguration.cs).
+
+| Thuộc tính | Cột | Kiểu CLR | Kiểu PostgreSQL | Nullable | SQL default |
+| --- | --- | --- | --- | --- | --- |
+| Id | id | `Guid` | `uuid` | Không | — |
+| AttemptCount | attempt_count | `Int32` | `integer` | Không | 0 |
+| Channel | channel | `String` | `character varying(20)` | Không | — |
+| CreatedAt | created_at | `DateTime` | `timestamp with time zone` | Không | — |
+| Destination | destination | `String` | `character varying(256)` | Không | — |
+| LastErrorCode | last_error_code | `String?` | `character varying(100)` | Có | — |
+| LastErrorMessage | last_error_message | `String?` | `text` | Có | — |
+| LeaseToken | lease_token | `Guid?` | `uuid` | Có | — |
+| NextAttemptAt | next_attempt_at | `DateTime` | `timestamp with time zone` | Không | — |
+| NotificationId | notification_id | `Guid` | `uuid` | Không | — |
+| PayloadJson | payload_json | `String?` | `jsonb` | Có | — |
+| SentAt | sent_at | `DateTime?` | `timestamp with time zone` | Có | — |
+| Status | status | `String` | `character varying(30)` | Không | 'Pending' |
+
+PK: `id`.
+
+Index: `ux_notification_delivery_unique_target` (notification_id, channel, destination) unique; `ix_notification_delivery_pending` (next_attempt_at).
+
+Navigation: `Notification` → Notification.
+
 ### thesis.final_report — FinalReport
 
 [Entity](../backend/Modules/ThesisManagement/Domain/Entities/FinalReport.cs) · [EF configuration](../backend/Modules/ThesisManagement/Infrastructure/Persistence/Configurations/FinalReportConfiguration.cs).
