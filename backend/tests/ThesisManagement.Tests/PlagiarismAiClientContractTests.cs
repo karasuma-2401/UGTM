@@ -35,6 +35,19 @@ public sealed class PlagiarismAiClientContractTests
     }
 
     [Fact]
+    public async Task PdfRejectionDoesNotClaimTheFileIsLegacyWord()
+    {
+        var client = CreateClient(_ => Json(HttpStatusCode.UnsupportedMediaType, "{\"detail\":\"Invalid PDF\"}"));
+        await using var input = new MemoryStream([1]);
+        var submitted = await client.SubmitScanJobAsync("corpus", Guid.NewGuid(), 1, input, "Cuối kì.pdf");
+
+        Assert.False(submitted.IsSuccess);
+        Assert.Equal("UNSUPPORTED_FILE_FORMAT", submitted.ErrorCode);
+        Assert.Contains("nội dung", submitted.ErrorMessage);
+        Assert.DoesNotContain(".doc cũ", submitted.ErrorMessage);
+    }
+
+    [Fact]
     public async Task FetchesEveryReportPageBeforeReturning()
     {
         var requests = 0;

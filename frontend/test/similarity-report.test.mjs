@@ -146,3 +146,20 @@ test('a forbidden response hides any previously cached detailed evidence', () =>
   assert.match(html, /không có quyền/);
   assert.doesNotMatch(html, /Văn bản mật/);
 });
+
+test('format rejection can be retried only when the API permits recovery', () => {
+  const report = {
+    status: 'UnsupportedFormat',
+    statusDescription: 'Dịch vụ AI không chấp nhận nội dung tệp.',
+    summary: null,
+    findings: [],
+  };
+  currentQuery = { isPending: false, isError: false, isFetching: false, data: { ...report, canRescan: true } };
+  assert.match(render(), /Yêu cầu quét lại/);
+
+  currentQuery.data = { ...report, canRescan: false };
+  assert.doesNotMatch(render(), /Yêu cầu quét lại/);
+
+  currentQuery.data = { ...report, fileName: 'Cuối kì.pdf', fileSize: 1024, notice: 'Chỉ xem biên nhận' };
+  assert.doesNotMatch(render(), /Yêu cầu quét lại/);
+});

@@ -313,6 +313,70 @@ public sealed class PlagiarismReportApplicationTests
         Assert.Equal(PlagiarismScanErrors.AccessDenied.Code, result.Error.Code);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UnsupportedFormat_Preserves_Actual_Rejection_In_Receipt_And_Report(bool student)
+    {
+        var (report, scan) = CreateCompletedReportWithScan();
+        const string message = "Dịch vụ AI không chấp nhận nội dung PDF.";
+        scan.MarkUnsupportedFormat(message, Now);
+        var handler = CreateGetReportHandler(report, scan, student ? StudentUser(StudentId) : AdvisorUser(AdvisorId));
+
+        var result = await handler.HandleAsync(new GetPlagiarismReportQuery(report.Id));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(message, student ? result.Value.Receipt!.StatusDescription : result.Value.FullReport!.StatusDescription);
+    }
+
+    [Theory]
+    [InlineData(".pdf", true)]
+    [InlineData(".DOCX", true)]
+    [InlineData(".doc", false)]
+    [InlineData(".txt", false)]
+    [InlineData(null, false)]
+    public async Task RetryUnsupportedFormat_OnlyAllowsSupportedFiles(string? extension, bool allowed)
+    {
+        var report = FinalReport.CreateSubmitted(Guid.NewGuid(), GroupId, FinalReportVersionType.InitialFinal, Now);
+        var scan = FinalReportPlagiarismScan.Create(Guid.NewGuid(), report.Id, Guid.NewGuid(), 1, Now);
+        if (extension is not null)
+        {
+            typeof(FinalReportPlagiarismScan).GetProperty(nameof(FinalReportPlagiarismScan.SubmissionFile))!.SetValue(scan,
+                new SubmissionFile { Id = scan.SubmissionFileId, FileExtension = extension, FileName = "Cuối kì" + extension });
+        }
+        scan.MarkUnsupportedFormat("Dịch vụ AI từ chối tệp.", Now);
+        var user = AdvisorUser(AdvisorId);
+        var getHandler = CreateGetReportHandler(report, scan, user);
+        var before = await getHandler.HandleAsync(new GetPlagiarismReportQuery(report.Id));
+        Assert.Equal(allowed, before.Value.FullReport!.CanRescan);
+
+        var uow = new FakeThesisUnitOfWork();
+        var executeHandler = new ExecutePlagiarismScanHandler(
+            new FakeCompletedAiClient(SampleReportJson), null!, uow,
+            Microsoft.Extensions.Options.Options.Create(new PlagiarismAiOptions()),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ExecutePlagiarismScanHandler>.Instance);
+        var handler = new RetryPlagiarismScanHandler(
+            new FakeFinalReportRepository(report), new FakeScanRepository(scan),
+            new FakeStudentGroupRepository(new StudentGroup(GroupId, TopicId, Now)),
+            user, new FakeAdvisorAssignmentContract(TopicId, AdvisorId), executeHandler, getHandler);
+
+        var result = await handler.HandleAsync(new RetryPlagiarismScanCommand(report.Id));
+
+        Assert.Equal(allowed, result.IsSuccess);
+        Assert.Equal(allowed ? PlagiarismScanStatus.PendingSubmission : PlagiarismScanStatus.UnsupportedFormat, scan.Status);
+        Assert.Equal(allowed ? 1 : 0, uow.SaveCalls);
+        if (allowed)
+        {
+            Assert.Null(scan.JobId);
+            Assert.Null(scan.ErrorCode);
+            Assert.Null(scan.CompletedAt);
+        }
+        else
+        {
+            Assert.Equal(PlagiarismScanErrors.RescanNotAllowed.Code, result.Error.Code);
+        }
+    }
+
     [Fact]
     public async Task RetryPlagiarismScanHandler_Rejects_When_Scan_Is_Already_Processing()
     {

@@ -8,4 +8,6 @@ UGTM và dịch vụ `UGTM-Plagiarism-AI` phải được cập nhật cùng nha
 
 AI tự lên lịch thử lại các job `waiting_for_compute`; UGTM giữ nguyên job ID và theo dõi trạng thái. Khi job đã hết số lần thử và chuyển sang `ComputeUnavailable`, quản trị viên hoặc giảng viên hướng dẫn được phân công có thể dùng endpoint retry sau khi GPU sẵn sàng. Quản trị viên hoặc người có quyền khoa có thể khởi động lại hàng loạt bằng `resume-pending`. Health check của API không xác nhận GPU sẵn sàng.
 
+Với PDF/DOCX có tên tiếng Việt từng bị đánh dấu `UnsupportedFormat` do tên multipart từ .NET chưa được giải mã, cập nhật AI API, backend và frontend rồi dùng **Yêu cầu quét lại** bằng tài khoản quản trị viên hoặc giảng viên hướng dẫn được phân công. Không cần nộp phiên bản mới hay sửa database. Nút **Làm mới** chỉ đọc lại trạng thái; tệp Word `.doc` cũ vẫn không được hỗ trợ quét lại.
+
 Endpoint `index-corpus` chỉ xác nhận yêu cầu đã được tiếp nhận. Dùng `jobId` trong kết quả gọi `GET /api/thesis/similarity-index-jobs/{jobId}` để theo dõi kết quả. Chỉ người quản trị hoặc người có quyền khoa mới truy cập được trạng thái này.
