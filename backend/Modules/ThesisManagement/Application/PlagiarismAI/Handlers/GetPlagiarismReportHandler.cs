@@ -180,7 +180,7 @@ public sealed class GetPlagiarismReportHandler(
             summary,
             findings,
             disclaimer ?? "Bằng chứng tương đồng phục vụ tham chiếu thẩm định chuyên môn. Hệ thống không tự động đưa ra phán quyết vi phạm liêm chính học thuật.",
-            CanRescan: isAssignedAdvisor || isAdmin);
+            CanRescan: (isAssignedAdvisor || isAdmin) && RetryPlagiarismScanHandler.CanRetry(scan));
 
         return Result.Success(new PlagiarismReportResultDto(false, null, fullReport));
     }
@@ -200,7 +200,9 @@ public sealed class GetPlagiarismReportHandler(
         PlagiarismScanStatus.Completed =>
             "Hoàn tất đối chiếu tương đồng và đã tạo báo cáo bằng chứng.",
         PlagiarismScanStatus.UnsupportedFormat =>
-            "Tệp định dạng Word .doc cũ không được hỗ trợ phân tích AI (chỉ hỗ trợ định dạng .pdf và .docx).",
+            string.IsNullOrWhiteSpace(errorMessage)
+                ? "Dịch vụ AI không chấp nhận định dạng hoặc nội dung tệp. Chỉ hỗ trợ tệp PDF và DOCX hợp lệ."
+                : errorMessage,
         PlagiarismScanStatus.Failed =>
             string.IsNullOrWhiteSpace(errorMessage) ? "Xử lý quét tương đồng thất bại." : errorMessage,
         _ => "Trạng thái không xác định."

@@ -58,7 +58,7 @@ public sealed class RetryPlagiarismScanHandler(
             return Result.Failure<PlagiarismReportResultDto>(PlagiarismScanErrors.NotFound);
         }
 
-        if (scan.Status is not (PlagiarismScanStatus.Completed or PlagiarismScanStatus.Failed or PlagiarismScanStatus.ComputeUnavailable))
+        if (!CanRetry(scan))
         {
             return Result.Failure<PlagiarismReportResultDto>(PlagiarismScanErrors.RescanNotAllowed);
         }
@@ -71,5 +71,11 @@ public sealed class RetryPlagiarismScanHandler(
             new GetPlagiarismReportQuery(command.FinalReportId, command.VersionNo),
             cancellationToken);
     }
+
+    internal static bool CanRetry(FinalReportPlagiarismScan scan) =>
+        scan.Status is PlagiarismScanStatus.Completed or PlagiarismScanStatus.Failed or PlagiarismScanStatus.ComputeUnavailable
+        || (scan.Status == PlagiarismScanStatus.UnsupportedFormat
+            && (string.Equals(scan.SubmissionFile?.FileExtension, ".pdf", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(scan.SubmissionFile?.FileExtension, ".docx", StringComparison.OrdinalIgnoreCase)));
 }
 

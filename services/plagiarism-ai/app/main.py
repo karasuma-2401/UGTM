@@ -5,6 +5,7 @@ import re
 import secrets
 import uuid
 import zipfile
+from email.header import decode_header, make_header
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
@@ -48,7 +49,14 @@ def validate_metadata(corpus_id: str, document_key: str, version: int):
 
 
 async def save_upload(file: UploadFile) -> tuple[str, str, str]:
-    filename = Path(file.filename or "unnamed").name[:180]
+    try:
+        # .NET MIME-encodes non-ASCII multipart filenames. The multipart parser
+        # leaves that value encoded, so decode it before checking the extension.
+        decoded_filename = str(make_header(decode_header(file.filename or "unnamed")))
+    except (LookupError, UnicodeError, ValueError):
+        await file.close()
+        raise HTTPException(status_code=400, detail="Invalid filename encoding")
+    filename = Path(decoded_filename).name[:180]
     extension = Path(filename).suffix.lower()
     if extension not in {".pdf", ".docx"}:
         raise HTTPException(status_code=415, detail="Only PDF/DOCX allowed")

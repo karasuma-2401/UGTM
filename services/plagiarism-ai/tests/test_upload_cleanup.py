@@ -1,5 +1,11 @@
+import base64
+import io
 import uuid
+import zipfile
+from email.charset import BASE64, QP, Charset
+from email.header import Header
 from unittest.mock import MagicMock
+from urllib.parse import quote
 
 import pytest
 from fastapi import HTTPException
@@ -24,6 +30,86 @@ class FakeStorage:
 
 def _pdf_files():
     return {"file": ("report.pdf", b"%PDF-1.4\n%test-payload\n", "application/pdf")}
+
+
+@pytest.mark.parametrize("endpoint,key", [
+    ("/api/v1/scans", "submission_id"),
+    ("/api/v1/corpus/documents", "source_id"),
+])
+@pytest.mark.parametrize("filename", ["Cuối kì.pdf", "Luận văn.docx"])
+@pytest.mark.parametrize("encoding", [None, BASE64, QP])
+def test_upload_accepts_unicode_and_dotnet_encoded_filenames(monkeypatch, endpoint, key, filename, encoding):
+    storage = FakeStorage()
+    monkeypatch.setattr("app.main.get_storage", lambda: storage)
+    insert = MagicMock(return_value=(str(uuid.uuid4()), True))
+    monkeypatch.setattr("app.main.insert_job", insert)
+    monkeypatch.setattr("app.main.safe_enqueue_job", MagicMock())
+
+    if encoding is None:
+        wire_filename = filename
+    else:
+        charset = Charset("utf-8")
+        charset.header_encoding = encoding
+        wire_filename = Header(filename, charset).encode()
+
+    payload = b"%PDF-1.4\n%test-payload\n"
+    if filename.endswith(".docx"):
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w") as archive:
+            archive.writestr("word/document.xml", "<document/>")
+        payload = output.getvalue()
+
+    # Match .NET's multipart header on the wire. Its filename* is ignored by
+    # python-multipart, leaving the MIME encoded filename as UploadFile.filename.
+    fields = {"corpus_id": "default", key: "unicode-upload", "version": "1"}
+    body = b"".join(
+        f'--upload-test\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
+        for name, value in fields.items()
+    ) + (
+        b'--upload-test\r\nContent-Disposition: form-data; name="file"; filename="'
+        + wire_filename.encode("utf-8")
+        + f'"; filename*=utf-8\'\'{quote(filename)}\r\nContent-Type: application/octet-stream\r\n\r\n'.encode()
+        + payload
+        + b"\r\n--upload-test--\r\n"
+    )
+    response = TestClient(app).post(
+        endpoint,
+        headers={"X-API-Key": settings.api_key, "Content-Type": "multipart/form-data; boundary=upload-test"},
+        content=body,
+    )
+
+    assert response.status_code == 202, response.text
+    assert insert.call_args.args[4] == filename
+    assert storage.uploaded[0].endswith("_" + filename)
+
+
+@pytest.mark.parametrize("filename,payload", [
+    ("Cuối kì.pdf", b"not a PDF"),
+    ("Luận văn.docx", b"not a DOCX"),
+    ("Luận văn.doc", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
+])
+def test_encoded_filename_does_not_bypass_document_validation(monkeypatch, filename, payload):
+    storage = FakeStorage()
+    monkeypatch.setattr("app.main.get_storage", lambda: storage)
+    wire_filename = "=?utf-8?B?" + base64.b64encode(filename.encode()).decode() + "?="
+    response = TestClient(app).post(
+        "/api/v1/scans",
+        headers={"X-API-Key": settings.api_key},
+        data={"corpus_id": "default", "submission_id": "invalid-unicode", "version": "1"},
+        files={"file": (wire_filename, payload, "application/octet-stream")},
+    )
+    assert response.status_code == 415
+    assert storage.uploaded == []
+
+
+def test_upload_rejects_filename_with_unknown_encoding():
+    response = TestClient(app).post(
+        "/api/v1/scans",
+        headers={"X-API-Key": settings.api_key},
+        data={"corpus_id": "default", "submission_id": "bad-encoding", "version": "1"},
+        files={"file": ("=?unknown-charset?B?cmVwb3J0LnBkZg==?=", b"%PDF-1.4", "application/pdf")},
+    )
+    assert response.status_code == 400
 
 
 def _cleanup_connection(monkeypatch, referenced=None):
