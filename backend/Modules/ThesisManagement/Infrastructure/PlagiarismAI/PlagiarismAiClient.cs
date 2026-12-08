@@ -59,13 +59,13 @@ public sealed class PlagiarismAiClient : IPlagiarismAiClient
 
             if (response.StatusCode == HttpStatusCode.UnsupportedMediaType)
             {
-                _logger.LogWarning("File {FileName} is not supported by AI service (.doc legacy)", fileName);
+                _logger.LogWarning("AI service rejected the format or content of file {FileName}", fileName);
                 return new ScanJobSubmissionResult(
                     Guid.Empty,
                     "unsupported_format",
                     IsSuccess: false,
                     ErrorCode: "UNSUPPORTED_FILE_FORMAT",
-                    ErrorMessage: "Dịch vụ AI chỉ hỗ trợ phân tích định dạng .pdf và .docx.");
+                    ErrorMessage: "Dịch vụ AI không chấp nhận định dạng hoặc nội dung tệp. Chỉ hỗ trợ tệp PDF và DOCX hợp lệ.");
             }
 
             if (response.StatusCode == HttpStatusCode.Conflict)
@@ -251,7 +251,7 @@ public sealed class PlagiarismAiClient : IPlagiarismAiClient
                     "unsupported_format",
                     IsSuccess: false,
                     ErrorCode: "UNSUPPORTED_FILE_FORMAT",
-                    ErrorMessage: "Dịch vụ AI chỉ hỗ trợ đánh chỉ mục định dạng .pdf và .docx.");
+                    ErrorMessage: "Dịch vụ AI không chấp nhận định dạng hoặc nội dung tệp để đánh chỉ mục. Chỉ hỗ trợ tệp PDF và DOCX hợp lệ.");
             }
 
             if (response.StatusCode == HttpStatusCode.Conflict)

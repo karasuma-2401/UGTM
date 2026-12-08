@@ -54,7 +54,7 @@ const pendingStatuses = new Set([
   'WaitingForCompute',
 ]);
 
-const retryStatuses = new Set(['Completed', 'Failed', 'ComputeUnavailable']);
+const retryStatuses = new Set(['Completed', 'Failed', 'ComputeUnavailable', 'UnsupportedFormat']);
 
 const citationDisplay: Record<
   string,
