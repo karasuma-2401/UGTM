@@ -11,7 +11,6 @@ import {
   CheckCircle2,
   XCircle,
   Hash,
-  ScrollText,
 } from 'lucide-react';
 import { Dialog } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -90,32 +89,24 @@ export const AuditLogDetailDrawer: React.FC<AuditLogDetailDrawerProps> = ({
   };
 
   const headerContent = (
-    <div className="flex min-w-0 items-start gap-3 pr-2">
-      <span
-        aria-hidden="true"
-        className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-tone-info-bg text-primary ring-1 ring-inset ring-tone-info-border/70"
-      >
-        <ScrollText className="size-5" />
-      </span>
-      <div className="space-y-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <h3 className="text-base font-bold text-ink-primary tracking-tight">
-            {actionTitle}
-          </h3>
-          {log.outcome === 'Success' ? (
-            <StatusBadge tone="success">Thành công</StatusBadge>
-          ) : log.outcome === 'Denied' ? (
-            <StatusBadge tone="warning">Bị từ chối</StatusBadge>
-          ) : log.outcome === 'Failed' ? (
-            <StatusBadge tone="error">Thất bại</StatusBadge>
-          ) : (
-            <StatusBadge tone="warning">{log.outcome || 'Chưa xác định'}</StatusBadge>
-          )}
-        </div>
-        <p className="break-words text-xs text-ink-muted font-mono">
-          ID sự kiện #{log.id} · {log.action}
-        </p>
+    <div className="min-w-0 space-y-1 pr-2">
+      <div className="flex items-center gap-2 flex-wrap">
+        <h3 className="text-base font-bold text-ink-primary tracking-tight">
+          {actionTitle}
+        </h3>
+        {log.outcome === 'Success' ? (
+          <StatusBadge tone="success">Thành công</StatusBadge>
+        ) : log.outcome === 'Denied' ? (
+          <StatusBadge tone="warning">Bị từ chối</StatusBadge>
+        ) : log.outcome === 'Failed' ? (
+          <StatusBadge tone="error">Thất bại</StatusBadge>
+        ) : (
+          <StatusBadge tone="warning">{log.outcome || 'Chưa xác định'}</StatusBadge>
+        )}
       </div>
+      <p className="break-words text-xs text-ink-muted font-mono">
+        ID sự kiện #{log.id} · {log.action}
+      </p>
     </div>
   );
 

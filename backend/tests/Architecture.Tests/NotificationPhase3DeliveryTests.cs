@@ -39,10 +39,20 @@ public sealed class NotificationPhase3DeliveryTests
             ]));
 
         Assert.Equal("[UGTM] Xác nhận nộp Đề cương v1", email.Subject);
+        Assert.Null(email.InlineImages);
+        Assert.DoesNotContain("<img", email.HtmlBody, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("#C97852", email.HtmlBody, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("aria-label=\"UGTM\"", email.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains("#F06418", email.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains(">U</td>", email.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains(">G</td>", email.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains(">T</td>", email.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains(">M</td>", email.HtmlBody, StringComparison.Ordinal);
         Assert.Contains("Xác nhận nộp hồ sơ", email.HtmlBody, StringComparison.Ordinal);
         Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt;", email.HtmlBody, StringComparison.Ordinal);
         Assert.DoesNotContain("<script>alert(1)</script>", email.HtmlBody, StringComparison.Ordinal);
-        Assert.Contains("https://ugtm.uit.edu.vn/thesis/proposal", email.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains("href=\"https://ugtm.uit.edu.vn/thesis/proposal\"", email.HtmlBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nếu nút không hoạt động", email.HtmlBody, StringComparison.Ordinal);
         Assert.Contains("De-cuong-v1.pdf (1.4 MB)", email.HtmlBody, StringComparison.Ordinal);
         Assert.NotNull(email.TextBody);
         Assert.Contains("Xin chào Nguyễn Văn A,", email.TextBody, StringComparison.Ordinal);

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Info, MessageSquareQuote, RefreshCw } from 'lucide-react';
+import { Info, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -233,14 +233,9 @@ export function FinalReportSubmissionPage() {
 
       {feedbackComment && (
         <Card className="overflow-hidden border-line/80 bg-surface-card shadow-xs">
-          <div className="flex items-start gap-3 border-b border-line-subtle px-5 py-4 sm:px-6">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-tone-info-bg text-tone-info-text">
-              <MessageSquareQuote className="size-5" aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <h2 className="text-base font-semibold text-ink-primary">Góp ý từ Giảng viên phản biện</h2>
-              <p className="mt-0.5 text-sm text-ink-muted">Nhận xét chính thức cho bản báo cáo đã nộp.</p>
-            </div>
+          <div className="border-b border-line-subtle px-5 py-4 sm:px-6">
+            <h2 className="text-base font-semibold text-ink-primary">Góp ý từ Giảng viên phản biện</h2>
+            <p className="mt-0.5 text-sm text-ink-muted">Nhận xét chính thức cho bản báo cáo đã nộp.</p>
           </div>
           <div className="px-5 py-5 sm:px-6">
             <RichTextContent content={feedbackComment} className="break-words text-sm leading-7 text-ink-heading" />

@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, RefreshCw } from 'lucide-react';
+import { ArrowRight, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -15,14 +15,9 @@ export function PostDefenseProgressCard({ progress, isRefreshing, onRefresh }: P
   return (
     <Card className="overflow-hidden border-line/80 bg-surface-card shadow-xs">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line-subtle px-5 py-5 sm:px-6">
-        <div className="flex min-w-0 items-start gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-tone-success-bg text-tone-success-text">
-            <CheckCircle2 className="size-5" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <h2 className="text-lg font-semibold text-ink-primary">Đã hoàn tất bảo vệ trước Hội đồng</h2>
-            <p className="mt-1 text-sm leading-6 text-ink-secondary">Biên bản chấm điểm của nhóm đã được xác thực và khóa.</p>
-          </div>
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold text-ink-primary">Đã hoàn tất bảo vệ trước Hội đồng</h2>
+          <p className="mt-1 text-sm leading-6 text-ink-secondary">Biên bản chấm điểm của nhóm đã được xác thực và khóa.</p>
         </div>
         <StatusBadge tone={progress.tone}>{progress.label}</StatusBadge>
       </div>

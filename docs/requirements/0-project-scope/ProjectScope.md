@@ -6,14 +6,14 @@ Một khóa luận có nhiều lần bàn giao. Sinh viên chọn đề tài, x�
 
 Khi mỗi lần bàn giao dựa vào một tệp và một quyết định khác nhau, người xử lý cần biết nhóm nào, bản nào, ai chịu trách nhiệm và hạn nào đang áp dụng. UGTM tập trung các thông tin đó vào một vòng đời hồ sơ. Mục tiêu nghiệp vụ là thực hiện đúng thẩm quyền, xác định đúng phiên bản và giải thích được kết quả đã công bố.
 
-| Mục tiêu | Dấu hiệu đạt có thể quan sát |
-| --- | --- |
+| Mục tiêu              | Dấu hiệu đạt có thể quan sát                                                                               |
+| --------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Xác định tư cách nhóm | Người được mời vẫn hiển thị chờ cho đến khi xác nhận. Một sinh viên không được tham gia hai nhóm cùng đợt. |
-| Quyết định đúng cấp | Tên chính thức chỉ đổi sau phê duyệt cuối của PĐT. |
-| Xét đúng bản | Phân công phản biện chỉ ra phiên bản báo cáo dùng để chấm. |
-| Giữ căn cứ điểm | Biên bản ghi quyết định về thành phần điểm và bản kết quả ghi cấu hình đã dùng. |
-| Hoàn tất hồ sơ | Gói lưu chiểu gắn hai tệp, metadata và hai bước xác nhận trên cùng package. |
-| Tra cứu có giới hạn | Người ngoài nhóm không đọc kết quả riêng. PDF thư viện cần đúng ấn phẩm được công bố. |
+| Quyết định đúng cấp   | Tên chính thức chỉ đổi sau phê duyệt cuối của PĐT.                                                         |
+| Xét đúng bản          | Phân công phản biện chỉ ra phiên bản báo cáo dùng để chấm.                                                 |
+| Giữ căn cứ điểm       | Biên bản ghi quyết định về thành phần điểm và bản kết quả ghi cấu hình đã dùng.                            |
+| Hoàn tất hồ sơ        | Gói lưu chiểu gắn hai tệp, metadata và hai bước xác nhận trên cùng package.                                |
+| Tra cứu có giới hạn   | Người ngoài nhóm không đọc kết quả riêng. PDF thư viện cần đúng ấn phẩm được công bố.                      |
 
 ## 2. Actor — Sinh viên
 
@@ -51,14 +51,14 @@ Khách tìm công trình theo từ khóa, năm học, học kỳ và đơn vị.
 
 ## 10. Ranh giới và kiến trúc
 
-| Thành phần trong phạm vi | Trách nhiệm |
-| --- | --- |
-| Web UGTM | Tra cứu công khai và giao diện theo vai trò |
-| Backend UGTM | Danh tính, đợt, đề tài, hồ sơ, đánh giá, kết quả và thông báo |
-| Dịch vụ AI | Quét tương đồng, lưu trạng thái job và lập chỉ mục nguồn |
-| Kho dữ liệu ứng dụng | Sáu schema nghiệp vụ, lịch sử và cơ chế nhất quán |
-| Kho dữ liệu AI | Job, nguồn và các đoạn vector theo corpus |
-| Kho tệp và kênh chuyển tin | Lưu tệp theo phiên bản, cấp URL và chuyển email hoặc push |
+| Thành phần trong phạm vi   | Trách nhiệm                                                   |
+| -------------------------- | ------------------------------------------------------------- |
+| Web UGTM                   | Tra cứu công khai và giao diện theo vai trò                   |
+| Backend UGTM               | Danh tính, đợt, đề tài, hồ sơ, đánh giá, kết quả và thông báo |
+| Dịch vụ AI                 | Quét tương đồng, lưu trạng thái job và lập chỉ mục nguồn      |
+| Kho dữ liệu ứng dụng       | Sáu schema nghiệp vụ, lịch sử và cơ chế nhất quán             |
+| Kho dữ liệu AI             | Job, nguồn và các đoạn vector theo corpus                     |
+| Kho tệp và kênh chuyển tin | Lưu tệp theo phiên bản, cấp URL và chuyển email hoặc push     |
 
 Web và backend tổ chức theo client–server. Backend dùng một API host ghép sáu module. AI chạy thành dịch vụ riêng và giao tiếp qua kênh nội bộ có xác thực. Sơ đồ Use Case sử dụng biên hệ thống UGTM bao gồm cả hai phía nghiệp vụ và dịch vụ hỗ trợ.
 
