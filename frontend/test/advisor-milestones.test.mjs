@@ -414,6 +414,9 @@ test('AdvisorMilestoneSetupPage shows honest empty state for 0 groups and avoids
     'features/thesis/pages/AdvisorMilestoneSetupPage.tsx',
     {
       ...commonUiDeps,
+      '../components/similarity/FinalReportSimilarityDialog': {
+        FinalReportSimilarityDialog: () => null,
+      },
       '../components/milestone': {
         ...mockTable,
         ...mockPlan,

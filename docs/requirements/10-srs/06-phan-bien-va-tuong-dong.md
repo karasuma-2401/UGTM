@@ -419,6 +419,9 @@ Các Use Case trong phần này sử dụng cùng quy ước mô tả của [SRS
 - **UC-FN-07-BR1.** Sinh viên chỉ mang vai trò sinh viên nhận biên nhận.
 - **UC-FN-07-BR2.** Thành viên Hội đồng cần phân công và báo cáo UnderEvaluation.
 - **UC-FN-07-BR3.** Phần trăm tương đồng chưa phải kết luận học thuật.
+- **UC-FN-07-BR4.** GVHD mở từ **Tiến độ sinh viên → chọn nhóm → Báo cáo cuối kỳ → Kiểm tra tương đồng**. Liên kết tại **Đề tài hướng dẫn** là lối truy cập phụ tới cùng dữ liệu.
+- **UC-FN-07-BR5.** GVPB mở từ **Chấm điểm khóa luận → Phản biện → chọn phiếu → Kiểm tra tương đồng**. Quyền đọc giới hạn ở đúng tệp và phiên bản được phân công còn hiệu lực; không cấp quyền đọc toàn bộ lịch sử nộp bài của nhóm.
+- **UC-FN-07-BR6.** Menu **Tương đồng Hội đồng** chỉ hiển thị phạm vi hội đồng, không gộp các nhóm mà tài khoản đang hướng dẫn hoặc phản biện. Sinh viên xem biên nhận tại **Báo cáo và tiến độ → Cuối kỳ**.
 
 ### Acceptance Scenarios
 
@@ -480,6 +483,8 @@ Các Use Case trong phần này sử dụng cùng quy ước mô tả của [SRS
 - **UC-FN-08-BR1.** Giữ quan hệ tác vụ với đúng bản báo cáo.
 - **UC-FN-08-BR2.** Tiếp nhận yêu cầu khác với hoàn tất xử lý.
 - **UC-FN-08-BR3.** Các lần thử có giới hạn và trạng thái lỗi riêng.
+- **UC-FN-08-BR4.** Quét lại từng phiên bản chỉ dành cho GVHD được phân công hoặc Admin. GVPB và thành viên Hội đồng không tự có quyền quét lại; Khoa có quyền phục hồi lô riêng theo cấu hình phân quyền.
+- **UC-FN-08-BR5.** **Làm mới** chỉ đọc trạng thái. **Yêu cầu quét lại** chạy lại cùng tệp và phiên bản, không tạo phiên bản nộp mới; không gửi thêm khi lượt quét đang xử lý hoặc đang chờ tài nguyên theo lịch.
 
 ### Acceptance Scenarios
 

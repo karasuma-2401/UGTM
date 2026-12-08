@@ -310,6 +310,9 @@ test('AdvisorMilestoneSetupPage hides batch selector for non-management roles an
       Select: ({ id }) => React.createElement('select', { id }),
     },
     '@/components/ui/statistics-bar': { StatisticsBar: () => null },
+    '../components/similarity/FinalReportSimilarityDialog': {
+      FinalReportSimilarityDialog: () => null,
+    },
     '../components/milestone': {
       AdvisorGroupPlanCard: () => null,
       AdvisorMilestoneCreateDialog: () => null,

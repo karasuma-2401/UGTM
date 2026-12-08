@@ -9,6 +9,7 @@ using UGTM.Modules.ThesisManagement.Domain.Enums;
 using UGTM.Modules.ThesisManagement.Domain.Repositories;
 using UGTM.Modules.TopicCatalog.Contracts.AdvisorAssignments;
 using UGTM.Modules.DefenseCouncil.Contracts.Councils;
+using UGTM.Modules.DefenseCouncil.Contracts.ReviewerAssignments;
 
 namespace UGTM.Modules.ThesisManagement.Application.PlagiarismAI.Handlers;
 
@@ -27,7 +28,8 @@ public sealed class GetPlagiarismReportHandler(
     ICurrentUser currentUser,
     ITopicAdvisorAssignmentContract advisorAssignmentContract,
     ICouncilReportAccess councilReportAccess,
-    ExecutePlagiarismScanHandler? executeScanHandler = null)
+    ExecutePlagiarismScanHandler? executeScanHandler = null,
+    IReviewerAssignmentWorkflowContract? reviewerAssignments = null)
 {
     public async Task<Result<PlagiarismReportResultDto>> HandleAsync(
         GetPlagiarismReportQuery query,
@@ -56,7 +58,28 @@ public sealed class GetPlagiarismReportHandler(
 
         var assignment = await advisorAssignmentContract.GetByTopicIdAsync(group.TopicId, cancellationToken);
         var isAssignedAdvisor = currentUser.UserId.HasValue && assignment?.AdvisorId == currentUser.UserId.Value;
-        var isCouncil = HasRole("CouncilMember") && !isAdmin && !isFaculty && !isAssignedAdvisor;
+        var scan = query.VersionNo.HasValue
+            ? await scanRepository.GetByReportAndVersionAsync(query.FinalReportId, query.VersionNo.Value, cancellationToken)
+            : await scanRepository.GetLatestByReportIdAsync(query.FinalReportId, cancellationToken);
+
+        var isAssignedReviewer = false;
+        if (!isAdmin && !isFaculty && !isAssignedAdvisor
+            && currentUser.IsAuthenticated && currentUser.UserId is { } reviewerId && reviewerId != Guid.Empty
+            && HasRole("Lecturer") && report.VersionType == FinalReportVersionType.InitialFinal
+            && scan is not null && reviewerAssignments is not null)
+        {
+            // Reviewer access is bound to the exact approved file/version and is
+            // rechecked against the active assignment, including account revocation.
+            var access = await reviewerAssignments.GetActiveReportAccessAsync(reviewerId, scan.SubmissionFileId, cancellationToken);
+            isAssignedReviewer = access is not null
+                && access.ReviewerId == reviewerId
+                && access.Binding.GroupId == group.Id
+                && access.Binding.FinalReportId == report.Id
+                && access.Binding.ReportVersionNo == scan.VersionNo
+                && access.Binding.SubmissionFileId == scan.SubmissionFileId;
+        }
+
+        var isCouncil = HasRole("CouncilMember") && !isAdmin && !isFaculty && !isAssignedAdvisor && !isAssignedReviewer;
 
         if (isCouncil)
         {
@@ -70,7 +93,7 @@ public sealed class GetPlagiarismReportHandler(
                 return Result.Failure<PlagiarismReportResultDto>(PlagiarismScanErrors.CouncilNotReady);
             }
         }
-        else
+        else if (!isAssignedReviewer)
         {
             var canRead = await readAccessChecker.CanReadAsync(group, cancellationToken);
             if (!canRead)
@@ -78,10 +101,6 @@ public sealed class GetPlagiarismReportHandler(
                 return Result.Failure<PlagiarismReportResultDto>(PlagiarismScanErrors.AccessDenied);
             }
         }
-
-        var scan = query.VersionNo.HasValue
-            ? await scanRepository.GetByReportAndVersionAsync(query.FinalReportId, query.VersionNo.Value, cancellationToken)
-            : await scanRepository.GetLatestByReportIdAsync(query.FinalReportId, cancellationToken);
 
         if (scan is null)
         {
@@ -104,7 +123,7 @@ public sealed class GetPlagiarismReportHandler(
             await executeScanHandler!.SyncActiveJobAsync(scan, cancellationToken);
         }
 
-        var isStudentOnly = HasRole("Student") && !isAdmin && !isFaculty && !isAssignedAdvisor && !isCouncil;
+        var isStudentOnly = HasRole("Student") && !isAdmin && !isFaculty && !isAssignedAdvisor && !isAssignedReviewer && !isCouncil;
 
         if (isStudentOnly)
         {

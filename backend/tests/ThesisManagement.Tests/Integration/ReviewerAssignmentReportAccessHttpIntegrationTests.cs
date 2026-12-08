@@ -1,15 +1,59 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using UGTM.Database.Migrations;
 using UGTM.Modules.DefenseCouncil.Infrastructure.Persistence;
 using UGTM.Modules.ThesisManagement.Domain.Enums;
+using UGTM.Modules.ThesisManagement.Domain.Entities;
+using UGTM.Modules.ThesisManagement.Infrastructure.Persistence;
 
 namespace UGTM.Modules.ThesisManagement.Tests.Integration;
 
 public sealed partial class ReviewerAssignmentTransactionIntegrationTests
 {
     private static string ReviewerDownloadRoute(Guid id) => $"/api/thesis/final-report-files/{id}/download";
+
+    [Fact]
+    public async Task Reviewer_reads_similarity_only_for_active_approved_version_and_cannot_retry()
+    {
+        var assignment = await CreateForCancellationAsync();
+        await using (var thesis = Db<ThesisManagementDbContext>())
+        {
+            foreach (var (fileId, version) in new[] { (_oldFile, 1), (_file, 2) })
+            {
+                var scan = FinalReportPlagiarismScan.Create(Guid.NewGuid(), _report, fileId, version, Now);
+                scan.MarkCompleted(.2, .8, 1, 100, 20, 0, 1, 0, "{}", Now);
+                thesis.FinalReportPlagiarismScans.Add(scan);
+            }
+            await thesis.SaveChangesAsync();
+        }
+
+        var route = $"/api/thesis/final-reports/{_report}/similarity-report?versionNo=2";
+        using (var response = await ReadAsync(route, _reviewer, "Lecturer"))
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var data = json.RootElement.GetProperty("data");
+            Assert.Equal(2, data.GetProperty("versionNo").GetInt32());
+            Assert.False(data.GetProperty("canRescan").GetBoolean());
+            Assert.True(data.TryGetProperty("findings", out _));
+            Assert.False(data.TryGetProperty("notice", out _));
+        }
+        using (var other = await ReadAsync(route, _otherReviewer, "Lecturer")) Assert.Equal(HttpStatusCode.Forbidden, other.StatusCode);
+        using (var older = await ReadAsync($"/api/thesis/final-reports/{_report}/similarity-report?versionNo=1", _reviewer, "Lecturer")) Assert.Equal(HttpStatusCode.Forbidden, older.StatusCode);
+        using (var history = await ReadAsync($"/api/thesis/groups/{_group}/final-report", _reviewer, "Lecturer")) Assert.Equal(HttpStatusCode.Forbidden, history.StatusCode);
+        var client = await HttpAsync();
+        using (var request = new HttpRequestMessage(HttpMethod.Post, $"/api/thesis/final-reports/{_report}/similarity-scan/retry?versionNo=2"))
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", $"{_reviewer:N}|Lecturer|");
+            using var retry = await client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.Forbidden, retry.StatusCode);
+        }
+
+        using (var cancelled = await DeleteAsync(assignment.Id, assignment.Version)) Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
+        using (var revoked = await ReadAsync(route, _reviewer, "Lecturer")) Assert.Equal(HttpStatusCode.Forbidden, revoked.StatusCode);
+    }
 
     [Fact]
     public async Task Reviewer_reads_me_shows_only_owned_active_tasks_exact_safe_file_metadata_and_no_scores_or_urls()

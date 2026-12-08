@@ -26,6 +26,7 @@ public static class PlagiarismScanEndpoints
                 Truy xuất kết quả kiểm tra tương đồng học thuật qua AI Service.
                 - Sinh viên trong nhóm: Chỉ nhận Biên nhận đối soát (Receipt) che toàn bộ phát hiện trùng lặp và văn bản nguồn.
                 - Giảng viên hướng dẫn / Khoa / Admin: Nhận toàn bộ báo cáo phân tích chi tiết (Full Report) bao gồm chỉ số tương đồng và danh sách trùng lặp.
+                - Giảng viên phản biện: Chỉ đọc đúng tệp và phiên bản của phân công còn hiệu lực; không có quyền quét lại hoặc đọc toàn bộ lịch sử nhóm.
                 - Hội đồng đánh giá: Chỉ được xem báo cáo chi tiết khi báo cáo đã chuyển sang giai đoạn chấm (UnderEvaluation).
                 400: finalReportId rỗng; 401: chưa đăng nhập; 403: không có quyền xem; 404: không tìm thấy báo cáo/lượt quét; 409: lượt quét chưa hoàn thành.
                 """)
@@ -42,7 +43,7 @@ public static class PlagiarismScanEndpoints
             .WithSummary("Yêu cầu quét lại kiểm tra tương đồng cho báo cáo cuối kỳ")
             .WithDescription("""
                 Cho phép GVHD hoặc Quản trị viên kích hoạt quét lại lượt kiểm tra đạo văn khi có lỗi hoặc cập nhật nguồn dữ liệu.
-                Chỉ thực hiện được khi lượt quét trước đã ở trạng thái Completed, Failed hoặc ComputeUnavailable.
+                Chỉ thực hiện được khi lượt quét trước đã ở trạng thái Completed, Failed hoặc ComputeUnavailable; PDF/DOCX từng bị từ chối UnsupportedFormat cũng có thể được gửi lại.
                 400: finalReportId rỗng; 401: chưa đăng nhập; 403: không có quyền (chỉ GVHD đề tài/Admin); 404: không tìm thấy; 409: đang xử lý hoặc chưa nộp.
                 """)
             .Produces<ApiResponse<object>>()

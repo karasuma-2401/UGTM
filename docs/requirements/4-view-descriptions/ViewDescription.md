@@ -403,14 +403,15 @@ Các trường Component, Data Type, Editable, Mandatory, Default Value và Desc
 | --- | --- |
 | Route | `/advisor/milestones` |
 | Actor | GVHD |
-| Mục đích | Lập mốc tiến độ |
-| Trạng thái và phản hồi | Nhóm phải qua đề cương và còn hoạt động. |
+| Mục đích | Theo dõi tiến độ, lập mốc và mở báo cáo cuối kỳ của nhóm hướng dẫn |
+| Trạng thái và phản hồi | Điều kiện qua đề cương và còn hoạt động áp dụng cho lập mốc. Xem báo cáo cuối kỳ theo phân công GVHD, kể cả khi nhóm không còn được tạo mốc. |
 
 | Component | Data Type | Editable | Mandatory | Default Value | Description |
 | --- | --- | --- | --- | --- | --- |
 | Nhóm | Select | Có | Có | Được hướng dẫn | Chọn phạm vi |
 | Tiêu đề, nội dung | Form | Có | Có | Trống | Yêu cầu công việc |
 | Hạn | DateTime | Có | Có | Chưa chọn | Ở tương lai khi lập |
+| Báo cáo cuối kỳ | Report | Theo quyền quét lại | Không | Phiên bản hiện hành | Mở kết quả tương đồng của đúng nhóm và phiên bản; phân biệt chưa nộp, đang quét, lỗi và hoàn tất |
 
 **Sau thao tác.** Đối chiếu kết quả trả về và cập nhật phần dữ liệu chịu ảnh hưởng. Nếu dữ liệu đã đổi ở phía máy chủ, tải lại hồ sơ và kiểm tra trước khi gửi lại. Lỗi được hiển thị để người dùng nhận ra thao tác chưa hoàn tất.
 
