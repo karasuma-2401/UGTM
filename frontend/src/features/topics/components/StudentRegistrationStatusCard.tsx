@@ -3,7 +3,6 @@ import {
   Check,
   CheckCircle2,
   Clock,
-  GraduationCap,
   Lock,
   Mail,
   ShieldAlert,
@@ -39,30 +38,6 @@ export function StudentRegistrationStatusCard({
   const confirmed = Boolean(status?.hasRegistered && status.confirmationStatus === 'Confirmed');
   const blocked = Boolean(!error && status?.isRegistrationBlocked);
 
-  const accentBarClass = blocked
-    ? 'bg-gradient-to-r from-rose-500 via-rose-400 to-amber-400'
-    : confirmed
-      ? 'bg-gradient-to-r from-emerald-500 via-teal-500 to-blue-600'
-      : pending && !expired
-        ? 'bg-gradient-to-r from-amber-400 via-orange-400 to-amber-500'
-        : 'bg-[linear-gradient(90deg,#2054a5_0%,#2563eb_55%,#fa7921_100%)]';
-
-  const headerTintClass = blocked
-    ? 'bg-gradient-to-r from-surface-card via-surface-card to-tone-danger-bg/45'
-    : confirmed
-      ? 'bg-gradient-to-r from-surface-card via-surface-card to-tone-success-bg/45'
-      : pending && !expired
-        ? 'bg-gradient-to-r from-surface-card via-surface-card to-tone-warning-bg/45'
-        : 'bg-gradient-to-r from-surface-card via-surface-card to-tone-info-bg/45';
-
-  const iconTileClass = blocked
-    ? 'bg-tone-danger-bg text-tone-danger-icon ring-tone-danger-border/60'
-    : confirmed
-      ? 'bg-tone-success-bg text-tone-success-icon ring-tone-success-border/60'
-      : pending && !expired
-        ? 'bg-tone-warning-bg text-tone-warning-icon ring-tone-warning-border/60'
-        : 'bg-tone-info-bg text-primary ring-tone-info-border/60';
-
   const step1State: 'done' | 'active' | 'blocked' = blocked
     ? 'blocked'
     : status?.hasRegistered
@@ -79,19 +54,11 @@ export function StudentRegistrationStatusCard({
 
   return (
     <Card
-      className="overflow-hidden rounded-2xl border-line/80 shadow-[0_1px_3px_rgba(15,23,42,0.03),0_1px_2px_rgba(15,23,42,0.02)]"
+      className="overflow-hidden rounded-2xl border-line/80 bg-surface-card shadow-[0_1px_3px_rgba(15,23,42,0.03),0_1px_2px_rgba(15,23,42,0.02)]"
       aria-busy={busy}
     >
-      <div aria-hidden="true" className={`h-1 w-full ${accentBarClass}`} />
-      <div className={`flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6 ${headerTintClass}`}>
-        <div className="flex min-w-0 flex-1 items-start gap-3.5">
-          <span
-            className={`flex size-11 shrink-0 items-center justify-center rounded-xl ring-4 ${iconTileClass}`}
-            aria-hidden="true"
-          >
-            {blocked ? <Lock className="size-5" /> : <GraduationCap className="size-5" />}
-          </span>
-          <div className="min-w-0 flex-1 space-y-1.5">
+      <div className="flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6">
+        <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
                 Đăng ký của tôi
@@ -153,7 +120,6 @@ export function StudentRegistrationStatusCard({
                 </>
               )
             )}
-          </div>
         </div>
 
         {!loading && !error && status && (

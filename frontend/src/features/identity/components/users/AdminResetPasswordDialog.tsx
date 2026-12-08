@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, KeyRound, ShieldAlert, Sparkles, SlidersHorizontal } from 'lucide-react';
+import { Check, Copy, ShieldAlert, Sparkles, SlidersHorizontal } from 'lucide-react';
 
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -114,22 +114,14 @@ export function AdminResetPasswordDialog({
       busy={isSubmitting}
       onClose={onClose}
       title={
-        <span className="flex items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-tone-warning-bg text-tone-warning-icon ring-1 ring-inset ring-tone-warning-border/70"
-          >
-            <KeyRound className="size-5" />
+        <span className="min-w-0">
+          <span className="block text-base font-semibold text-ink-primary">
+            {isResultStep ? 'Mật khẩu tạm đã được cấp' : 'Đặt lại mật khẩu tài khoản'}
           </span>
-          <span className="min-w-0">
-            <span className="block text-base font-semibold text-ink-primary">
-              {isResultStep ? 'Mật khẩu tạm đã được cấp' : 'Đặt lại mật khẩu tài khoản'}
-            </span>
-            <span className="mt-0.5 block text-xs font-normal text-ink-muted">
-              {isResultStep
-                ? 'Sao chép mật khẩu tạm và gửi cho người dùng qua kênh bảo mật'
-                : 'Thu hồi phiên đăng nhập cũ và cấp mật khẩu mới cho tài khoản'}
-            </span>
+          <span className="mt-0.5 block text-xs font-normal text-ink-muted">
+            {isResultStep
+              ? 'Sao chép mật khẩu tạm và gửi cho người dùng qua kênh bảo mật'
+              : 'Thu hồi phiên đăng nhập cũ và cấp mật khẩu mới cho tài khoản'}
           </span>
         </span>
       }

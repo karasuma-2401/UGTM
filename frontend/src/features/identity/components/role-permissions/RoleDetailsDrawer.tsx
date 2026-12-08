@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useBlocker } from 'react-router-dom';
-import { Pencil, Save, ShieldCheck } from 'lucide-react';
+import { Pencil, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog } from '@/components/ui/dialog';
@@ -30,7 +30,7 @@ export function RoleDetailsDrawer({ role, saving, error, onClose, onSave }: {
   }
   function submit(event: FormEvent) { event.preventDefault(); if (dirty && !saving) onSave(value); }
   return <>
-    <Dialog variant="drawer" busy={saving} onClose={() => requestClose('close')} headerClassName="border-b border-line/80 bg-surface-card px-5 py-4 sm:px-6" title={<span className="flex items-center gap-3"><span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-tone-info-bg text-primary"><ShieldCheck className="size-5" /></span><span><span className="block text-base font-semibold">Chi tiết vai trò</span><span className="block text-xs font-normal text-ink-muted">Thông tin và mô tả vai trò</span></span></span>}>
+    <Dialog variant="drawer" busy={saving} onClose={() => requestClose('close')} headerClassName="border-b border-line/80 bg-surface-card px-5 py-4 sm:px-6" title={<span className="min-w-0"><span className="block text-base font-semibold text-ink-primary">Chi tiết vai trò</span><span className="mt-0.5 block text-xs font-normal text-ink-muted">Thông tin và mô tả vai trò</span></span>}>
       <div className="flex min-h-[calc(100dvh-5rem)] flex-col">
         <div className="flex-1 space-y-6 p-5 sm:p-6">
           <div className="rounded-xl border border-line bg-surface-subtle p-4"><div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-bold text-ink-heading">{roleDisplay(role).title}</h2><Badge variant={role.isHidden ? 'secondary' : 'success'}>{role.isHidden ? 'Đã ẩn' : 'Đang hiển thị'}</Badge></div><p className="mt-1 text-sm text-ink-muted">{role.roleName}</p></div>

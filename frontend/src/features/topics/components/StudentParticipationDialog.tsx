@@ -57,18 +57,13 @@ export function StudentParticipationDialog({
       }}
     >
       <form onSubmit={submit} className="space-y-5 p-5 sm:p-6" noValidate>
-        <div className="flex items-start gap-3.5 rounded-xl border border-tone-info-border bg-gradient-to-r from-tone-info-bg/75 via-surface-card to-surface-subtle/70 p-4">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-tone-info-bg text-primary">
-            <MailCheck className="size-5" />
-          </span>
-          <div>
-            <h2 className="font-semibold text-ink-primary">
-              Xác nhận lời mời của bạn
-            </h2>
-            <p className="mt-1 text-sm leading-6 text-ink-body">
-              Nhập mã trong email mời tham gia nhóm. Mã có hiệu lực 24 giờ.
-            </p>
-          </div>
+        <div className="rounded-xl border border-tone-info-border bg-tone-info-bg/50 p-4">
+          <h2 className="font-semibold text-ink-primary">
+            Xác nhận lời mời của bạn
+          </h2>
+          <p className="mt-1 text-sm leading-6 text-ink-body">
+            Nhập mã trong email mời tham gia nhóm. Mã có hiệu lực 24 giờ.
+          </p>
         </div>
         <div className="space-y-2">
           <label

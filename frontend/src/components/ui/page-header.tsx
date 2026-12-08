@@ -4,7 +4,6 @@ import { cn } from '@/lib/utils';
 interface PageHeaderProps {
   title: string;
   description?: ReactNode;
-  icon?: ReactNode;
   children?: ReactNode;
   navigation?: ReactNode;
   actionsClassName?: string;
@@ -15,7 +14,6 @@ interface PageHeaderProps {
 export function PageHeader({
   title,
   description,
-  icon,
   children,
   navigation,
   actionsClassName,
@@ -33,23 +31,13 @@ export function PageHeader({
       <div
         className={`flex flex-wrap items-center justify-between gap-4 px-5 sm:px-6 ${compact ? 'py-3.5' : 'py-5'}`}
       >
-        <div className="flex min-w-0 items-center gap-3.5">
-          {icon && !compact && (
-            <span
-              aria-hidden="true"
-              className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#2054a5] to-[#2563eb] text-white shadow-xs ring-4 ring-blue-50/80 dark:ring-blue-950/60 [&_svg]:size-5"
-            >
-              {icon}
-            </span>
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-ink-primary">{title}</h1>
+          {description && (
+            <div className="text-xs sm:text-sm text-ink-muted mt-0.5 leading-relaxed">
+              {description}
+            </div>
           )}
-          <div className="min-w-0">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-ink-primary">{title}</h1>
-            {description && (
-              <div className="text-xs sm:text-sm text-ink-muted mt-0.5 leading-relaxed">
-                {description}
-              </div>
-            )}
-          </div>
         </div>
         {children && (
           <div className={cn('flex flex-wrap items-center gap-2.5', actionsClassName)}>

@@ -205,12 +205,6 @@ export function CouncilMinuteSheet({
   return (
     <>
       <article className="relative overflow-hidden rounded-2xl border border-line/90 bg-surface-card shadow-[0_4px_20px_-4px_rgba(15,23,42,0.05)] print:hidden">
-      {/* Brand top accent rule matching DESIGN.md */}
-      <div
-        aria-hidden="true"
-        className="h-1 bg-[linear-gradient(90deg,#2054a5_0%,#2563eb_55%,#fa7921_100%)] print:hidden"
-      />
-
       <div className="p-5 sm:p-7 space-y-6">
         {/* Administrative Minute Header */}
         <header className="border-b border-line/80 pb-5">

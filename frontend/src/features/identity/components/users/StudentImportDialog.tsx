@@ -120,20 +120,12 @@ export function StudentImportDialog({
     <Dialog
       headerClassName="border-b border-line/80 bg-surface-card px-5 py-4 sm:px-6"
       title={
-        <span className="flex items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-tone-success-bg text-tone-success-text ring-1 ring-inset ring-tone-success-border/70"
-          >
-            <FileSpreadsheet className="size-5" />
+        <span className="min-w-0">
+          <span className="block text-base font-semibold text-ink-primary">
+            {copy.title}
           </span>
-          <span className="min-w-0">
-            <span className="block text-base font-semibold text-ink-primary">
-              {copy.title}
-            </span>
-            <span className="mt-0.5 block text-xs font-normal text-ink-muted">
-              Tạo nhiều tài khoản từ file Excel
-            </span>
+          <span className="mt-0.5 block text-xs font-normal text-ink-muted">
+            Tạo nhiều tài khoản từ file Excel
           </span>
         </span>
       }
