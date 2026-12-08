@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pencil, Trash2, ShieldAlert, Plus, Minus, Calculator } from 'lucide-react';
+import { Pencil, Trash2, ShieldAlert, Plus, Minus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Table,
@@ -399,16 +399,11 @@ export const ScoreComponentTable: React.FC<ScoreComponentTableProps> = ({
       <div className="relative overflow-hidden border-t border-line/80 bg-gradient-to-br from-surface-subtle via-tone-info-bg/45 to-tone-warning-bg/35 p-5 sm:px-6">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-blue-500 via-indigo-500 to-amber-500 opacity-85" />
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-sm ring-1 ring-blue-500/20">
-              <Calculator className="size-4" />
-            </span>
-            <div>
-              <h3 className="text-sm font-semibold text-ink-primary">Xem trước cách tính</h3>
-              <p className="text-xs text-ink-muted">
-                Công thức tổng hợp điểm theo trọng số hiện hành
-              </p>
-            </div>
+          <div>
+            <h3 className="text-sm font-semibold text-ink-primary">Xem trước cách tính</h3>
+            <p className="text-xs text-ink-muted">
+              Công thức tổng hợp điểm theo trọng số hiện hành
+            </p>
           </div>
           <span className="rounded-full border border-tone-info-border bg-surface-card/90 px-3 py-1 text-xs font-semibold text-tone-info-text shadow-xs tabular-nums">
             Tổng trọng số: {totalWeight}

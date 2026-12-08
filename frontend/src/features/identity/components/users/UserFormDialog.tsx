@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useBlocker } from 'react-router-dom';
-import { KeyRound, Pencil, UserPlus } from 'lucide-react';
+import { KeyRound, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog } from '@/components/ui/dialog';
@@ -70,20 +70,12 @@ export function UserFormDialog({
           user ? (
             <UserAccountHeader user={user} />
           ) : (
-            <span className="flex items-center gap-3">
-              <span
-                aria-hidden="true"
-                className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-tone-info-bg text-primary ring-1 ring-inset ring-tone-info-border/70"
-              >
-                <UserPlus className="size-5" />
+            <span className="min-w-0">
+              <span className="block text-base font-semibold text-ink-primary">
+                {title}
               </span>
-              <span className="min-w-0">
-                <span className="block text-base font-semibold text-ink-primary">
-                  {title}
-                </span>
-                <span className="mt-0.5 block text-xs font-normal text-ink-muted">
-                  Điền thông tin và gửi liên kết kích hoạt
-                </span>
+              <span className="mt-0.5 block text-xs font-normal text-ink-muted">
+                Điền thông tin và gửi liên kết kích hoạt
               </span>
             </span>
           )

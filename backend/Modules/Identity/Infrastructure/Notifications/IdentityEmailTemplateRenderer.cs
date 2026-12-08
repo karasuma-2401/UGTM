@@ -32,15 +32,7 @@ public sealed class IdentityEmailTemplateRenderer(IOptions<IdentityEmailOptions>
             <h1 style="margin:0 0 18px;color:#10182C;font-size:28px;line-height:1.25;font-weight:750;">Kích hoạt tài khoản của bạn</h1>
             <p style="margin:0 0 14px;color:#1B2940;font-size:16px;line-height:1.7;">Xin chào <strong>{{fullName}}</strong>,</p>
             <p style="margin:0 0 26px;color:#1B2940;font-size:16px;line-height:1.7;">Tài khoản UGTM của bạn đã được khởi tạo. Hãy nhấn nút bên dưới để xác minh email và thiết lập mật khẩu lần đầu.</p>
-            <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 26px;">
-              <tr>
-                <td bgcolor="{{BrandBlue}}" style="border-radius:10px;background-color:{{BrandBlue}};background-image:linear-gradient(90deg,{{BrandBlue}} 0%,{{BrandOrange}} 100%);">
-                  <a href="{{encodedActivationUrl}}" style="display:inline-block;padding:14px 28px;color:#FFFFFF;font-size:16px;font-weight:700;line-height:20px;text-decoration:none;border-radius:10px;">Kích hoạt tài khoản&nbsp;&nbsp;→</a>
-                </td>
-              </tr>
-            </table>
-            <p style="margin:0 0 9px;color:#697E9F;font-size:13px;line-height:1.6;">Nếu nút không hoạt động, hãy sao chép liên kết sau vào trình duyệt:</p>
-            <div style="margin:0 0 26px;padding:13px 15px;background:#F7F9FC;border:1px solid #E0E7F1;border-radius:8px;color:#2054A5;font-size:12px;line-height:1.6;word-break:break-all;">{{encodedActivationUrl}}</div>
+            {{EmailBrandMarkup.RenderCenteredPrimaryButton(encodedActivationUrl, "Kích hoạt tài khoản&nbsp;&nbsp;→")}}
             {{SecurityNotice("Liên kết này chỉ dùng được một lần và có thời hạn. Nếu bạn không yêu cầu tạo tài khoản, hãy bỏ qua email này.")}}
             """;
 
@@ -139,7 +131,7 @@ public sealed class IdentityEmailTemplateRenderer(IOptions<IdentityEmailOptions>
                           <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">
                             <tr>
                               <td valign="middle">
-                                <span aria-label="UGTM" style="display:inline-block;font-family:Arial,sans-serif;font-size:27px;font-weight:800;line-height:34px;letter-spacing:-1.5px;white-space:nowrap;"><span style="color:#2054A5;">U</span><span style="color:#24324A;">G</span><span style="color:#C97852;">T</span><span style="color:#FA7921;">M</span></span>
+                                {{EmailBrandMarkup.RenderHeaderBrand()}}
                               </td>
                               <td align="right" valign="middle" style="padding-left:18px;color:#697E9F;font-size:12px;line-height:1.45;">{{ProductName}}</td>
                             </tr>

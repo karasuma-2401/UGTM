@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   ArrowUpRight,
-  CalendarRange,
   CheckCircle2,
   Clock3,
   RefreshCw,
@@ -180,14 +179,9 @@ export function DashboardPage() {
         <Card className="border-line/80 bg-gradient-to-b from-surface-subtle/70 to-surface-card p-6 lg:col-span-4 flex flex-col justify-between">
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="flex size-9 items-center justify-center rounded-xl border border-tone-info-border bg-tone-info-bg text-primary">
-                  <CalendarRange className="size-4.5" />
-                </span>
-                <div>
-                  <h2 className="text-sm font-semibold text-ink-primary">Đợt khóa luận</h2>
-                  <p className="text-xs text-ink-muted">Trạng thái thời gian thực</p>
-                </div>
+              <div>
+                <h2 className="text-sm font-semibold text-ink-primary">Đợt khóa luận</h2>
+                <p className="text-xs text-ink-muted">Trạng thái thời gian thực</p>
               </div>
               {canReadBatches && !batchesQuery.isPending && !batchesQuery.isError && (
                 <StatusBadge tone={currentBatches.length > 0 ? 'success' : 'neutral'}>
