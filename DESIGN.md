@@ -21,6 +21,9 @@ Tệp này ghi nhận nền tảng giao diện từ source hiện tại, không 
 
 ## Cách mở rộng giao diện
 
+- Tương đồng gắn với báo cáo cuối kỳ và phiên bản cụ thể. GVHD mở từ **Tiến độ sinh viên → chọn nhóm → Báo cáo cuối kỳ**; hộp thoại hiển thị nhóm, tên đề tài, phiên bản/tệp và phần **Kiểm tra tương đồng**. **Đề tài hướng dẫn** giữ liên kết phụ tới cùng dữ liệu.
+- GVPB mở **Kiểm tra tương đồng** từ phiếu chấm phản biện bằng phiên bản được phân công, không nạp lịch sử các bản của nhóm. Menu **Tương đồng Hội đồng** và tiêu đề **Báo cáo tương đồng Hội đồng** phải nêu rõ phạm vi, tránh nhầm với nhóm đang hướng dẫn. Chỉ hiển thị nút quét lại khi API cho phép.
+
 - Sidebar dùng nền slate-50, chữ menu 13px theo `--font-size-md`, icon Lucide 16px nét 1.75 và hàng 36px trên desktop / tối thiểu 44px trên mobile. Mục đang chọn dùng nền primary/10, chữ và icon primary, không gradient hoặc bóng. Giữ logo và tên ứng dụng ở dòng dưới. Nút thu gọn/mở rộng desktop là chevron đơn trái/phải trong nút tròn 28px nằm vắt qua mép phải sidebar, tâm cách đỉnh 64px, theo ảnh tham chiếu của người dùng; không đặt trong thanh tiêu đề nội dung hoặc dưới logo.
 - Điều hướng chia thành Tổng quan, Tổ chức & kế hoạch, Đề tài & hướng dẫn, Tiến độ & đánh giá và Hệ thống; giữ nguyên route và phân quyền. Admin có nhóm đóng/mở, lưu trạng thái theo tài khoản và tự mở nhóm khi chuyển tới trang bên trong; vai trò có ít mục dùng danh sách chia nhóm. Dải icon trên desktop vẫn hiển thị mọi liên kết được phép; mobile luôn có nhãn đầy đủ, đóng bằng Escape và giữ focus trong menu khi mở.
 - Thông tin đợt ở sidebar dùng vùng gọn có đường phân cách, không bọc nhiều thẻ. Giữ tên/năm/học kỳ của tất cả đợt hiện hành từ API cùng trạng thái loading, lỗi/thử lại và thiếu quyền.

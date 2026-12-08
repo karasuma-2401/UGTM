@@ -163,3 +163,96 @@ test('format rejection can be retried only when the API permits recovery', () =>
   currentQuery.data = { ...report, fileName: 'Cuối kì.pdf', fileSize: 1024, notice: 'Chỉ xem biên nhận' };
   assert.doesNotMatch(render(), /Yêu cầu quét lại/);
 });
+
+let historyQuery;
+let historyOptions;
+const historyRequests = [];
+const advisorDependencies = {
+  'react/jsx-runtime': jsxRuntime,
+  '@tanstack/react-query': {
+    useQuery: (options) => {
+      historyOptions = options;
+      return historyQuery;
+    },
+  },
+  '@/components/ui/button': dependencies['@/components/ui/button'],
+  '@/components/ui/dialog': {
+    Dialog: ({ title, children }) => React.createElement('section', null, title, children),
+  },
+  '@/components/ui/inline-alert': {
+    InlineAlert: ({ title, children, action }) => React.createElement('div', { role: 'alert' }, title, children, action),
+  },
+  '@/shared/auth': dependencies['@/shared/auth'],
+  '../../services/finalReportApi': {
+    finalReportApi: {
+      getFinalReportHistory: async (groupId, signal) => {
+        historyRequests.push({ groupId, signal });
+        return null;
+      },
+    },
+  },
+  '../../utils/thesisErrors': { getThesisErrorMessage: (error) => error.message },
+  '../SimilarityReportPanel': {
+    SimilarityReportPanel: ({ reportId, versionNo }) => React.createElement('div', {
+      'data-report-id': reportId,
+      'data-version': versionNo,
+    }),
+  },
+};
+const advisorSource = readFileSync(
+  new URL('../src/features/thesis/components/similarity/FinalReportSimilarityDialog.tsx', import.meta.url),
+  'utf8',
+);
+const advisorOutput = ts.transpileModule(advisorSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+});
+const advisorExports = {};
+new Function('require', 'exports', advisorOutput.outputText)((name) => {
+  assert.ok(name in advisorDependencies, `Unexpected dependency: ${name}`);
+  return { __esModule: true, ...advisorDependencies[name] };
+}, advisorExports);
+const renderAdvisor = (groupId = 'advised-group', report) => renderToStaticMarkup(
+  React.createElement(advisorExports.FinalReportSimilarityDialog, {
+    group: { groupId, groupCode: 'NH-DEMO', studentNames: 'Sinh viên hướng dẫn', topicTitleVi: 'Đề tài đang chọn' },
+    onClose() {},
+    report,
+  }),
+);
+
+test('advisor opens the selected group latest report independently of council assignments', async () => {
+  historyQuery = { isPending: false, isError: false, data: { finalReportId: 'report-3', currentVersionNo: 3 } };
+  const html = renderAdvisor();
+  assert.match(html, /Sinh viên hướng dẫn/);
+  assert.match(html, /Phiên bản v3/);
+  assert.match(html, /data-report-id="report-3" data-version="3"/);
+  assert.deepEqual(historyOptions.queryKey, ['topic-advising-final-report', 'current-user', 'advised-group']);
+  const signal = new AbortController().signal;
+  await historyOptions.queryFn({ signal });
+  assert.deepEqual(historyRequests.at(-1), { groupId: 'advised-group', signal });
+  renderAdvisor('another-group');
+  assert.equal(historyOptions.queryKey[2], 'another-group');
+});
+
+test('advisor report distinguishes loading, missing submission and denied access without cached evidence', () => {
+  historyQuery = { isPending: true, isError: false };
+  assert.match(renderAdvisor(), /Đang tải báo cáo cuối kỳ/);
+  historyQuery = { isPending: false, isError: false, data: null };
+  assert.match(renderAdvisor(), /Nhóm chưa nộp báo cáo cuối kỳ/);
+  historyQuery = {
+    isPending: false, isError: true, error: new Error('Không có quyền truy cập'),
+    data: { finalReportId: 'cached-report', currentVersionNo: 3 },
+  };
+  const html = renderAdvisor();
+  assert.match(html, /Không có quyền truy cập/);
+  assert.match(html, /Thử lại/);
+  assert.doesNotMatch(html, /data-report-id|cached-report/);
+});
+
+test('reviewer opens only the assignment version without fetching full group history', () => {
+  historyQuery = { isPending: true, isError: false };
+  const html = renderAdvisor('reviewed-group', { finalReportId: 'approved-report', versionNo: 2, fileName: 'Bản được giao.pdf' });
+  assert.equal(historyOptions.enabled, false);
+  assert.match(html, /data-report-id="approved-report" data-version="2"/);
+  assert.match(html, /Bản được giao.pdf/);
+  assert.doesNotMatch(html, /Đang tải báo cáo cuối kỳ/);
+});

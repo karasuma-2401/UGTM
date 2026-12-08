@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Clock3,
   Eye,
+  FileSearch,
   FilePenLine,
   Layers,
   ListFilter,
@@ -66,6 +67,8 @@ import {
 import { getThesisErrorMessage } from '../utils/thesisErrors';
 import { requireGradingRubric } from '../utils/gradingRubricValidation';
 import { prepareAdvisorReport } from '../utils/prepareAdvisorReport';
+import { resolveSimilarityGroupCode } from '../utils/similarity';
+import { FinalReportSimilarityDialog } from '../components/similarity/FinalReportSimilarityDialog';
 
 type Role = 'advisor' | 'reviewer';
 type Scores = GradingStudentScoresMap;
@@ -141,6 +144,7 @@ export function LecturerGradingPage() {
   const [pageSize, setPageSize] = useState(10);
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
+  const [similarityTarget, setSimilarityTarget] = useState<string | null>(null);
 
   const [apiCriteria, setApiCriteria] = useState<GradingCriterionDto[] | null>(null);
   const [rubricError, setRubricError] = useState<string | null>(null);
@@ -995,6 +999,17 @@ export function LecturerGradingPage() {
             Xem báo cáo (PDF)
           </Button>
         )}
+        {activeGroupId && group?.finalReportId && group.reportVersionNo
+          && (role === 'advisor' || group.canDownloadReport === true) && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setSimilarityTarget(`${role}:${group.id}`)}
+          >
+            <FileSearch className="size-4" aria-hidden="true" />
+            Kiểm tra tương đồng
+          </Button>
+        )}
       </PageHeader>
 
       {rubricError && !isLoading && (
@@ -1222,6 +1237,22 @@ export function LecturerGradingPage() {
           </div>
         }
       />
+
+      {group?.finalReportId && group.reportVersionNo
+        && similarityTarget === `${role}:${group.id}`
+        && (role === 'advisor' || group.canDownloadReport === true) && (
+        <FinalReportSimilarityDialog
+          key={`${role}:${group.id}`}
+          group={{
+            groupId: group.groupId,
+            groupCode: resolveSimilarityGroupCode(group.groupId),
+            studentNames: group.students.map((student) => student.name).join(', '),
+            topicTitleVi: group.title,
+          }}
+          report={{ finalReportId: group.finalReportId, versionNo: group.reportVersionNo }}
+          onClose={() => setSimilarityTarget(null)}
+        />
+      )}
 
       <PdfPreviewDialog
         open={pdfPreviewState.open}
