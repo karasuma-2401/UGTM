@@ -231,3 +231,13 @@ test('every sidebar navigation item uses a distinct icon', () => {
     seen.set(item.icon, item.label);
   }
 });
+
+test('council similarity menu is distinct from the advisor progress workflow for multi-role users', () => {
+  const lecturer = renderLayout('/advisor/milestones', { roles: ['Lecturer'] }).markup;
+  const mixed = renderLayout('/advisor/milestones', { roles: ['Lecturer', 'CouncilMember'] }).markup;
+  assert.match(lecturer, /Tiến độ sinh viên/);
+  assert.doesNotMatch(lecturer, /href="\/councils\/similarity-reports"/);
+  assert.match(mixed, /Tiến độ sinh viên/);
+  assert.match(mixed, /Tương đồng Hội đồng/);
+  assert.match(mixed, /href="\/councils\/similarity-reports"/);
+});

@@ -164,7 +164,7 @@ export const navigationSections: NavSectionConfig[] = [
         roles: ['Faculty', 'Admin', 'AcademicAffairs'],
       },
       {
-        label: 'Báo cáo tương đồng',
+        label: 'Tương đồng Hội đồng',
         path: '/councils/similarity-reports',
         icon: FileSearch,
         roles: ['CouncilMember'],

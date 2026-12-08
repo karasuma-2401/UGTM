@@ -43,7 +43,7 @@ const WORKFLOW_DESCRIPTIONS: Record<string, string> = {
   '/topics/review': 'Thẩm định nội dung đề tài do giảng viên đề xuất và công bố danh mục.',
   '/thesis/review/syllabus': 'Thẩm định hồ sơ đề cương và báo cáo giữa kỳ của các nhóm sinh viên.',
   '/councils/reviewer-assignments': 'Phân công giảng viên phản biện và thành lập hội đồng bảo vệ.',
-  '/councils/similarity-reports': 'Kiểm tra báo cáo tương đồng và bằng chứng đối sánh văn bản.',
+  '/councils/similarity-reports': 'Xem báo cáo tương đồng của các nhóm được phân công trong Hội đồng.',
   '/councils/approval': 'Rà soát và phê duyệt danh sách hội đồng bảo vệ khóa luận chính thức.',
 };
 

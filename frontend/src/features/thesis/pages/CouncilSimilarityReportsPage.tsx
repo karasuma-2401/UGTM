@@ -262,7 +262,7 @@ export const CouncilSimilarityReportsPage: React.FC = () => {
     <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
       <PageHeader
         accent
-        title="Báo cáo tương đồng"
+        title="Báo cáo tương đồng Hội đồng"
         description="Kiểm tra mức độ trùng lặp văn bản và đối chiếu bằng chứng trích dẫn cho các nhóm thuộc hội đồng của bạn."
         actionsClassName="w-full lg:w-auto flex-nowrap justify-between sm:justify-end items-center shrink-0"
       >
@@ -296,7 +296,7 @@ export const CouncilSimilarityReportsPage: React.FC = () => {
 
       {!canSelectBatch && !isLoadingBatches && !hasOpenBatch && (
         <InlineAlert tone="info" title="Chưa có đợt KLTN nào đang mở">
-          Báo cáo tương đồng chỉ hiển thị cho các nhóm thuộc đợt KLTN đang mở hiện tại.
+          Chỉ hiển thị nhóm thuộc đợt KLTN đang mở, được phân công cho Hội đồng của bạn và có báo cáo đã bắt đầu đánh giá.
         </InlineAlert>
       )}
 

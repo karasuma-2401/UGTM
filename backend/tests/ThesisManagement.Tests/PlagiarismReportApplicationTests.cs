@@ -5,6 +5,7 @@ using UGTM.Modules.Identity.Contracts.Users;
 using UGTM.Modules.ThesisManagement.Application.Common;
 using UGTM.Modules.ThesisManagement.Application.FinalReportSubmissions;
 using UGTM.Modules.DefenseCouncil.Contracts.Councils;
+using UGTM.Modules.DefenseCouncil.Contracts.ReviewerAssignments;
 using UGTM.Modules.ThesisManagement.Application.FinalReportSubmissions.GetFinalReportHistory;
 using UGTM.Modules.ThesisManagement.Application.PlagiarismAI;
 using UGTM.Modules.ThesisManagement.Application.PlagiarismAI.Dtos;
@@ -235,6 +236,56 @@ public sealed class PlagiarismReportApplicationTests
         var denied = await unassigned.HandleAsync(new GetPlagiarismReportQuery(report.Id));
         Assert.False(denied.IsSuccess);
         Assert.Equal(PlagiarismScanErrors.AccessDenied.Code, denied.Error.Code);
+    }
+
+    [Theory]
+    [InlineData("Lecturer")]
+    [InlineData("Lecturer,CouncilMember")]
+    public async Task AssignedReviewer_ReadsExactBoundScan_WithoutRescanPermission(string roles)
+    {
+        var (report, scan) = CreateCompletedReportWithScan();
+        Assert.True(report.TryBeginEvaluation());
+        var reviewerId = Guid.NewGuid();
+        var access = new FakeReviewerReportAccess(reviewerId, report, scan);
+        var handler = CreateGetReportHandler(report, scan, new FakeCurrentUser(reviewerId, roles.Split(',')), access);
+
+        var result = await handler.HandleAsync(new GetPlagiarismReportQuery(report.Id, scan.VersionNo));
+
+        Assert.True(result.IsSuccess);
+        Assert.False(result.Value.IsReceiptOnly);
+        Assert.Single(result.Value.FullReport!.Findings);
+        Assert.False(result.Value.FullReport.CanRescan);
+        Assert.Equal((reviewerId, scan.SubmissionFileId), access.LastRequest);
+    }
+
+    [Theory]
+    [InlineData("revoked")]
+    [InlineData("reviewer")]
+    [InlineData("group")]
+    [InlineData("report")]
+    [InlineData("version")]
+    [InlineData("file")]
+    public async Task Reviewer_CannotReadRevokedOrMismatchedBinding(string mismatch)
+    {
+        var (report, scan) = CreateCompletedReportWithScan();
+        var reviewerId = Guid.NewGuid();
+        var access = new FakeReviewerReportAccess(reviewerId, report, scan);
+        var binding = access.Access!.Binding;
+        access.Access = mismatch switch
+        {
+            "revoked" => null,
+            "reviewer" => access.Access with { ReviewerId = Guid.NewGuid() },
+            "group" => access.Access with { Binding = binding with { GroupId = Guid.NewGuid() } },
+            "report" => access.Access with { Binding = binding with { FinalReportId = Guid.NewGuid() } },
+            "version" => access.Access with { Binding = binding with { ReportVersionNo = scan.VersionNo + 1 } },
+            _ => access.Access with { Binding = binding with { SubmissionFileId = Guid.NewGuid() } }
+        };
+        var handler = CreateGetReportHandler(report, scan, new FakeCurrentUser(reviewerId, ["Lecturer"]), access);
+
+        var result = await handler.HandleAsync(new GetPlagiarismReportQuery(report.Id, scan.VersionNo));
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(PlagiarismScanErrors.AccessDenied.Code, result.Error.Code);
     }
 
     [Fact]
@@ -628,7 +679,8 @@ public sealed class PlagiarismReportApplicationTests
     private static GetPlagiarismReportHandler CreateGetReportHandler(
         FinalReport report,
         FinalReportPlagiarismScan scan,
-        ICurrentUser currentUser)
+        ICurrentUser currentUser,
+        IReviewerAssignmentWorkflowContract? reviewerAssignments = null)
     {
         var reportRepo = new FakeFinalReportRepository(report);
         var scanRepo = new FakeScanRepository(scan);
@@ -645,7 +697,26 @@ public sealed class PlagiarismReportApplicationTests
             accessChecker,
             currentUser,
             advisorContract,
-            new FakeCouncilReportAccess());
+            new FakeCouncilReportAccess(),
+            reviewerAssignments: reviewerAssignments);
+    }
+
+    private sealed class FakeReviewerReportAccess(Guid reviewerId, FinalReport report, FinalReportPlagiarismScan scan)
+        : IReviewerAssignmentWorkflowContract
+    {
+        public ReviewerAssignmentReportAccessContractDto? Access { get; set; } = new(
+            Guid.NewGuid(), 1, reviewerId,
+            new(report.GroupId, TopicId, Guid.NewGuid(), AdvisorId, Guid.NewGuid(),
+                report.Id, scan.VersionNo, scan.SubmissionFileId, "checksum", Now));
+        public (Guid ReviewerId, Guid FileId)? LastRequest { get; private set; }
+        public Task<ReviewerAssignmentReportAccessContractDto?> GetActiveReportAccessAsync(Guid userId, Guid fileId, CancellationToken cancellationToken = default)
+        {
+            LastRequest = (userId, fileId);
+            return Task.FromResult(Access);
+        }
+        public Task<ReviewerAssignmentEligibilityResultContractDto> LockForCreationAsync(Guid groupId, Guid userId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<ReviewerAssignmentEligibilityResultContractDto> LockForCreationAsync(Guid groupId, Guid userId, Guid evaluationId, int versionNo, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public Task<ReviewerAssignmentReportAccessContractDto?> LockForEvaluationAsync(Guid assignmentId, Guid userId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     }
 
     private sealed class FakeCouncilReportAccess : ICouncilReportAccess

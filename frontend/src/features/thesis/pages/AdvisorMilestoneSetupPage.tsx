@@ -1,8 +1,9 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ClipboardCheck,
   Clock3,
+  FileSearch,
   Flag,
   Layers,
   Plus,
@@ -24,8 +25,10 @@ import {
   AdvisorMilestoneTable,
 } from '../components/milestone';
 import { useAdvisorMilestones, type MilestoneStatusFilter } from '../hooks/useAdvisorMilestones';
+import { FinalReportSimilarityDialog } from '../components/similarity/FinalReportSimilarityDialog';
 
 export function AdvisorMilestoneSetupPage() {
+  const [similarityGroupId, setSimilarityGroupId] = useState<string | null>(null);
   const {
     batches,
     selectedBatchId,
@@ -174,6 +177,18 @@ export function AdvisorMilestoneSetupPage() {
 
           <Button
             type="button"
+            variant="outline"
+            size="sm"
+            disabled={!selectedGroup || groupsLoading}
+            onClick={() => selectedGroup && setSimilarityGroupId(selectedGroup.groupId)}
+            className="h-9 gap-1.5 rounded-xl"
+          >
+            <FileSearch className="size-4" aria-hidden="true" />
+            <span>Báo cáo cuối kỳ</span>
+          </Button>
+
+          <Button
+            type="button"
             size="sm"
             disabled={!canCreateMilestones}
             title={
@@ -219,6 +234,7 @@ export function AdvisorMilestoneSetupPage() {
                 noOptionsMessage="Chưa có đợt khóa luận nào"
                 onChange={(value) => {
                   if (typeof value === 'string' && value) {
+                    setSimilarityGroupId(null);
                     setSelectedBatchId(value);
                   }
                 }}
@@ -251,6 +267,7 @@ export function AdvisorMilestoneSetupPage() {
               noOptionsMessage="Không tìm thấy nhóm hướng dẫn"
               onChange={(value) => {
                 if (typeof value === 'string' && value) {
+                  setSimilarityGroupId(null);
                   setSelectedGroupId(value);
                 }
               }}
@@ -342,6 +359,14 @@ export function AdvisorMilestoneSetupPage() {
             </div>
           </div>
         </>
+      )}
+
+      {selectedGroup && similarityGroupId === selectedGroup.groupId && (
+        <FinalReportSimilarityDialog
+          key={selectedGroup.groupId}
+          group={selectedGroup}
+          onClose={() => setSimilarityGroupId(null)}
+        />
       )}
 
       <AdvisorMilestoneCreateDialog
