@@ -23,9 +23,10 @@ public sealed class IdentityEmailTemplateRendererTests
         Assert.Contains("#FA7921", email.HtmlBody, StringComparison.Ordinal);
         AssertHtmlBrandingDoesNotDependOnImages(email);
         Assert.Contains(
-            "https://portal.ugtm.edu.vn/activate#token=token%2Fvalue%2Bone",
+            "href=\"https://portal.ugtm.edu.vn/activate#token=token%2Fvalue%2Bone\"",
             email.HtmlBody,
             StringComparison.Ordinal);
+        Assert.DoesNotContain("Nếu nút không hoạt động", email.HtmlBody, StringComparison.Ordinal);
         Assert.Contains("&lt;script&gt;", email.HtmlBody, StringComparison.Ordinal);
         Assert.DoesNotContain("<script>", email.HtmlBody, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("token%2Fvalue%2Bone", email.TextBody, StringComparison.Ordinal);
@@ -81,10 +82,13 @@ public sealed class IdentityEmailTemplateRendererTests
         Assert.Null(email.InlineImages);
         Assert.DoesNotContain("<img", email.HtmlBody, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("cid:", email.HtmlBody, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("#C97852", email.HtmlBody, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("aria-label=\"UGTM\"", email.HtmlBody, StringComparison.Ordinal);
-        Assert.Contains(">U</span><span", email.HtmlBody, StringComparison.Ordinal);
-        Assert.Contains(">G</span><span", email.HtmlBody, StringComparison.Ordinal);
-        Assert.Contains(">T</span><span", email.HtmlBody, StringComparison.Ordinal);
-        Assert.Contains(">M</span>", email.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains("#2054A5", email.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains("#F06418", email.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains(">U</td>", email.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains(">G</td>", email.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains(">T</td>", email.HtmlBody, StringComparison.Ordinal);
+        Assert.Contains(">M</td>", email.HtmlBody, StringComparison.Ordinal);
     }
 }

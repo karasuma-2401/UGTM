@@ -36,15 +36,7 @@ public sealed class ThesisEmailTemplateRenderer(IOptions<ThesisEmailOptions>? co
               <div style="margin:0 0 7px;color:#697E9F;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;">Mã xác nhận tham gia</div>
               <div style="color:#10182C;font-family:Consolas,'Courier New',monospace;font-size:22px;font-weight:800;letter-spacing:.08em;line-height:1.3;word-break:break-all;">{{encodedToken}}</div>
             </div>
-            <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 26px;">
-              <tr>
-                <td bgcolor="{{BrandBlue}}" style="border-radius:10px;background-color:{{BrandBlue}};background-image:linear-gradient(90deg,{{BrandBlue}} 0%,{{BrandOrange}} 100%);">
-                  <a href="{{encodedConfirmUrl}}" style="display:inline-block;padding:14px 28px;color:#FFFFFF;font-size:16px;font-weight:700;line-height:20px;text-decoration:none;border-radius:10px;">Xác nhận tham gia đề tài&nbsp;&nbsp;→</a>
-                </td>
-              </tr>
-            </table>
-            <p style="margin:0 0 9px;color:#697E9F;font-size:13px;line-height:1.6;">Nếu nút không hoạt động, hãy sao chép liên kết sau vào trình duyệt:</p>
-            <div style="margin:0 0 26px;padding:13px 15px;background:#F7F9FC;border:1px solid #E0E7F1;border-radius:8px;color:#2054A5;font-size:12px;line-height:1.6;word-break:break-all;">{{encodedConfirmUrl}}</div>
+            {{EmailBrandMarkup.RenderCenteredPrimaryButton(encodedConfirmUrl, "Xác nhận tham gia đề tài&nbsp;&nbsp;→")}}
             {{Notice("Lưu ý quan trọng", $"Thời hạn xác nhận là trước {expiresFormatted} (trong vòng 24 giờ). Nếu quá thời hạn trên mà bạn chưa xác nhận, yêu cầu ghép nhóm sẽ tự động bị hủy và hệ thống sẽ ghi nhận 1 lần vi phạm cảnh cáo.")}}
             """;
 
@@ -85,13 +77,7 @@ public sealed class ThesisEmailTemplateRenderer(IOptions<ThesisEmailOptions>? co
                 Hệ thống đang <strong>tạm giữ chỗ đề tài</strong> cho nhóm của bạn. Yêu cầu tham gia đã được gửi tới email của bạn cùng nhóm và đang chờ xác nhận trước <strong>{{expiresFormatted}}</strong>.
               </div>
             </div>
-            <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 26px;">
-              <tr>
-                <td bgcolor="{{BrandBlue}}" style="border-radius:10px;background-color:{{BrandBlue}};background-image:linear-gradient(90deg,{{BrandBlue}} 0%,{{BrandOrange}} 100%);">
-                  <a href="{{encodedPortalUrl}}" style="display:inline-block;padding:14px 28px;color:#FFFFFF;font-size:16px;font-weight:700;line-height:20px;text-decoration:none;border-radius:10px;">Kiểm tra trạng thái đề tài&nbsp;&nbsp;→</a>
-                </td>
-              </tr>
-            </table>
+            {{EmailBrandMarkup.RenderCenteredPrimaryButton(encodedPortalUrl, "Kiểm tra trạng thái đề tài&nbsp;&nbsp;→")}}
             {{Notice("Lưu ý", "Vui lòng nhắc nhở bạn cùng nhóm kiểm tra hộp thư email (bao gồm cả thư mục Spam) và xác nhận tham gia đúng hạn. Nếu quá 24 giờ chưa xác nhận, đề tài sẽ tự động được mở lại cho các nhóm khác đăng ký.")}}
             """;
 
@@ -126,13 +112,7 @@ public sealed class ThesisEmailTemplateRenderer(IOptions<ThesisEmailOptions>? co
                 Trạng thái đăng ký của bạn đã được <strong>xác nhận chính thức (Confirmed)</strong> trên hệ thống.
               </div>
             </div>
-            <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 26px;">
-              <tr>
-                <td bgcolor="{{BrandBlue}}" style="border-radius:10px;background-color:{{BrandBlue}};background-image:linear-gradient(90deg,{{BrandBlue}} 0%,{{BrandOrange}} 100%);">
-                  <a href="{{encodedPortalUrl}}" style="display:inline-block;padding:14px 28px;color:#FFFFFF;font-size:16px;font-weight:700;line-height:20px;text-decoration:none;border-radius:10px;">Xem thông tin đề tài&nbsp;&nbsp;→</a>
-                </td>
-              </tr>
-            </table>
+            {{EmailBrandMarkup.RenderCenteredPrimaryButton(encodedPortalUrl, "Xem thông tin đề tài&nbsp;&nbsp;→")}}
             {{Notice("Thông tin thêm", "Vui lòng đăng nhập hệ thống UGTM để theo dõi chi tiết thông tin đề tài và tiến độ thực hiện khóa luận.")}}
             """;
 
@@ -226,7 +206,7 @@ public sealed class ThesisEmailTemplateRenderer(IOptions<ThesisEmailOptions>? co
                           <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">
                             <tr>
                               <td valign="middle">
-                                <span aria-label="UGTM" style="display:inline-block;font-family:Arial,sans-serif;font-size:27px;font-weight:800;line-height:34px;letter-spacing:-1.5px;white-space:nowrap;"><span style="color:#2054A5;">U</span><span style="color:#24324A;">G</span><span style="color:#C97852;">T</span><span style="color:#FA7921;">M</span></span>
+                                {{EmailBrandMarkup.RenderHeaderBrand()}}
                               </td>
                               <td align="right" valign="middle" style="padding-left:18px;color:#697E9F;font-size:12px;line-height:1.45;">{{ProductName}}</td>
                             </tr>
