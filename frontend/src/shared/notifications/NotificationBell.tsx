@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertCircle, Bell, CheckCheck, RefreshCw } from 'lucide-react';
+import { AlertCircle, Bell, BellOff, BellRing, CheckCheck, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -9,6 +9,7 @@ import {
   useNotificationInbox,
   type NotificationInboxFilter,
 } from './useNotificationInbox';
+import { useNotificationPush } from './useNotificationPush';
 
 export function formatNotificationRelativeTime(
   isoUtc: string,
@@ -73,6 +74,13 @@ export function NotificationBell() {
     markReadMutation,
     markAllReadMutation,
   } = useNotificationInbox({ open, filter });
+
+  const {
+    state: pushState,
+    isBusy: isPushBusy,
+    enable: enablePush,
+    disable: disablePush,
+  } = useNotificationPush();
 
   useEffect(() => {
     if (!open) return;
@@ -346,6 +354,46 @@ export function NotificationBell() {
                 );
               })}
           </div>
+
+          {/* Push Notification Toggle Footer */}
+          {pushState !== 'unsupported' && (
+            <div className="flex items-center justify-between gap-2 border-t border-line-subtle bg-surface-subtle/50 px-4 py-2.5">
+              <div className="flex items-center gap-2 min-w-0">
+                {pushState === 'enabled' ? (
+                  <BellRing className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                ) : (
+                  <BellOff className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+                )}
+                <span className="truncate text-xs text-ink-muted">
+                  {pushState === 'enabled'
+                    ? 'Thông báo đẩy đang bật'
+                    : pushState === 'denied'
+                      ? 'Thông báo bị chặn bởi trình duyệt'
+                      : 'Nhận thông báo khi đóng trang'}
+                </span>
+              </div>
+              {pushState === 'enabled' && (
+                <button
+                  type="button"
+                  onClick={() => void disablePush()}
+                  disabled={isPushBusy}
+                  className="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink-primary disabled:opacity-50 cursor-pointer"
+                >
+                  {isPushBusy ? 'Đang tắt…' : 'Tắt'}
+                </button>
+              )}
+              {pushState === 'idle' && (
+                <button
+                  type="button"
+                  onClick={() => void enablePush()}
+                  disabled={isPushBusy}
+                  className="shrink-0 rounded-lg bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/20 disabled:opacity-50 cursor-pointer"
+                >
+                  {isPushBusy ? 'Đang bật…' : 'Bật'}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>
