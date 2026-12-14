@@ -1,11 +1,15 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using UGTM.Modules.Notifications.Application.Notifications.Abstractions;
 using UGTM.Modules.Notifications.Contracts.Email;
 using UGTM.Modules.Notifications.Contracts.Notifications;
 using UGTM.Modules.Notifications.Domain.Entities;
 using UGTM.Modules.Notifications.Infrastructure.Delivery;
 using UGTM.Modules.Notifications.Infrastructure.Email;
+using UGTM.Modules.Notifications.Infrastructure.Push;
+using UGTM.Modules.Notifications.Infrastructure.Security;
 
 namespace UGTM.Architecture.Tests;
 
@@ -211,6 +215,106 @@ public sealed class NotificationPhase3DeliveryTests
         Assert.Equal(fcmLeaseToken, outcomes[fcmId].LeaseToken);
     }
 
+    [Fact]
+    public async Task NotificationDeliveryDispatcher_dispatches_fcm_batches_retries_transient_errors_and_revokes_unregistered_devices()
+    {
+        var userId = Guid.NewGuid();
+        var okDeviceId = Guid.NewGuid();
+        var transientDeviceId = Guid.NewGuid();
+        var unregisteredDeviceId = Guid.NewGuid();
+        var missingDeviceId = Guid.NewGuid();
+
+        var okDeliveryId = Guid.NewGuid();
+        var transientDeliveryId = Guid.NewGuid();
+        var unregisteredDeliveryId = Guid.NewGuid();
+        var missingDeliveryId = Guid.NewGuid();
+
+        var protector = new DataProtectionDeviceTokenProtector(new EphemeralDataProtectionProvider());
+        var deviceStore = new FakeDevicePushStore(new Dictionary<Guid, ActiveDevicePushTarget>
+        {
+            [okDeviceId] = new(okDeviceId, userId, protector.Protect("token-ok")),
+            [transientDeviceId] = new(transientDeviceId, userId, protector.Protect("token-temp")),
+            [unregisteredDeviceId] = new(unregisteredDeviceId, userId, protector.Protect("token-dead"))
+        });
+
+        var queueStore = new FakeDeliveryQueueStore(
+        [
+            CreateClaimedFcm(okDeliveryId, userId, okDeviceId, attemptCount: 0),
+            CreateClaimedFcm(transientDeliveryId, userId, transientDeviceId, attemptCount: 1),
+            CreateClaimedFcm(unregisteredDeliveryId, userId, unregisteredDeviceId, attemptCount: 0),
+            CreateClaimedFcm(missingDeliveryId, userId, missingDeviceId, attemptCount: 0)
+        ]);
+
+        var pushSender = new FakePushNotificationSender(item => item.RawToken switch
+        {
+            "token-ok" => new PushBatchItemResult(item.DeliveryId, item.DeviceRegistrationId, Succeeded: true),
+            "token-temp" => new PushBatchItemResult(item.DeliveryId, item.DeviceRegistrationId, Succeeded: false, IsPermanentFailure: false, ErrorCode: "FcmUnavailable", ErrorMessage: "Backend unavailable"),
+            "token-dead" => new PushBatchItemResult(item.DeliveryId, item.DeviceRegistrationId, Succeeded: false, IsPermanentFailure: true, ShouldRevokeDevice: true, ErrorCode: "FcmUnregistered", ErrorMessage: "Token not registered"),
+            _ => throw new InvalidOperationException()
+        });
+
+        var options = Options.Create(new NotificationDeliveryOptions
+        {
+            Enabled = true,
+            PublicWebBaseUrl = "https://ugtm.uit.edu.vn",
+            BatchSize = 25,
+            MaxAttempts = 5,
+            FcmEnabled = true
+        });
+
+        var dispatcher = new NotificationDeliveryDispatcher(
+            queueStore,
+            new FakeBatchEmailSender(_ => throw new InvalidOperationException()),
+            new NotificationEmailTemplateRenderer(options),
+            options,
+            new FixedTimeProvider(NowUtc),
+            NullLogger<NotificationDeliveryDispatcher>.Instance,
+            pushSender,
+            deviceStore,
+            protector);
+
+        var processed = await dispatcher.DispatchNextBatchAsync();
+
+        Assert.Equal(4, processed);
+        Assert.Equal(1, pushSender.BatchCallCount);
+        Assert.Equal(3, pushSender.LastBatchCount);
+
+        var outcomes = queueStore.Outcomes.ToDictionary(o => o.DeliveryId);
+
+        Assert.Equal(NotificationDeliveryStatuses.Accepted, outcomes[okDeliveryId].Status);
+        Assert.Equal(1, outcomes[okDeliveryId].AttemptCount);
+        Assert.Equal(NowUtc, outcomes[okDeliveryId].SentAtUtc);
+
+        Assert.Equal(NotificationDeliveryStatuses.RetryScheduled, outcomes[transientDeliveryId].Status);
+        Assert.Equal(2, outcomes[transientDeliveryId].AttemptCount);
+        Assert.Equal(NowUtc.AddMinutes(5), outcomes[transientDeliveryId].NextAttemptAtUtc);
+        Assert.Equal("FcmUnavailable", outcomes[transientDeliveryId].ErrorCode);
+
+        Assert.Equal(NotificationDeliveryStatuses.FailedPermanent, outcomes[unregisteredDeliveryId].Status);
+        Assert.Equal("FcmUnregistered", outcomes[unregisteredDeliveryId].ErrorCode);
+        Assert.Contains(unregisteredDeviceId, deviceStore.RevokedDeviceIds);
+        Assert.DoesNotContain(okDeviceId, deviceStore.RevokedDeviceIds);
+
+        Assert.Equal(NotificationDeliveryStatuses.Skipped, outcomes[missingDeliveryId].Status);
+        Assert.Equal("DeviceRevokedOrMissing", outcomes[missingDeliveryId].ErrorCode);
+    }
+
+    private static ClaimedNotificationDelivery CreateClaimedFcm(Guid id, Guid recipientId, Guid deviceId, int attemptCount)
+        => new(
+            id,
+            Guid.NewGuid(),
+            recipientId,
+            NotificationChannels.Fcm,
+            deviceId.ToString(),
+            attemptCount,
+            "{}",
+            "Cập nhật tiến độ",
+            "GVHD vừa nhận xét báo cáo của nhóm.",
+            "MILESTONE_REVIEWED",
+            NotificationPriorities.Normal,
+            "/thesis/milestones",
+            Guid.NewGuid());
+
     private static ClaimedNotificationDelivery CreateClaimedEmail(Guid id, string to, int attemptCount, Guid leaseToken)
         => new(
             id,
@@ -271,6 +375,48 @@ public sealed class NotificationPhase3DeliveryTests
             BatchCallCount++;
             LastBatchCount = items.Count;
             return Task.FromResult<IReadOnlyList<EmailBatchItemResult>>(items.Select(responder).ToArray());
+        }
+    }
+
+    private sealed class FakeDevicePushStore(IReadOnlyDictionary<Guid, ActiveDevicePushTarget> devices)
+        : INotificationDevicePushStore
+    {
+        public List<Guid> RevokedDeviceIds { get; } = [];
+
+        public Task<IReadOnlyDictionary<Guid, ActiveDevicePushTarget>> GetActiveDevicesByIdsAsync(
+            IReadOnlyCollection<Guid> deviceIds,
+            CancellationToken cancellationToken = default)
+        {
+            IReadOnlyDictionary<Guid, ActiveDevicePushTarget> result = devices
+                .Where(kv => deviceIds.Contains(kv.Key))
+                .ToDictionary(kv => kv.Key, kv => kv.Value);
+            return Task.FromResult(result);
+        }
+
+        public Task RevokeDevicesAsync(
+            IReadOnlyCollection<Guid> deviceIds,
+            DateTime revokedAtUtc,
+            CancellationToken cancellationToken = default)
+        {
+            RevokedDeviceIds.AddRange(deviceIds);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakePushNotificationSender(Func<PushBatchItem, PushBatchItemResult> responder)
+        : IPushNotificationSender
+    {
+        public bool IsConfigured => true;
+        public int BatchCallCount { get; private set; }
+        public int LastBatchCount { get; private set; }
+
+        public Task<IReadOnlyList<PushBatchItemResult>> SendBatchAsync(
+            IReadOnlyList<PushBatchItem> items,
+            CancellationToken cancellationToken = default)
+        {
+            BatchCallCount++;
+            LastBatchCount = items.Count;
+            return Task.FromResult<IReadOnlyList<PushBatchItemResult>>(items.Select(responder).ToArray());
         }
     }
 }
