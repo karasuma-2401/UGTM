@@ -1,12 +1,15 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using UGTM.Modules.Notifications.Application.Notifications.Abstractions;
 using UGTM.Modules.Notifications.Contracts.Email;
 using UGTM.Modules.Notifications.Contracts.Notifications;
 using UGTM.Modules.Notifications.Domain.Entities;
 using UGTM.Modules.Notifications.Infrastructure.Email;
+using UGTM.Modules.Notifications.Infrastructure.Push;
 
 namespace UGTM.Modules.Notifications.Infrastructure.Delivery;
 
@@ -21,7 +24,10 @@ public sealed class NotificationDeliveryDispatcher(
     INotificationEmailTemplateRenderer templateRenderer,
     IOptions<NotificationDeliveryOptions> configuredOptions,
     TimeProvider timeProvider,
-    ILogger<NotificationDeliveryDispatcher> logger) : INotificationDeliveryDispatcher
+    ILogger<NotificationDeliveryDispatcher> logger,
+    IPushNotificationSender? pushSender = null,
+    INotificationDevicePushStore? devicePushStore = null,
+    IDeviceTokenProtector? tokenProtector = null) : INotificationDeliveryDispatcher
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -61,6 +67,7 @@ public sealed class NotificationDeliveryDispatcher(
 
         var outcomes = new List<NotificationDeliveryOutcome>(claimed.Count);
         var emailBatch = new List<(ClaimedNotificationDelivery Claimed, EmailBatchItem BatchItem)>();
+        var fcmCandidates = new List<(ClaimedNotificationDelivery Claimed, Guid DeviceId)>();
 
         foreach (var item in claimed)
         {
@@ -97,7 +104,7 @@ public sealed class NotificationDeliveryDispatcher(
                         ErrorMessage: null,
                         LeaseToken: item.LeaseToken));
                 }
-                else
+                else if (pushSender is null || !pushSender.IsConfigured || devicePushStore is null || tokenProtector is null)
                 {
                     outcomes.Add(new NotificationDeliveryOutcome(
                         item.DeliveryId,
@@ -108,6 +115,22 @@ public sealed class NotificationDeliveryDispatcher(
                         ErrorCode: "FcmTransportNotConfigured",
                         ErrorMessage: null,
                         LeaseToken: item.LeaseToken));
+                }
+                else if (!Guid.TryParse(item.Destination, out var deviceId) || deviceId == Guid.Empty)
+                {
+                    outcomes.Add(new NotificationDeliveryOutcome(
+                        item.DeliveryId,
+                        NotificationDeliveryStatuses.FailedPermanent,
+                        item.AttemptCount + 1,
+                        nowUtc,
+                        SentAtUtc: null,
+                        ErrorCode: "InvalidDeviceDestination",
+                        ErrorMessage: "FCM destination is not a valid device registration ID.",
+                        LeaseToken: item.LeaseToken));
+                }
+                else
+                {
+                    fcmCandidates.Add((item, deviceId));
                 }
             }
             else
@@ -182,6 +205,142 @@ public sealed class NotificationDeliveryDispatcher(
                             ErrorMessage: errorMessage,
                             LeaseToken: claimedItem.LeaseToken));
                     }
+                }
+            }
+        }
+
+        if (fcmCandidates.Count > 0 && pushSender is not null && devicePushStore is not null && tokenProtector is not null)
+        {
+            var deviceIds = fcmCandidates.Select(x => x.DeviceId).Distinct().ToArray();
+            var activeDevices = await devicePushStore.GetActiveDevicesByIdsAsync(deviceIds, cancellationToken);
+            var pushBatch = new List<(ClaimedNotificationDelivery Claimed, PushBatchItem BatchItem)>(fcmCandidates.Count);
+
+            foreach (var (claimedItem, deviceId) in fcmCandidates)
+            {
+                if (!activeDevices.TryGetValue(deviceId, out var device)
+                    || device.UserId != claimedItem.RecipientId)
+                {
+                    outcomes.Add(new NotificationDeliveryOutcome(
+                        claimedItem.DeliveryId,
+                        NotificationDeliveryStatuses.Skipped,
+                        claimedItem.AttemptCount,
+                        nowUtc,
+                        SentAtUtc: null,
+                        ErrorCode: "DeviceRevokedOrMissing",
+                        ErrorMessage: null,
+                        LeaseToken: claimedItem.LeaseToken));
+                    continue;
+                }
+
+                string rawToken;
+                try
+                {
+                    rawToken = tokenProtector.Unprotect(device.ProtectedToken);
+                }
+                catch (CryptographicException ex)
+                {
+                    logger.LogWarning(
+                        ex,
+                        "Skipped FCM delivery {DeliveryId} because device token {DeviceId} could not be unprotected with the current Data Protection key ring.",
+                        claimedItem.DeliveryId,
+                        deviceId);
+
+                    outcomes.Add(new NotificationDeliveryOutcome(
+                        claimedItem.DeliveryId,
+                        NotificationDeliveryStatuses.Skipped,
+                        claimedItem.AttemptCount,
+                        nowUtc,
+                        SentAtUtc: null,
+                        ErrorCode: "DeviceTokenUnprotectFailed",
+                        ErrorMessage: "Unable to decrypt device token with current Data Protection key ring.",
+                        LeaseToken: claimedItem.LeaseToken));
+                    continue;
+                }
+
+                pushBatch.Add((
+                    claimedItem,
+                    new PushBatchItem(
+                        claimedItem.DeliveryId,
+                        deviceId,
+                        rawToken,
+                        claimedItem.NotificationTitle,
+                        claimedItem.NotificationContent,
+                        claimedItem.ActionPath,
+                        claimedItem.NotificationType,
+                        claimedItem.NotificationId,
+                        claimedItem.Priority)));
+            }
+
+            if (pushBatch.Count > 0)
+            {
+                var pushResults = await pushSender.SendBatchAsync(
+                    pushBatch.Select(x => x.BatchItem).ToArray(),
+                    cancellationToken);
+                var completedAtUtc = timeProvider.GetUtcNow().UtcDateTime;
+                var resultsById = pushResults.ToDictionary(r => r.DeliveryId);
+                var devicesToRevoke = new List<Guid>();
+
+                foreach (var (claimedItem, batchItem) in pushBatch)
+                {
+                    var nextAttemptCount = claimedItem.AttemptCount + 1;
+                    if (resultsById.TryGetValue(claimedItem.DeliveryId, out var sendResult) && sendResult.Succeeded)
+                    {
+                        outcomes.Add(new NotificationDeliveryOutcome(
+                            claimedItem.DeliveryId,
+                            NotificationDeliveryStatuses.Accepted,
+                            nextAttemptCount,
+                            completedAtUtc,
+                            SentAtUtc: completedAtUtc,
+                            LeaseToken: claimedItem.LeaseToken));
+                    }
+                    else
+                    {
+                        if (sendResult?.ShouldRevokeDevice == true)
+                        {
+                            devicesToRevoke.Add(batchItem.DeviceRegistrationId);
+                        }
+
+                        var isPermanent = (sendResult?.IsPermanentFailure ?? false) || nextAttemptCount >= maxAttempts;
+                        var errorCode = sendResult?.ErrorCode ?? "FcmSendFailed";
+                        var errorMessage = sendResult?.ErrorMessage ?? "Failed to deliver FCM push notification.";
+
+                        if (isPermanent)
+                        {
+                            logger.LogWarning(
+                                "Notification FCM delivery {DeliveryId} failed permanently after {Attempts} attempt(s): {ErrorCode}.",
+                                claimedItem.DeliveryId,
+                                nextAttemptCount,
+                                errorCode);
+
+                            outcomes.Add(new NotificationDeliveryOutcome(
+                                claimedItem.DeliveryId,
+                                NotificationDeliveryStatuses.FailedPermanent,
+                                nextAttemptCount,
+                                completedAtUtc,
+                                SentAtUtc: null,
+                                ErrorCode: errorCode,
+                                ErrorMessage: errorMessage,
+                                LeaseToken: claimedItem.LeaseToken));
+                        }
+                        else
+                        {
+                            var retryAtUtc = completedAtUtc.Add(ComputeBackoffDelay(nextAttemptCount));
+                            outcomes.Add(new NotificationDeliveryOutcome(
+                                claimedItem.DeliveryId,
+                                NotificationDeliveryStatuses.RetryScheduled,
+                                nextAttemptCount,
+                                retryAtUtc,
+                                SentAtUtc: null,
+                                ErrorCode: errorCode,
+                                ErrorMessage: errorMessage,
+                                LeaseToken: claimedItem.LeaseToken));
+                        }
+                    }
+                }
+
+                if (devicesToRevoke.Count > 0)
+                {
+                    await devicePushStore.RevokeDevicesAsync(devicesToRevoke, completedAtUtc, cancellationToken);
                 }
             }
         }

@@ -38,6 +38,7 @@ appsettings.*.local.json
 appsettings.Production.json
 secrets.json
 secrets/*.pem
+secrets/*.json
 
 # Rider
 *.sln.iml

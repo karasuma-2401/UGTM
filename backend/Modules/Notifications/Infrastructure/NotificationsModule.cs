@@ -16,6 +16,7 @@ using UGTM.Modules.Notifications.Infrastructure.Delivery;
 using UGTM.Modules.Notifications.Infrastructure.Email;
 using UGTM.Modules.Notifications.Infrastructure.Endpoints;
 using UGTM.Modules.Notifications.Infrastructure.Persistence;
+using UGTM.Modules.Notifications.Infrastructure.Push;
 using UGTM.Modules.Notifications.Infrastructure.Relay;
 using UGTM.Modules.Notifications.Infrastructure.Reminders;
 using UGTM.Modules.Notifications.Infrastructure.Security;
@@ -56,6 +57,11 @@ public sealed class NotificationsModule : IModule
                 opts.FcmEnabled = configuration.GetValue("Notifications:Fcm:Enabled", false);
             })
             .Bind(configuration.GetSection(NotificationDeliveryOptions.SectionName));
+
+        services.AddOptions<FcmOptions>()
+            .Bind(configuration.GetSection(FcmOptions.SectionName));
+        services.AddSingleton<IPushNotificationSender, FirebasePushNotificationSender>();
+        services.AddScoped<INotificationDevicePushStore, EfNotificationDevicePushStore>();
 
         services.AddSingleton<INotificationEmailTemplateRenderer, NotificationEmailTemplateRenderer>();
         services.AddScoped<INotificationDeliveryQueueStore, EfNotificationDeliveryQueueStore>();

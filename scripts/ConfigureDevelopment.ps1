@@ -25,11 +25,15 @@ $smtpSecurity = $env:Notifications__Smtp__Security
 if ([string]::IsNullOrWhiteSpace($smtpSecurity)) { $smtpSecurity = $env:SMTP_SECURITY }
 $smtpTimeoutSeconds = $env:Notifications__Smtp__TimeoutSeconds
 if ([string]::IsNullOrWhiteSpace($smtpTimeoutSeconds)) { $smtpTimeoutSeconds = $env:SMTP_TIMEOUT_SECONDS }
+$fcmEnabled = $env:Notifications__Fcm__Enabled
+if ([string]::IsNullOrWhiteSpace($fcmEnabled)) { $fcmEnabled = $env:FCM_ENABLED }
+$fcmCredentialsFile = $env:Notifications__Fcm__CredentialsPath
+if ([string]::IsNullOrWhiteSpace($fcmCredentialsFile)) { $fcmCredentialsFile = $env:FCM_CREDENTIALS_FILE }
 $developerId = $env:UGTM_DEVELOPER_ID
 
 if (Test-Path -LiteralPath $environmentFile) {
     foreach ($line in Get-Content -LiteralPath $environmentFile) {
-        if ($line -match '^\s*(DATABASE_CONNECTION_STRING|JWT_PRIVATE_KEY_FILE|SMTP_HOST|SMTP_PORT|SMTP_FROM_ADDRESS|SMTP_FROM_NAME|SMTP_USERNAME|SMTP_PASSWORD|SMTP_SECURITY|SMTP_TIMEOUT_SECONDS|UGTM_DEVELOPER_ID)\s*=(.*)$') {
+        if ($line -match '^\s*(DATABASE_CONNECTION_STRING|JWT_PRIVATE_KEY_FILE|SMTP_HOST|SMTP_PORT|SMTP_FROM_ADDRESS|SMTP_FROM_NAME|SMTP_USERNAME|SMTP_PASSWORD|SMTP_SECURITY|SMTP_TIMEOUT_SECONDS|FCM_ENABLED|FCM_CREDENTIALS_FILE|UGTM_DEVELOPER_ID)\s*=(.*)$') {
             $variableName = $Matches[1]
             $variableValue = $Matches[2].Trim().Trim('"').Trim("'")
             switch ($variableName) {
@@ -43,6 +47,8 @@ if (Test-Path -LiteralPath $environmentFile) {
                 'SMTP_PASSWORD' { if ([string]::IsNullOrWhiteSpace($smtpPassword)) { $smtpPassword = $variableValue } }
                 'SMTP_SECURITY' { if ([string]::IsNullOrWhiteSpace($smtpSecurity)) { $smtpSecurity = $variableValue } }
                 'SMTP_TIMEOUT_SECONDS' { if ([string]::IsNullOrWhiteSpace($smtpTimeoutSeconds)) { $smtpTimeoutSeconds = $variableValue } }
+                'FCM_ENABLED' { if ([string]::IsNullOrWhiteSpace($fcmEnabled)) { $fcmEnabled = $variableValue } }
+                'FCM_CREDENTIALS_FILE' { if ([string]::IsNullOrWhiteSpace($fcmCredentialsFile)) { $fcmCredentialsFile = $variableValue } }
                 'UGTM_DEVELOPER_ID' { if ([string]::IsNullOrWhiteSpace($developerId)) { $developerId = $variableValue } }
             }
         }
@@ -115,17 +121,42 @@ if (-not [string]::IsNullOrWhiteSpace($smtpHost)) {
         throw 'SMTP_TIMEOUT_SECONDS must be an integer.'
     }
 
-    $localConfiguration.Notifications = @{
-        Smtp = @{
-            Host = $smtpHost
-            Port = $parsedSmtpPort
-            FromAddress = $smtpFromAddress
-            FromName = $smtpFromName
-            Username = $smtpUsername
-            Password = $smtpPassword
-            Security = $smtpSecurity
-            TimeoutSeconds = $parsedSmtpTimeout
-        }
+    if (-not $localConfiguration.ContainsKey('Notifications')) {
+        $localConfiguration.Notifications = @{}
+    }
+    $localConfiguration.Notifications.Smtp = @{
+        Host = $smtpHost
+        Port = $parsedSmtpPort
+        FromAddress = $smtpFromAddress
+        FromName = $smtpFromName
+        Username = $smtpUsername
+        Password = $smtpPassword
+        Security = $smtpSecurity
+        TimeoutSeconds = $parsedSmtpTimeout
+    }
+}
+
+$isFcmEnabled = $false
+if (-not [string]::IsNullOrWhiteSpace($fcmEnabled)) {
+    [void][bool]::TryParse($fcmEnabled, [ref]$isFcmEnabled)
+}
+if ($isFcmEnabled) {
+    if ([string]::IsNullOrWhiteSpace($fcmCredentialsFile)) {
+        $fcmCredentialsFile = 'secrets/firebase-service-account.json'
+    }
+    if (-not [IO.Path]::IsPathRooted($fcmCredentialsFile)) {
+        $fcmCredentialsFile = Join-Path $repositoryRoot $fcmCredentialsFile
+    }
+    $fcmCredentialsFile = [IO.Path]::GetFullPath($fcmCredentialsFile)
+    if (-not (Test-Path -LiteralPath $fcmCredentialsFile -PathType Leaf)) {
+        throw "FCM_ENABLED=true but Firebase credentials file was not found at '$fcmCredentialsFile'."
+    }
+    if (-not $localConfiguration.ContainsKey('Notifications')) {
+        $localConfiguration.Notifications = @{}
+    }
+    $localConfiguration.Notifications.Fcm = @{
+        Enabled = $true
+        CredentialsPath = $fcmCredentialsFile
     }
 }
 

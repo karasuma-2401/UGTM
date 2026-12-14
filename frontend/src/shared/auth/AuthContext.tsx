@@ -3,6 +3,7 @@ import { queryClient } from '@/app/queryClient';
 import { authEvents, clearCsrfToken, tokenStorage } from '../api';
 import type { UserProfile } from '@/features/auth/types/auth.types';
 import { getCurrentUserApi, logoutApi } from '@/features/auth/services/authApi';
+import { revokePushOnLogout } from '@/shared/notifications/pushNotifications';
 import { allowSessionRefresh, isInvalidSession, stopSessionRefresh } from '../api/sessionRefresh';
 import { restoreSession } from './restoreSession';
 import { notify } from '../notifications/notify';
@@ -68,6 +69,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void queryClient.cancelQueries();
     pendingLogout.current = (async () => {
       try {
+        await revokePushOnLogout();
         await stopSessionRefresh();
         const response = await logoutApi();
         if (!response.success) throw new Error('Không thể thu hồi phiên đăng nhập.');

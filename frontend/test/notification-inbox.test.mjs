@@ -138,6 +138,14 @@ test('NotificationBell renders unread badge (capped at 99+) and formats relative
           markAllReadMutation: { mutate: () => {}, isPending: false },
         }),
       },
+      './useNotificationPush': {
+        useNotificationPush: () => ({
+          state: 'unsupported',
+          isBusy: false,
+          enable: async () => {},
+          disable: async () => {},
+        }),
+      },
     });
     return {
       html: renderToStaticMarkup(React.createElement(mod.NotificationBell)),
