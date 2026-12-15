@@ -127,6 +127,16 @@ test('authorized detailed report shows evidence and only permits retry in termin
   assert.match(html, /18,5%/);
   assert.match(html, /Đoạn bài nộp/);
   assert.match(html, /Đoạn nguồn/);
+  assert.doesNotMatch(html, /Tài liệu tham khảo/);
+  report.summary.bibliography = { entries: 12, unresolvedCount: 2, unusedCount: 3, duplicateCount: 4 };
+  report.findings[0].citationStatus = 'Uncertain';
+  report.summary.uncertainFindings = 1;
+  html = render();
+  assert.match(html, /1 cần đối chiếu/);
+  assert.match(html, /Mục có dấu hiệu trùng/);
+  assert.match(html, />12<\/dd>/);
+  report.summary.bibliography.entries = 0;
+  assert.match(render(), /Chưa đọc được danh mục/);
   assert.match(html, /Yêu cầu quét lại/);
   currentQuery = { ...currentQuery, data: { ...report, status: 'Processing' } };
   html = render();

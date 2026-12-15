@@ -44,7 +44,7 @@ interface SimilarityReportPanelProps {
   embeddedInModal?: boolean;
 }
 
-type FindingFilterKey = 'ALL' | 'ReviewRequired' | 'Uncited' | 'Suspected' | 'Cited';
+type FindingFilterKey = 'ALL' | 'ReviewRequired' | 'Uncited' | 'Suspected' | 'Cited' | 'Uncertain';
 type FindingSortKey = 'score' | 'page';
 
 const pendingStatuses = new Set([
@@ -69,6 +69,16 @@ const citationDisplay: Record<
     label: 'Thiếu trích dẫn',
     tone: 'error',
     cardTint: 'border-tone-danger-border bg-tone-danger-bg',
+  },
+  Uncertain: {
+    label: 'Cần đối chiếu',
+    tone: 'warning',
+    cardTint: 'border-line/80 bg-surface-card',
+  },
+  Unexamined: {
+    label: 'Chưa phân tích',
+    tone: 'neutral',
+    cardTint: 'border-line/80 bg-surface-card',
   },
   SuspectedMisattribution: {
     label: 'Nghi ngờ sai nguồn',
@@ -572,6 +582,7 @@ function AuthorizedReportView({ report }: { report: SimilarityReport }) {
   const [sortBy, setSortBy] = useState<FindingSortKey>('score');
 
   const summary = report.summary;
+  const bibliography = summary?.bibliography;
   const coveragePercent = summary ? normalizeSimilarityPercent(summary.similarityCoverage) : 0;
   const coverageBarTone =
     coveragePercent >= 30
@@ -595,18 +606,21 @@ function AuthorizedReportView({ report }: { report: SimilarityReport }) {
     let uncited = 0;
     let suspected = 0;
     let cited = 0;
+    let uncertain = 0;
     for (const f of report.findings) {
       if (f.reviewRequired) reviewRequired++;
       if (f.citationStatus === 'Uncited') uncited++;
       else if (f.citationStatus === 'SuspectedMisattribution' || f.potentialMisattribution)
         suspected++;
       else if (f.citationStatus === 'Cited') cited++;
+      else if (f.citationStatus === 'Uncertain') uncertain++;
     }
     return {
       total: report.findings.length,
       reviewRequired,
       uncited,
       suspected,
+      uncertain,
       cited,
     };
   }, [report.findings]);
@@ -623,6 +637,7 @@ function AuthorizedReportView({ report }: { report: SimilarityReport }) {
       ) {
         return false;
       }
+      if (findingFilter === 'Uncertain' && f.citationStatus !== 'Uncertain') return false;
       if (findingFilter === 'Cited' && f.citationStatus !== 'Cited') return false;
       if (!trimmed) return true;
       return [
@@ -654,6 +669,7 @@ function AuthorizedReportView({ report }: { report: SimilarityReport }) {
     { key: 'Uncited', label: 'Thiếu trích dẫn', count: counts.uncited },
     { key: 'Suspected', label: 'Nghi sai nguồn', count: counts.suspected },
     { key: 'Cited', label: 'Có trích dẫn', count: counts.cited },
+    { key: 'Uncertain', label: 'Cần đối chiếu', count: counts.uncertain },
   ];
 
   return (
@@ -709,6 +725,11 @@ function AuthorizedReportView({ report }: { report: SimilarityReport }) {
                   {summary.uncitedFindings} thiếu trích dẫn
                 </span>
               )}
+              {!!summary.uncertainFindings && (
+                <span className="rounded-md bg-tone-warning-bg px-2 py-0.5 text-xs font-medium text-tone-warning-strong tabular-nums">
+                  {summary.uncertainFindings} cần đối chiếu
+                </span>
+              )}
               {(summary.suspectedFindings ?? 0) > 0 && (
                 <span className="inline-flex items-center rounded-md border border-tone-warning-border bg-tone-warning-bg px-2 py-0.5 text-[11px] font-semibold text-tone-warning-strong tabular-nums">
                   {summary.suspectedFindings} nghi sai nguồn
@@ -720,6 +741,31 @@ function AuthorizedReportView({ report }: { report: SimilarityReport }) {
             </div>
           </div>
         </div>
+      )}
+
+      {bibliography && (
+        <section aria-label="Tài liệu tham khảo" className="rounded-xl border border-line/80 bg-surface-card px-4 py-3">
+          <h4 className="text-sm font-semibold text-ink-secondary">Tài liệu tham khảo</h4>
+          {bibliography.entries > 0 ? (
+            <dl className="mt-3 grid grid-cols-2 gap-4 lg:grid-cols-4">
+              {[
+                ['Mục nhận diện được', bibliography.entries],
+                ['Trích dẫn chưa tìm thấy mục', bibliography.unresolvedCount],
+                ['Mục chưa thấy trích dẫn', bibliography.unusedCount],
+                ['Mục có dấu hiệu trùng', bibliography.duplicateCount],
+              ].map(([label, value]) => (
+                <div key={label} className="flex flex-col-reverse justify-end gap-1">
+                  <dt className="text-xs text-ink-muted">{label}</dt>
+                  <dd className="text-lg font-semibold tabular-nums text-ink-body">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="mt-2 text-sm text-ink-muted">
+              Chưa đọc được danh mục. Hãy kiểm tra phần tài liệu tham khảo trong bản nộp.
+            </p>
+          )}
+        </section>
       )}
 
       {report.findings.length > 0 && (
@@ -754,7 +800,7 @@ function AuthorizedReportView({ report }: { report: SimilarityReport }) {
                       onClick={() => setFindingFilter(chip.key)}
                       aria-pressed={isActive}
                       className={cn(
-                        'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer select-none',
+                        'inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer select-none',
                         isActive
                           ? 'border-primary/40 bg-primary/8 text-primary dark:bg-primary/15'
                           : 'border-line-input/80 bg-surface-muted/70 text-ink-body hover:bg-surface-muted',

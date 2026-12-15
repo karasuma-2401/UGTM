@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from app.config import settings
 from app.db import connect
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -95,6 +96,8 @@ def _build_filter_clause(
 ) -> tuple[str, list[object]]:
     extra_filters: list[str] = []
     extra_params: list[object] = []
+    if settings.inference_mode == "remote":
+        extra_filters.append("AND s.processing_permission = 'all'")
     if exclude_source_keys:
         extra_filters.append("AND NOT (s.source_key = ANY(%s))")
         extra_params.append(list(exclude_source_keys))
@@ -162,6 +165,7 @@ def retrieve(
                s.source_key,
                s.version AS source_version,
                s.filename AS source_filename,
+               s.title_hash,
                s.document_family,
                c.page_number AS source_page,
                c.start_offset AS source_start,
@@ -211,6 +215,7 @@ def retrieve(
                 "source_key": row["source_key"],
                 "source_version": int(row["source_version"]),
                 "source_filename": row["source_filename"],
+                "_title_hash": row.get("title_hash"),
                 "document_family": row.get("document_family"),
                 "source_page": row["source_page"],
                 "source_start": int(row["source_start"]),
@@ -310,6 +315,7 @@ def retrieve_batch(
                s.source_key,
                s.version AS source_version,
                s.filename AS source_filename,
+               s.title_hash,
                s.document_family,
                c.page_number AS source_page,
                c.start_offset AS source_start,
@@ -363,6 +369,7 @@ def retrieve_batch(
                         "source_key": row["source_key"],
                         "source_version": int(row["source_version"]),
                         "source_filename": row["source_filename"],
+                        "_title_hash": row.get("title_hash"),
                         "document_family": row.get("document_family"),
                         "source_page": row["source_page"],
                         "source_start": int(row["source_start"]),

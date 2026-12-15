@@ -7,6 +7,13 @@ export interface SimilaritySummary {
   citedFindings: number;
   uncitedFindings: number;
   suspectedFindings: number | null;
+  uncertainFindings?: number | null;
+  bibliography?: {
+    entries: number;
+    unresolvedCount: number;
+    unusedCount: number;
+    duplicateCount: number;
+  } | null;
 }
 
 export interface SimilarityFinding {

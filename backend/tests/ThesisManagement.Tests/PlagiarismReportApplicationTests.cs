@@ -27,6 +27,28 @@ public sealed class PlagiarismReportApplicationTests
     private static readonly Guid AdvisorId = Guid.NewGuid();
     private static readonly Guid CouncilMemberId = Guid.NewGuid();
 
+    [Theory]
+    [InlineData("present", "Cited")]
+    [InlineData("absent", "Uncited")]
+    [InlineData("uncertain", "Uncertain")]
+    [InlineData("unexamined", "Unexamined")]
+    [InlineData("Cited", "Cited")]
+    public void ParsesCitationEvidence(string raw, string expected)
+    {
+        var report = JsonSerializer.SerializeToElement(new
+        {
+            summary = new { uncertain_findings = 1 },
+            bibliography_audit = new { entries = 4, unresolved_count = 2, unused_positions = new[] { 2 }, duplicate_positions = new[] { 1, 3 } },
+            findings = new[] { new { citation_status = raw, citation_context = new { attribution_details = "Review" } } }
+        });
+        var parsed = PlagiarismReportParser.Parse(report);
+        Assert.Equal(1, parsed.Summary?.UncertainFindings);
+        Assert.Equal(new BibliographySummaryDto(4, 2, 1, 2), parsed.Summary?.Bibliography);
+        var finding = Assert.Single(parsed.Findings);
+        Assert.Equal(expected, finding.CitationStatus);
+        Assert.Equal("Review", finding.CitationExplanation);
+    }
+
     private const string SampleReportJson = """
     {
       "schema_version": "v3",
