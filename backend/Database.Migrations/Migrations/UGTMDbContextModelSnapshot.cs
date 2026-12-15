@@ -3155,6 +3155,10 @@ namespace UGTM.Database.Migrations.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("raw_report_json");
 
+                    b.Property<string>("ReviewHistoryJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("review_history_json");
+
                     b.Property<int?>("ScannedCharacters")
                         .HasColumnType("integer")
                         .HasColumnName("scanned_characters");

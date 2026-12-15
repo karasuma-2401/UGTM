@@ -24,6 +24,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { StatusBadge, type StatusTone } from '@/components/ui/status-badge';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/shared/auth';
+import { Evidence, ReviewControls, ReviewOverview } from './SimilarityReview';
 import { similarityApi } from '../services/similarityApi';
 import type {
   SimilarityFinding,
@@ -497,7 +498,7 @@ export function SimilarityReportPanel({
           </div>
         </div>
       ) : (
-        <AuthorizedReportView report={report} />
+        <AuthorizedReportView key={`${report.scanId}-${report.completedAt}`} report={report} />
       )}
     </div>
   );
@@ -579,6 +580,7 @@ export function SimilarityReportPanel({
 function AuthorizedReportView({ report }: { report: SimilarityReport }) {
   const [findingFilter, setFindingFilter] = useState<FindingFilterKey>('ALL');
   const [findingKeyword, setFindingKeyword] = useState('');
+  const [scope, setScope] = useState<{ label: string; chapter: boolean } | null>(null);
   const [sortBy, setSortBy] = useState<FindingSortKey>('score');
 
   const summary = report.summary;
@@ -639,12 +641,14 @@ function AuthorizedReportView({ report }: { report: SimilarityReport }) {
       }
       if (findingFilter === 'Uncertain' && f.citationStatus !== 'Uncertain') return false;
       if (findingFilter === 'Cited' && f.citationStatus !== 'Cited') return false;
+      if (scope && (scope.chapter ? f.chapter : (f.sourceFilename ?? f.sourceKey ?? 'Nguồn chưa rõ')) !== scope.label) return false;
       if (!trimmed) return true;
       return [
         f.submissionText,
         f.sourceText,
         f.sourceFilename ?? '',
         f.sourceKey ?? '',
+        f.chapter ?? '',
         f.citationExplanation ?? '',
       ]
         .join(' ')
@@ -661,7 +665,7 @@ function AuthorizedReportView({ report }: { report: SimilarityReport }) {
       }
       return (b.rerankerScore ?? 0) - (a.rerankerScore ?? 0);
     });
-  }, [report.findings, findingFilter, findingKeyword, sortBy]);
+  }, [report.findings, findingFilter, findingKeyword, sortBy, scope]);
 
   const filterChips: { key: FindingFilterKey; label: string; count: number }[] = [
     { key: 'ALL', label: 'Tất cả', count: counts.total },
@@ -742,6 +746,17 @@ function AuthorizedReportView({ report }: { report: SimilarityReport }) {
           </div>
         </div>
       )}
+
+      <ReviewOverview report={report} select={(label, chapter) => {
+        setFindingFilter('ALL');
+        setFindingKeyword('');
+        setScope({ label, chapter });
+        setSortBy('page');
+      }} />
+
+      {scope && <button type="button" onClick={() => setScope(null)} className="text-sm text-primary underline break-all">
+        Bỏ lọc · {scope.label}
+      </button>}
 
       {bibliography && (
         <section aria-label="Tài liệu tham khảo" className="rounded-xl border border-line/80 bg-surface-card px-4 py-3">
@@ -855,6 +870,7 @@ function AuthorizedReportView({ report }: { report: SimilarityReport }) {
                 size="sm"
                 onClick={() => {
                   setFindingFilter('ALL');
+                  setScope(null);
                   setFindingKeyword('');
                 }}
               >
@@ -865,7 +881,8 @@ function AuthorizedReportView({ report }: { report: SimilarityReport }) {
             <div className="space-y-3">
               {visibleFindings.map((finding, idx) => (
                 <FindingCard
-                  key={finding.passageGroupId ?? `${finding.submissionChunkNo ?? idx}-${idx}`}
+                  key={`${report.scanId}-${report.completedAt}-${finding.findingIndex ?? idx}`}
+                  report={report}
                   finding={finding}
                 />
               ))}
@@ -890,7 +907,7 @@ function AuthorizedReportView({ report }: { report: SimilarityReport }) {
   );
 }
 
-function FindingCard({ finding }: { finding: SimilarityFinding }) {
+function FindingCard({ finding, report }: { finding: SimilarityFinding; report: SimilarityReport }) {
   const citationMeta = finding.citationStatus
     ? (citationDisplay[finding.citationStatus] ?? {
         label: finding.citationStatus,
@@ -907,6 +924,7 @@ function FindingCard({ finding }: { finding: SimilarityFinding }) {
     <article className="rounded-xl border border-line/80 bg-surface-card p-4 space-y-3 text-sm shadow-2xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
+          {finding.findingIndex != null && <span className="text-xs text-ink-muted">Đối chiếu {finding.findingIndex + 1}{finding.chapter && ' · ' + finding.chapter}</span>}
           <StatusBadge tone={citationMeta.tone}>{citationMeta.label}</StatusBadge>
           {finding.rerankerScore != null && (
             <span className="inline-flex items-center rounded-md border border-line-input/80 bg-surface-muted px-2 py-0.5 text-xs font-medium text-ink-secondary tabular-nums">
@@ -942,14 +960,14 @@ function FindingCard({ finding }: { finding: SimilarityFinding }) {
             <span className="tabular-nums font-medium">
               {[
                 finding.submissionPage ? `Trang ${finding.submissionPage}` : null,
-                finding.submissionChunkNo != null ? `Đoạn #${finding.submissionChunkNo}` : null,
+                finding.submissionChunkNo != null ? `Phân đoạn ${finding.submissionChunkNo + 1}` : null,
               ]
                 .filter(Boolean)
                 .join(' · ') || 'Toàn văn'}
             </span>
           </div>
           <p className="text-xs text-ink-heading leading-relaxed whitespace-pre-wrap">
-            {finding.submissionText}
+            <Evidence finding={finding} side="submission" />
           </p>
         </div>
 
@@ -965,7 +983,7 @@ function FindingCard({ finding }: { finding: SimilarityFinding }) {
             )}
           </div>
           <p className="text-xs text-ink-heading leading-relaxed whitespace-pre-wrap">
-            {finding.sourceText}
+            <Evidence finding={finding} side="source" />
           </p>
         </div>
       </div>
@@ -976,6 +994,7 @@ function FindingCard({ finding }: { finding: SimilarityFinding }) {
           <p>{finding.citationExplanation}</p>
         </div>
       )}
+      <ReviewControls report={report} finding={finding} />
     </article>
   );
 }

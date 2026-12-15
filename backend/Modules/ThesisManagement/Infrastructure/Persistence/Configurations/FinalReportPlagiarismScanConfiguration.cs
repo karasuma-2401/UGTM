@@ -78,6 +78,8 @@ public class FinalReportPlagiarismScanConfiguration : IEntityTypeConfiguration<F
         builder.Property(x => x.SuspectedFindingsCount)
             .IsRequired(false);
 
+        builder.Property(x => x.ReviewHistoryJson).HasColumnType("jsonb");
+
         builder.Property(x => x.RawReportJson)
             .HasColumnType("jsonb")
             .IsRequired(false);

@@ -129,6 +129,13 @@ public static class PlagiarismScanEndpoints
             .Produces(StatusCodes.Status401Unauthorized)
             .Produces<ApiResponse<object>>(StatusCodes.Status403Forbidden);
 
+        endpoints.MapPost("/api/thesis/final-reports/{finalReportId:guid}/similarity-report/reviews",
+            async (Guid finalReportId, ReviewSimilarityCommand command, [FromServices] ReviewSimilarityHandler handler,
+                CancellationToken ct) => (await handler.HandleAsync(finalReportId, command, ct)).ToHttpResult())
+            .WithTags("ThesisManagement.Plagiarism")
+            .RequireAuthorization()
+            .WithSummary("Giảng viên hướng dẫn lưu nhận xét cho một đoạn đối chiếu");
+
         return endpoints;
     }
 

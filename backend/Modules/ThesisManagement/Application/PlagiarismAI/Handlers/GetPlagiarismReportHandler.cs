@@ -1,4 +1,6 @@
 using System.Text.Json;
+using UGTM.Modules.Identity.Contracts.Users;
+using UGTM.Modules.TopicCatalog.Contracts.Topics;
 using UGTM.BuildingBlocks.Domain;
 using UGTM.Modules.Identity.Contracts.Authorization;
 using UGTM.Modules.ThesisManagement.Application.Common;
@@ -29,7 +31,10 @@ public sealed class GetPlagiarismReportHandler(
     ITopicAdvisorAssignmentContract advisorAssignmentContract,
     ICouncilReportAccess councilReportAccess,
     ExecutePlagiarismScanHandler? executeScanHandler = null,
-    IReviewerAssignmentWorkflowContract? reviewerAssignments = null)
+    IReviewerAssignmentWorkflowContract? reviewerAssignments = null,
+    ITopicSummaryReader? topics = null,
+    IStudentInfoReader? students = null,
+    IAdvisorNameReader? advisors = null)
 {
     public async Task<Result<PlagiarismReportResultDto>> HandleAsync(
         GetPlagiarismReportQuery query,
@@ -146,6 +151,7 @@ public sealed class GetPlagiarismReportHandler(
         PlagiarismSummaryDto? summary = null;
         var findings = new List<PlagiarismFindingDto>();
         string? disclaimer = null;
+        var chapters = new Dictionary<string, int>();
 
         if (scan.Status == PlagiarismScanStatus.Completed && !string.IsNullOrWhiteSpace(scan.RawReportJson))
         {
@@ -156,6 +162,11 @@ public sealed class GetPlagiarismReportHandler(
                 summary = parsed.Summary;
                 findings = parsed.Findings;
                 disclaimer = parsed.Disclaimer;
+                if (doc.RootElement.TryGetProperty("chapter_characters", out var sections)
+                    && sections.ValueKind == JsonValueKind.Object)
+                    foreach (var entry in sections.EnumerateObject())
+                        if (entry.Value.ValueKind == JsonValueKind.Number && entry.Value.TryGetInt32(out var length))
+                            chapters[entry.Name] = length;
             }
             catch
             {
@@ -187,6 +198,22 @@ public sealed class GetPlagiarismReportHandler(
                 scan.SuspectedFindingsCount);
         }
 
+        var history = ReviewSimilarityHandler.History(scan);
+        var current = history.Where(e => e.JobId == scan.JobId && e.CompletedAt == scan.CompletedAt).ToList();
+        var resolved = current.GroupBy(e => e.FindingIndex)
+            .Where(g => g.Last().Decision is "Valid" or "Exclude").Select(g => g.Key).ToHashSet();
+        foreach (var index in resolved.Where(i => i >= 0 && i < findings.Count))
+            findings[index] = findings[index] with { ReviewRequired = false };
+        var memberIds = group.Members.Where(m => m.ConfirmationStatus == MemberConfirmationStatus.Confirmed)
+            .Select(m => m.StudentId).Distinct().ToList();
+        var names = students is null || memberIds.Count == 0 ? [] :
+            (await students.GetStudentsByIdsAsync(memberIds, cancellationToken)).Values
+            .Select(s => $"{s.FullName} {s.UserCode}".Trim()).ToList();
+        var title = topics is null ? null :
+            (await topics.GetByIdsAsync([group.TopicId], cancellationToken)).GetValueOrDefault(group.TopicId)?.TitleVi;
+        var advisor = advisors is null || assignment is null ? null :
+            (await advisors.GetNamesByIdsAsync([assignment.AdvisorId], cancellationToken)).GetValueOrDefault(assignment.AdvisorId);
+
         var fullReport = new PlagiarismReportResponseDto(
             scan.Id,
             report.Id,
@@ -199,7 +226,12 @@ public sealed class GetPlagiarismReportHandler(
             summary,
             findings,
             disclaimer ?? "Bằng chứng tương đồng phục vụ tham chiếu thẩm định chuyên môn. Hệ thống không tự động đưa ra phán quyết vi phạm liêm chính học thuật.",
-            CanRescan: (isAssignedAdvisor || isAdmin) && RetryPlagiarismScanHandler.CanRetry(scan));
+            CanRescan: (isAssignedAdvisor || isAdmin) && RetryPlagiarismScanHandler.CanRetry(scan),
+            CanReview: isAssignedAdvisor && currentUser.IsAuthenticated && scan.Status == PlagiarismScanStatus.Completed
+                && scan.CompletedAt.HasValue && findings.Count > 0,
+            SubmissionFileId: scan.SubmissionFileId, FileName: scan.SubmissionFile?.FileName,
+            GroupId: group.Id, TopicTitle: title, AdvisorName: advisor, Students: names, Reviews: history,
+            ReviewSummary: ReviewSimilarityHandler.Calculate(findings, summary?.ScannedCharacters ?? 0, current, chapters));
 
         return Result.Success(new PlagiarismReportResultDto(false, null, fullReport));
     }

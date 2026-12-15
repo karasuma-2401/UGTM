@@ -164,7 +164,9 @@ def parse_job(job):
                 pages = extract_pages(temp_path)
                 chunks, stats = prepare_document_chunks(pages)
                 if job.get("job_type") == "scan":
+                    from app.review import locate_chunks
                     job["_bibliography"] = Bibliography(pages)
+                    job["_review_locations"] = locate_chunks(pages, chunks)
                 else:
                     job["_title_hash"] = title_hash(extract_document_metadata(temp_path, pages[:2])["title"])
             except ValueError:
@@ -803,6 +805,8 @@ def scan_document(job_id: str):
                 detector_mode=detector_mode,
                 execution_telemetry=timer.to_telemetry_dict(),
             )
+            from app.review import annotate_report
+            annotate_report(report, job.pop("_review_locations", {}))
             report["bibliography_audit"] = bibliography.audit
         with connect() as con:
             res = con.execute(

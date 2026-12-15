@@ -1,6 +1,11 @@
 import { httpClient } from '@/shared/api';
 import type { ApiResponse } from '@/shared/api/types';
-import type { AssignedCouncilReport, SimilarityResult } from '../types/similarity.types';
+import type {
+  AssignedCouncilReport,
+  SimilarityResult,
+  SimilarityReport,
+  ReviewEvent,
+} from '../types/similarity.types';
 
 function unwrap<T>(response: ApiResponse<T>): T {
   if (!response.success) throw new Error(response.error.message || 'Thao tác không thành công.');
@@ -8,6 +13,27 @@ function unwrap<T>(response: ApiResponse<T>): T {
 }
 
 export const similarityApi = {
+  async review(
+    report: SimilarityReport,
+    findingIndex: number,
+    decision: ReviewEvent['decision'],
+    note: string,
+  ) {
+    const response = await httpClient.post<ApiResponse<ReviewEvent>>(
+      `/api/thesis/final-reports/${encodeURIComponent(report.finalReportId)}/similarity-report/reviews`,
+      {
+        scanId: report.scanId,
+        versionNo: report.versionNo,
+        jobId: report.jobId,
+        completedAt: report.completedAt,
+        findingIndex,
+        revision: report.reviews?.length ?? 0,
+        decision,
+        note,
+      },
+    );
+    return unwrap(response.data);
+  },
   async getReport(
     reportId: string,
     versionNo?: number,

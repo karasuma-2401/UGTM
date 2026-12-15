@@ -16,7 +16,27 @@ export interface SimilaritySummary {
   } | null;
 }
 
+export interface ReviewEvent {
+  jobId: string | null;
+  completedAt: string;
+  findingIndex: number;
+  decision: 'Valid' | 'Review' | 'Exclude' | 'Reset';
+  note: string;
+  reviewerId: string;
+  reviewedAt: string;
+}
+
+export interface CoverageRow {
+  label: string;
+  matched: number;
+  scanned: number;
+  page: number | null;
+}
+
 export interface SimilarityFinding {
+  findingIndex?: number;
+  chapter?: string | null;
+  spans?: { submission: string; source: string; kind: string }[] | null;
   passageGroupId: string | null;
   submissionChunkNo: number | null;
   submissionPage: number | null;
@@ -57,6 +77,20 @@ export interface SimilarityReport extends SimilarityBase {
   findings: SimilarityFinding[];
   disclaimer: string | null;
   canRescan: boolean;
+  jobId?: string | null;
+  submissionFileId?: string;
+  fileName?: string;
+  groupId?: string;
+  topicTitle?: string;
+  advisorName?: string;
+  students?: string[];
+  canReview?: boolean;
+  reviews?: ReviewEvent[];
+  reviewSummary?: {
+    adjustedCoverage: number | null;
+    sources: CoverageRow[];
+    chapters: CoverageRow[];
+  };
 }
 
 export type SimilarityResult = SimilarityReceipt | SimilarityReport;
