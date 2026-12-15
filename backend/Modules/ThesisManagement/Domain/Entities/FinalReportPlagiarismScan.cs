@@ -53,6 +53,15 @@ public sealed class FinalReportPlagiarismScan
     public int? CitedFindingsCount { get; private set; }
     public int? UncitedFindingsCount { get; private set; }
     public int? SuspectedFindingsCount { get; private set; }
+    public string? ReviewHistoryJson { get; private set; }
+
+    public void RecordReview(string history)
+    {
+        if (Status != PlagiarismScanStatus.Completed || string.IsNullOrWhiteSpace(history))
+            throw new InvalidOperationException("A review requires a completed scan.");
+        ReviewHistoryJson = history;
+    }
+
     public string? RawReportJson { get; private set; }
     public string? ErrorCode { get; private set; }
     public string? ErrorMessage { get; private set; }

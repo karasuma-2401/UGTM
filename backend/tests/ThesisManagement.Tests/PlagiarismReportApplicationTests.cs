@@ -217,6 +217,35 @@ public sealed class PlagiarismReportApplicationTests
     }
 
     [Fact]
+    public async Task Review_Requires_Advisor_And_Current_Revision()
+    {
+        var (report, scan) = CreateCompletedReportWithScan();
+        var command = new ReviewSimilarityCommand(scan.Id, 1, scan.JobId, scan.CompletedAt!.Value, 0, 0, "Exclude", "Nguồn hợp lệ");
+        var user = AdvisorUser(AdvisorId);
+        var get = CreateGetReportHandler(report, scan, user);
+        var repository = new FakeScanRepository(scan);
+        var handler = new ReviewSimilarityHandler(get, repository, user, new FakeThesisUnitOfWork());
+        var student = StudentUser(StudentId);
+        var denied = new ReviewSimilarityHandler(CreateGetReportHandler(report, scan, student),
+            repository, student, new FakeThesisUnitOfWork());
+        Assert.True((await denied.HandleAsync(report.Id, command, default)).IsFailure);
+        Assert.True((await handler.HandleAsync(report.Id, command with { Note = "" }, default)).IsFailure);
+        Assert.True((await handler.HandleAsync(report.Id, command with { JobId = Guid.NewGuid() }, default)).IsFailure);
+        Assert.True((await handler.HandleAsync(report.Id, command, default)).IsSuccess);
+        Assert.True((await handler.HandleAsync(report.Id, command, default)).IsFailure);
+        var updated = (await get.HandleAsync(new(report.Id))).Value.FullReport!;
+        Assert.Single(updated.Reviews!);
+        Assert.False(updated.Findings.Single().ReviewRequired);
+        Assert.Equal(0d, updated.ReviewSummary!.AdjustedCoverage);
+        var original = updated.Findings.Single();
+        var other = original with { FindingIndex = 1, SubmissionStart = 200, SubmissionEnd = 500 };
+        var stats = ReviewSimilarityHandler.Calculate([original, other], 15000, updated.Reviews!, []);
+        Assert.Equal(300d / 15000, stats.AdjustedCoverage);
+        Assert.True((await handler.HandleAsync(report.Id, command with { Decision = "Reset", Revision = 1 }, default)).IsSuccess);
+        Assert.Equal(2, (await get.HandleAsync(new(report.Id))).Value.FullReport!.Reviews!.Count);
+    }
+
+    [Fact]
     public async Task Advisor_Accesses_Full_Report_With_Findings()
     {
         var (report, scan) = CreateCompletedReportWithScan();

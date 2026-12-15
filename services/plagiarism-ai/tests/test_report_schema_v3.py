@@ -39,6 +39,26 @@ def test_report_v3_fixture_validates_against_pydantic():
     assert len(validated.findings) == 2
 
 
+def test_review_coordinates_separate_pages_and_merge_overlapping_windows():
+    from app.documents import TextPage, DocumentBlock, Chunk
+    from app.review import locate_chunks, annotate_report
+
+    pages = [TextPage(i, "x" * 100, blocks=[
+        DocumentBlock(i, "paragraph", i, None, "", f"Chương {i}. Giới thiệu")
+    ]) for i in (1, 2)]
+    chunks = [Chunk(n, page, start, end, "x" * (end - start), start_block_index=page)
+              for n, page, start, end in [(0, 1, 0, 60), (1, 1, 40, 100), (2, 2, 0, 100)]]
+    report = {"summary": {}, "findings": [{"submission_chunk_no": n} for n in (0, 1, 2, 2)]}
+    annotate_report(report, locate_chunks(pages, chunks))
+    assert report["summary"]["scanned_characters"] == report["summary"]["matched_characters"] == 200
+    assert report["chapter_characters"] == {"Chương 1": 100, "Chương 2": 100}
+    assert report["findings"][2]["review_start"] == 101
+    from app.review import language_hint
+    assert language_hint("This is a short description of the evaluation method.") == "en"
+    assert language_hint("Đây là một mô tả ngắn về phương pháp đánh giá.") == "vi"
+    assert language_hint("AI system") is None
+
+
 def test_compute_similarity_coverage_interval_merging():
     """Verify interval union calculation correctly merges overlapping chunks."""
     # Empty case
