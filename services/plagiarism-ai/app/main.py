@@ -16,7 +16,7 @@ from app.config import settings
 from app.db import cancel_job, connect, get_job, reclaim_stale_jobs
 from app.reconciler import safe_enqueue_job
 from app.storage import get_storage
-from app.tasks import index_source, scan_document
+from app.capacity import exceeds_budget, storage_snapshot
 
 logger = logging.getLogger(__name__)
 
@@ -179,6 +179,9 @@ def insert_job(
             ),
         ).fetchone()
         if created:
+            # Roll back only a new upload; idempotent lookups must still work at capacity.
+            if job_type == "index" and exceeds_budget(storage_snapshot(con)):
+                raise HTTPException(status_code=507, detail="DATABASE_CAPACITY_LIMIT")
             return job_id, True
 
         existing = con.execute(
@@ -195,6 +198,12 @@ def insert_job(
                 detail="Version already exists with different content",
             )
         return str(existing["id"]), False
+
+
+@app.get("/api/v1/operations/storage", dependencies=[Depends(require_key)])
+def database_storage():
+    with connect() as con:
+        return storage_snapshot(con, details=True)
 
 
 @app.get("/healthz")
@@ -528,7 +537,7 @@ async def demo_quick_scan():
         sha,
     )
     if created:
-        scan_document.delay(job_id)
+        safe_enqueue_job(job_id, "scan")
     return {
         "job_id": job_id,
         "status": "queued",
@@ -540,6 +549,9 @@ async def demo_quick_scan():
 @app.post("/api/v1/demo/quick-index", status_code=202, dependencies=[Depends(require_key)])
 async def demo_quick_index():
     """Nạp nhanh bài mẫu nguồn source_doc.docx vào kho luận văn để thử nghiệm."""
+    with connect() as con:
+        if exceeds_budget(storage_snapshot(con)):
+            raise HTTPException(status_code=507, detail="DATABASE_CAPACITY_LIMIT")
     sample_path = STATIC_DIR / "samples" / "source_doc.docx"
     if not sample_path.exists():
         raise HTTPException(status_code=404, detail="Sample source_doc.docx not found")
@@ -571,7 +583,7 @@ async def demo_quick_index():
         sha,
     )
     if created:
-        index_source.delay(job_id)
+        safe_enqueue_job(job_id, "index")
     return {
         "job_id": job_id,
         "status": "queued",

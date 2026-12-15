@@ -173,6 +173,115 @@ def test_reconciler_rescues_orphaned_queued_jobs(db_conn):
         _delete_job(j2, con=db_conn)
 
 
+def test_enqueued_backlog_is_not_republished(db_conn):
+    old = datetime.now(timezone.utc) - timedelta(hours=1)
+    jid = _create_raw_job(job_type="index", enqueued_at=old, con=db_conn)
+    try:
+        db_conn.execute("UPDATE integrity.jobs SET created_at=%s WHERE id=%s", (old, jid))
+        with patch("app.tasks.index_source.apply_async") as dispatch:
+            assert not safe_enqueue_job(jid, "index", con=db_conn)
+            reconcile_pending_jobs(queued_timeout_seconds=0, con=db_conn)
+            dispatch.assert_not_called()
+    finally:
+        _delete_job(jid, con=db_conn)
+
+
+def test_capacity_blocks_new_index_but_not_existing_lookup(db_conn, monkeypatch):
+    from fastapi import HTTPException
+    from app.main import insert_job
+
+    monkeypatch.setattr(settings, "database_limit_mib", 1)
+    jid = _create_raw_job(job_type="index", con=db_conn)
+    job = get_job(jid)
+    try:
+        def submit(key):
+            return insert_job("index", job["corpus_id"], key, 1, "test.pdf", "test.pdf", "0" * 64)
+
+        assert submit(job["document_key"]) == (jid, False)
+        new_key = f"capacity-{jid}"
+        with pytest.raises(HTTPException) as exc:
+            submit(new_key)
+        assert exc.value.status_code == 507
+        assert db_conn.execute("SELECT 1 FROM integrity.jobs WHERE document_key=%s", (new_key,)).fetchone() is None
+    finally:
+        _delete_job(jid, con=db_conn)
+
+
+def test_index_repair_requires_verified_chunk_count_and_explicit_apply(db_conn):
+    from scripts.production_ops import repair_index_status
+
+    corpus = f"repair-{uuid.uuid4()}"
+    jid = _create_raw_job(status="failed", job_type="index", corpus_id=corpus, con=db_conn)
+    key = get_job(jid)["document_key"]
+    try:
+        db_conn.execute(
+            "UPDATE integrity.jobs SET error_code='INDEX_ERROR',report=%s WHERE id=%s",
+            (Jsonb({"source_id": key, "indexed_chunks": 1, "is_active": True}), jid),
+        )
+        source = db_conn.execute(
+            """INSERT INTO integrity.sources
+               (corpus_id,source_key,version,filename,file_sha256,is_active,indexed_at)
+               VALUES (%s,%s,1,'test.pdf',repeat('0',64),true,now()) RETURNING id""",
+            (corpus, key),
+        ).fetchone()
+        assert repair_index_status(corpus, apply=True)["repaired"] == 0
+        db_conn.execute(
+            """INSERT INTO integrity.chunks (source_id,chunk_no,start_offset,end_offset,content,embedding)
+               VALUES (%s,0,0,1,'x',%s)""", (source["id"], str([1] * 1024)),
+        )
+        assert repair_index_status(corpus) == {"verified": 1, "repaired": 0}
+        assert get_job(jid)["status"] == "failed"
+        assert repair_index_status(corpus, apply=True)["repaired"] == 1
+        assert get_job(jid)["status"] == "completed"
+        assert repair_index_status(corpus, apply=True)["repaired"] == 0
+    finally:
+        db_conn.execute("DELETE FROM integrity.sources WHERE corpus_id=%s", (corpus,))
+        _delete_job(jid, con=db_conn)
+
+
+def test_concurrent_claim_and_terminal_redelivery(db_conn):
+    from concurrent.futures import ThreadPoolExecutor
+    from app.db import transition_job_status, set_status
+
+    jid = _create_raw_job(job_type="index", con=db_conn)
+    try:
+        def claim(_):
+            return transition_job_status(jid, "processing", from_status="queued", attempt=1)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            assert sorted(pool.map(claim, range(2))) == [False, True]
+        with patch("app.tasks.parse_job") as parse:
+            index_source(jid)
+            assert transition_job_status(jid, "completed", from_status="processing")
+            index_source(jid)
+            set_status(jid, "failed", "INDEX_ERROR", attempt=1)
+            parse.assert_not_called()
+        assert get_job(jid)["status"] == "completed"
+    finally:
+        _delete_job(jid, con=db_conn)
+
+
+def test_scheduled_retry_not_republished_and_stale_attempt_cannot_fail_it(db_conn):
+    from app.db import schedule_waiting_for_compute, set_status, transition_job_status
+
+    jid = _create_raw_job(status="processing", job_type="index", con=db_conn)
+    try:
+        scheduled = schedule_waiting_for_compute(jid, expected_attempt=1, con=db_conn)
+        assert scheduled["attempt"] == 2
+        assert not transition_job_status(jid, "processing", attempt=2, con=db_conn)
+        with patch("app.tasks.index_source.apply_async") as dispatch:
+            assert safe_enqueue_job(jid, "index", con=db_conn, countdown=10)
+            db_conn.execute("UPDATE integrity.jobs SET retry_after=now() WHERE id=%s", (jid,))
+            reconcile_pending_jobs(queued_timeout_seconds=0, con=db_conn)
+            dispatch.assert_called_once_with(args=[jid], countdown=10)
+        assert transition_job_status(jid, "processing", attempt=2, con=db_conn)
+        set_status(jid, "failed", "INDEX_ERROR", attempt=1)
+        assert schedule_waiting_for_compute(jid, expected_attempt=1, con=db_conn)["action"] == "skipped"
+        assert get_job(jid)["status"] == "processing"
+    finally:
+        _delete_job(jid, con=db_conn)
+
+
 def test_reconciler_rescues_overdue_waiting_jobs(db_conn):
     """Verify reconciler re-dispatches waiting_for_compute jobs whose retry_after has elapsed."""
     past_time = datetime.now(timezone.utc) - timedelta(seconds=10)
@@ -254,7 +363,7 @@ def test_single_active_source_constraint_in_db(db_conn):
             """
             INSERT INTO integrity.sources
               (corpus_id, source_key, version, filename, file_sha256, is_active)
-            VALUES (%s, %s, 1, 'v1.pdf', '0'*64, TRUE)
+            VALUES (%s, %s, 1, 'v1.pdf', repeat('0',64), TRUE)
             RETURNING id
             """,
             (corpus, skey),
@@ -267,7 +376,7 @@ def test_single_active_source_constraint_in_db(db_conn):
                 """
                 INSERT INTO integrity.sources
                   (corpus_id, source_key, version, filename, file_sha256, is_active)
-                VALUES (%s, %s, 2, 'v2.pdf', '1'*64, FALSE)
+                VALUES (%s, %s, 2, 'v2.pdf', repeat('1',64), FALSE)
                 RETURNING id
                 """,
                 (corpus, skey),
@@ -301,34 +410,19 @@ def test_active_versioning_prevents_older_version_regression(db_conn):
             """
             INSERT INTO integrity.sources
               (corpus_id, source_key, version, filename, file_sha256, is_active)
-            VALUES (%s, %s, 2, 'v2.pdf', '2'*64, TRUE)
+            VALUES (%s, %s, 2, 'v2.pdf', repeat('2',64), TRUE)
             """,
             (corpus, skey),
         )
 
+    jid = _create_raw_job(job_type="index", corpus_id=corpus, con=db_conn)
+    db_conn.execute("UPDATE integrity.jobs SET document_key = %s WHERE id = %s", (skey, jid))
     try:
-        # Simulate index_source for version 1
-        fake_job = {
-            "id": str(uuid.uuid4()),
-            "job_type": "index",
-            "corpus_id": corpus,
-            "document_key": skey,
-            "version": 1,
-            "filename": "v1.pdf",
-            "file_sha256": "1" * 64,
-            "status": "queued",
-            "attempt": 1,
-            "max_attempts": 3,
-        }
-
-        with patch("app.tasks.get_job", return_value=fake_job), \
-             patch("app.tasks.transition_job_status", return_value=True), \
-             patch("app.tasks.record_job_heartbeat", return_value=True), \
-             patch("app.tasks.record_job_checkpoint", return_value=True), \
-             patch("app.tasks.parse_job", return_value=[MagicMock(chunk_no=1, page_number=1, start_offset=0, end_offset=10, text="test")]), \
+        with patch("app.tasks.parse_job", return_value=[MagicMock(chunk_no=1, page_number=1, start_offset=0, end_offset=10, text="test")]), \
              patch("app.models.encode_texts", return_value=[[0.01]*1024]):
 
-            index_source(fake_job["id"])
+            index_source(jid)
+        assert get_job(jid, con=db_conn)["status"] == "completed"
 
         # Check DB: Version 2 must STILL be active! Version 1 must be inactive.
         with _get_connection(db_conn) as c:
@@ -348,6 +442,7 @@ def test_active_versioning_prevents_older_version_regression(db_conn):
             assert v1_row["is_active"] is False
             assert v2_row["is_active"] is True
     finally:
+        _delete_job(jid, con=db_conn)
         with _get_connection(db_conn) as c:
             c.execute("DELETE FROM integrity.sources WHERE corpus_id = %s", (corpus,))
 
@@ -378,7 +473,7 @@ def test_storage_permanent_errors(monkeypatch):
     monkeypatch.setattr("app.tasks.get_job", lambda j_id: fake_job)
     monkeypatch.setattr("app.tasks.transition_job_status", lambda *a, **kw: True)
     monkeypatch.setattr("app.tasks.record_job_heartbeat", lambda *a, **kw: True)
-    monkeypatch.setattr("app.tasks.set_status", lambda j_id, st, code: status_records.append((st, code)))
+    monkeypatch.setattr("app.tasks.set_status", lambda j_id, st, code, **kw: status_records.append((st, code)))
 
     mock_con = MagicMock()
     mock_con.execute.return_value.fetchone.return_value = {"n": 5}
@@ -386,7 +481,7 @@ def test_storage_permanent_errors(monkeypatch):
 
     # 1. StorageFileNotFoundError -> STORAGE_FILE_NOT_FOUND
     with patch("app.tasks.parse_job", side_effect=ValueError("STORAGE_FILE_NOT_FOUND")), \
-         patch("app.tasks.scan_document.apply_async") as mock_retry:
+         patch("app.tasks.safe_enqueue_job") as mock_retry:
 
         scan_document(jid)
         assert len(status_records) == 1
@@ -396,7 +491,7 @@ def test_storage_permanent_errors(monkeypatch):
     # 2. Checksum mismatch -> FILE_CHECKSUM_MISMATCH
     status_records.clear()
     with patch("app.tasks.parse_job", side_effect=ValueError("FILE_CHECKSUM_MISMATCH")), \
-         patch("app.tasks.scan_document.apply_async") as mock_retry:
+         patch("app.tasks.safe_enqueue_job") as mock_retry:
 
         scan_document(jid)
         assert len(status_records) == 1
@@ -435,7 +530,7 @@ def test_storage_transient_error_backoff_retry(monkeypatch):
     monkeypatch.setattr("app.tasks.connect", lambda *a, **kw: MagicMock(__enter__=lambda s: mock_con, __exit__=lambda *a: None))
 
     with patch("app.tasks.parse_job", side_effect=StorageTransientError("Timeout reaching S3 bucket")), \
-         patch("app.tasks.scan_document.apply_async") as mock_retry:
+         patch("app.tasks.safe_enqueue_job") as mock_retry:
 
         scan_document(jid)
 

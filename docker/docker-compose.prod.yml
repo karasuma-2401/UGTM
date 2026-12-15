@@ -22,6 +22,7 @@ x-ai: &ai
     S3_REGION_NAME: us-east-1
     DATA_DIR: /data
     MAX_UPLOAD_MB: "20"
+    DATABASE_LIMIT_MIB: ${AI_DATABASE_LIMIT_MIB:-0}
     CLASSIFIER_ENABLED: ${AI_CLASSIFIER_ENABLED:-false}
     CLASSIFIER_PATH: /artifacts/suspicious_passage_classifier.joblib
   volumes:

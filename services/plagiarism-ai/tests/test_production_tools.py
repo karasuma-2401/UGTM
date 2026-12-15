@@ -2,7 +2,60 @@ from hashlib import sha256
 from threading import Event
 from unittest.mock import MagicMock
 
+import pytest
+
 from scripts import check_schema, check_storage, run_reconciler
+
+
+@pytest.mark.parametrize("used,level", [(79, None), (80, 80), (90, 90), (95, 95), (101, 95)])
+def test_capacity_uses_accessible_databases_and_neon_limit(monkeypatch, used, level):
+    from app.capacity import MIB, exceeds_budget, settings, storage_snapshot
+
+    monkeypatch.setattr(settings, "database_limit_mib", 0)
+    con = MagicMock()
+    con.execute.return_value.fetchone.side_effect = [
+        {"database_bytes": 60 * MIB, "neon_limit_bytes": 100 * MIB, "chunks_bytes": 50 * MIB},
+        {"bytes": used * MIB},
+        {"chunks": 100, "embeddings": 100, "active_sources": 1},
+    ]
+    snapshot = storage_snapshot(con, details=True)
+    assert snapshot["threshold"] == level
+    assert snapshot["remaining_bytes"] == max(0, 100 - used) * MIB
+    assert exceeds_budget(snapshot) == (used >= 95)
+    assert exceeds_budget(snapshot, 10) == (used >= 90)
+
+
+def test_storage_api_requires_service_key(monkeypatch):
+    from app.main import app
+    from app.config import settings
+    from fastapi.testclient import TestClient
+
+    client = TestClient(app)
+    path = "/api/v1/operations/storage"
+    assert client.get(path).status_code in (401, 403)
+    monkeypatch.setattr("app.main.connect", MagicMock())
+    monkeypatch.setattr("app.main.storage_snapshot", lambda con, details: {"database_bytes": 123})
+    assert client.get(path, headers={"X-API-Key": settings.api_key}).json() == {"database_bytes": 123}
+
+
+def test_worker_rejects_projected_overflow_before_encoding(monkeypatch):
+    from app import tasks
+
+    job = {"status": "queued", "job_type": "index", "attempt": 2}
+    monkeypatch.setattr(tasks, "get_job", lambda key: job)
+    monkeypatch.setattr(tasks, "transition_job_status", MagicMock(return_value=True))
+    monkeypatch.setattr(tasks, "parse_job", lambda job: [MagicMock()])
+    monkeypatch.setattr(tasks, "connect", MagicMock())
+    monkeypatch.setattr(tasks, "storage_snapshot", lambda conn, details: {
+        "used_bytes": 94000, "limit_bytes": 100000, "chunks_bytes": 80000, "chunks": 10,
+    })
+    encode = MagicMock()
+    fail = MagicMock()
+    monkeypatch.setattr("app.models.encode_texts", encode)
+    monkeypatch.setattr(tasks, "set_status", fail)
+    tasks.index_source("test")
+    encode.assert_not_called()
+    fail.assert_called_once_with("test", "failed", "DATABASE_CAPACITY_LIMIT", attempt=2)
 
 
 def test_schema_preflight_rejects_pending_modified_and_future_migrations(tmp_path):
@@ -19,6 +72,24 @@ def test_schema_preflight_rejects_pending_modified_and_future_migrations(tmp_pat
 
 def test_schema_preflight_requires_packaged_sql(tmp_path):
     assert check_schema.schema_errors({}, tmp_path)
+
+
+def test_candidate_queries_use_halfvec_but_score_original_vectors(monkeypatch):
+    from unittest.mock import MagicMock
+    from app import search
+
+    con = MagicMock()
+    con.__enter__.return_value = con
+    con.execute.return_value.fetchall.return_value = []
+    monkeypatch.setattr(search, "connect", lambda: con)
+    vector = [1.0] * 1024
+    search.retrieve("sample", vector, "test", con=con)
+    search.retrieve_batch(["sample"], [vector], "test")
+    queries = [call.args[0] for call in con.execute.call_args_list if len(call.args) == 2]
+    assert len(queries) == 2
+    for sql in queries:
+        assert sql.count("ORDER BY c.embedding::halfvec(1024) <=>") == 2
+        assert "1 - (c.embedding <=>" in sql
 
 
 def test_packaged_migrations_preserve_existing_database_checksums():

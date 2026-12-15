@@ -2,11 +2,14 @@ import logging
 import re
 import unicodedata
 
+from psycopg.errors import DiskFull
 from psycopg.types.json import Jsonb
 
 from app.alignment import align_passage_pair, group_adjacent_findings
 from app.celery_app import celery_app
 from app.config import settings
+from app.capacity import exceeds_budget, storage_snapshot
+from app.reconciler import safe_enqueue_job
 from app.db import (
     connect,
     get_job,
@@ -204,22 +207,20 @@ def index_source(job_id: str):
     if not job:
         logger.warning("Index job %s not found", job_id)
         return
-    if job.get("status") == "cancelled":
-        logger.info("Index job %s was cancelled; skipping execution.", job_id)
+    if job.get("job_type") != "index" or job.get("status") not in {"queued", "waiting_for_compute"}:
         return
 
     job_attempt = job.get("attempt") or 1
     worker_id = f"worker-{os.getpid()}"
 
-    transition_job_status(
+    if not transition_job_status(
         job_id,
         "processing",
-        from_status=["queued", "waiting_for_compute", "processing"],
+        from_status=["queued", "waiting_for_compute"],
         attempt=job_attempt,
         worker_id=worker_id,
-    )
-    record_job_heartbeat(job_id, worker_id)
-
+    ):
+        return
     try:
         try:
             with timer.time_stage("parse"):
@@ -229,17 +230,18 @@ def index_source(job_id: str):
                 "Index job %s transient storage error during download: %s", job_id, exc
             )
             sched = schedule_waiting_for_compute(
-                job_id,
+                job_id, expected_attempt=job_attempt,
                 error_code="STORAGE_TRANSIENT_ERROR",
                 checkpoint={"phase": "download_failed"},
             )
             if sched.get("action") == "retry":
-                index_source.apply_async(
-                    args=[job_id], countdown=int(sched.get("backoff_seconds", 10))
-                )
+                safe_enqueue_job(job_id, "index", countdown=int(sched["backoff_seconds"]))
             return
 
-        record_job_checkpoint(job_id, "parsed", {"chunks_count": len(chunks)})
+        with connect() as con:
+            if exceeds_budget(storage_snapshot(con, details=True), len(chunks)):
+                raise ValueError("DATABASE_CAPACITY_LIMIT")
+        record_job_checkpoint(job_id, "parsed", {"chunks_count": len(chunks)}, attempt=job_attempt)
 
         try:
             with timer.time_stage("encode", {"chunks_count": len(chunks)}):
@@ -252,14 +254,12 @@ def index_source(job_id: str):
                 exc,
             )
             sched = schedule_waiting_for_compute(
-                job_id,
+                job_id, expected_attempt=job_attempt,
                 error_code=getattr(exc, "error_code", "GPU_UNAVAILABLE"),
                 checkpoint={"phase": "parsed", "chunks_count": len(chunks)},
             )
             if sched.get("action") == "retry":
-                index_source.apply_async(
-                    args=[job_id], countdown=int(sched.get("backoff_seconds", 10))
-                )
+                safe_enqueue_job(job_id, "index", countdown=int(sched["backoff_seconds"]))
             return
 
         from app.documents import resolve_source_display_name
@@ -271,6 +271,15 @@ def index_source(job_id: str):
         )
         with timer.time_stage("index_db"):
             with connect() as con:
+                # Serialize admission across workers, then fence stale/cancelled attempts.
+                con.execute("SELECT pg_advisory_xact_lock(hashtext('integrity.index_capacity'))")
+                if not con.execute(
+                    """SELECT 1 FROM integrity.jobs WHERE id = %s::uuid AND status = 'processing'
+                       AND attempt = %s FOR UPDATE""", (job_id, job_attempt)
+                ).fetchone():
+                    return
+                if exceeds_budget(storage_snapshot(con, details=True), len(chunks)):
+                    raise ValueError("DATABASE_CAPACITY_LIMIT")
                 row = con.execute(
                     """
                     INSERT INTO integrity.sources
@@ -400,6 +409,7 @@ def index_source(job_id: str):
                     ),
                 )
                 if res.rowcount == 0:
+                    con.rollback()
                     logger.warning(
                         "Index job %s: completion update skipped (attempt %s superseded or job cancelled).",
                         job_id,
@@ -408,6 +418,7 @@ def index_source(job_id: str):
     except ValueError as exc:
         code = str(exc)
         known_codes = {
+            "DATABASE_CAPACITY_LIMIT",
             "CORPUS_EMPTY",
             "EMPTY_TEXT",
             "TOO_MANY_PAGES",
@@ -420,10 +431,13 @@ def index_source(job_id: str):
         }
         err_code = code if code in known_codes else "INDEX_ERROR"
         logger.warning("Index job %s validation failed (%s): %s", job_id, err_code, exc)
-        set_status(job_id, "failed", err_code)
+        set_status(job_id, "failed", err_code, attempt=job_attempt)
+    except DiskFull:
+        logger.error("Database full while indexing job %s", job_id)
+        set_status(job_id, "failed", "DATABASE_CAPACITY_LIMIT", attempt=job_attempt)
     except Exception:
         logger.exception("Index job failed: %s", job_id)
-        set_status(job_id, "failed", "INDEX_ERROR")
+        set_status(job_id, "failed", "INDEX_ERROR", attempt=job_attempt)
 
 
 @celery_app.task(name="app.tasks.scan_document")
@@ -441,22 +455,20 @@ def scan_document(job_id: str):
     if not job:
         logger.warning("Scan job %s not found", job_id)
         return
-    if job.get("status") == "cancelled":
-        logger.info("Scan job %s was cancelled; skipping execution.", job_id)
+    if job.get("job_type") != "scan" or job.get("status") not in {"queued", "waiting_for_compute"}:
         return
 
     job_attempt = job.get("attempt") or 1
     worker_id = f"worker-{os.getpid()}"
 
-    transition_job_status(
+    if not transition_job_status(
         job_id,
         "processing",
-        from_status=["queued", "waiting_for_compute", "processing"],
+        from_status=["queued", "waiting_for_compute"],
         attempt=job_attempt,
         worker_id=worker_id,
-    )
-    record_job_heartbeat(job_id, worker_id)
-
+    ):
+        return
     try:
         with connect() as con:
             count = con.execute(
@@ -477,14 +489,12 @@ def scan_document(job_id: str):
                 "Scan job %s transient storage error during download: %s", job_id, exc
             )
             sched = schedule_waiting_for_compute(
-                job_id,
+                job_id, expected_attempt=job_attempt,
                 error_code="STORAGE_TRANSIENT_ERROR",
                 checkpoint={"phase": "download_failed"},
             )
             if sched.get("action") == "retry":
-                scan_document.apply_async(
-                    args=[job_id], countdown=int(sched.get("backoff_seconds", 10))
-                )
+                safe_enqueue_job(job_id, "scan", countdown=int(sched["backoff_seconds"]))
             return
 
         scannable_chunks = _filter_scannable_chunks(query_chunks)
@@ -495,6 +505,7 @@ def scan_document(job_id: str):
                 "chunks_count": len(query_chunks),
                 "scannable_chunks_count": len(scannable_chunks),
             },
+            attempt=job_attempt,
         )
 
         try:
@@ -508,14 +519,12 @@ def scan_document(job_id: str):
                 exc,
             )
             sched = schedule_waiting_for_compute(
-                job_id,
+                job_id, expected_attempt=job_attempt,
                 error_code=getattr(exc, "error_code", "GPU_UNAVAILABLE"),
                 checkpoint={"phase": "parsed", "chunks_count": len(query_chunks)},
             )
             if sched.get("action") == "retry":
-                scan_document.apply_async(
-                    args=[job_id], countdown=int(sched.get("backoff_seconds", 10))
-                )
+                safe_enqueue_job(job_id, "scan", countdown=int(sched["backoff_seconds"]))
             return
 
         all_findings: list[dict] = []
@@ -577,9 +586,10 @@ def scan_document(job_id: str):
                         candidates_to_rerank.append((query_chunk, item))
 
         record_job_checkpoint(
-            job_id, "retrieved", {"candidates_count": len(candidates_to_rerank)}
+            job_id, "retrieved", {"candidates_count": len(candidates_to_rerank)}, attempt=job_attempt
         )
-        record_job_heartbeat(job_id, worker_id)
+        if not record_job_heartbeat(job_id, worker_id, attempt=job_attempt):
+            return
 
         if candidates_to_rerank:
             pairs = [
@@ -597,14 +607,12 @@ def scan_document(job_id: str):
                     exc,
                 )
                 sched = schedule_waiting_for_compute(
-                    job_id,
+                    job_id, expected_attempt=job_attempt,
                     error_code=getattr(exc, "error_code", "GPU_UNAVAILABLE"),
                     checkpoint={"phase": "retrieved", "candidates_count": len(candidates_to_rerank)},
                 )
                 if sched.get("action") == "retry":
-                    scan_document.apply_async(
-                        args=[job_id], countdown=int(sched.get("backoff_seconds", 10))
-                    )
+                    safe_enqueue_job(job_id, "scan", countdown=int(sched["backoff_seconds"]))
                 return
 
             with timer.time_stage("align_and_citation"):
@@ -817,7 +825,7 @@ def scan_document(job_id: str):
         }
         err_code = code if code in known_codes else "SCAN_ERROR"
         logger.warning("Scan job %s validation failed (%s): %s", job_id, err_code, exc)
-        set_status(job_id, "failed", err_code)
+        set_status(job_id, "failed", err_code, attempt=job_attempt)
     except Exception:
         logger.exception("Scan job failed: %s", job_id)
-        set_status(job_id, "failed", "SCAN_ERROR")
+        set_status(job_id, "failed", "SCAN_ERROR", attempt=job_attempt)

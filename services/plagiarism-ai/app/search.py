@@ -133,11 +133,11 @@ def retrieve(
     unified_sql = f"""
         WITH dense AS (
             SELECT c.id,
-                   ROW_NUMBER() OVER (ORDER BY c.embedding <=> %s::vector) AS r_dense
+                   ROW_NUMBER() OVER (ORDER BY c.embedding::halfvec(1024) <=> %s::halfvec(1024)) AS r_dense
             FROM integrity.chunks c
             JOIN integrity.sources s ON s.id = c.source_id
             WHERE s.corpus_id = %s AND s.is_active = TRUE{filter_clause}
-            ORDER BY c.embedding <=> %s::vector
+            ORDER BY c.embedding::halfvec(1024) <=> %s::halfvec(1024)
             LIMIT %s
         ),
         lexical AS (
@@ -194,10 +194,13 @@ def retrieve(
         query_text,
     )
 
+    # Match the half-precision retrieval benchmark without changing pooled sessions.
     if con is not None:
+        con.execute("SET LOCAL hnsw.ef_search = 100")
         rows = con.execute(unified_sql, params).fetchall()
     else:
         with connect() as db_con:
+            db_con.execute("SET LOCAL hnsw.ef_search = 100")
             rows = db_con.execute(unified_sql, params).fetchall()
 
     results: list[dict] = []
@@ -266,11 +269,11 @@ def retrieve_batch(
             FROM queries q
             CROSS JOIN LATERAL (
                 SELECT c.id,
-                       ROW_NUMBER() OVER (ORDER BY c.embedding <=> q.q_vec) AS r_dense
+                       ROW_NUMBER() OVER (ORDER BY c.embedding::halfvec(1024) <=> q.q_vec::halfvec(1024)) AS r_dense
                 FROM integrity.chunks c
                 JOIN integrity.sources s ON s.id = c.source_id
                 WHERE s.corpus_id = %s AND s.is_active = TRUE{filter_clause}
-                ORDER BY c.embedding <=> q.q_vec
+                ORDER BY c.embedding::halfvec(1024) <=> q.q_vec::halfvec(1024)
                 LIMIT %s
             ) d
         ),
@@ -326,6 +329,7 @@ def retrieve_batch(
 
     all_results: list[list[dict]] = [[] for _ in range(len(query_texts))]
     with connect() as con:
+        con.execute("SET LOCAL hnsw.ef_search = 100")
         for start in range(0, len(query_texts), batch_size):
             end = min(start + batch_size, len(query_texts))
             q_indices = list(range(start, end))

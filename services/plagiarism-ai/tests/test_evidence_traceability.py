@@ -201,11 +201,13 @@ def test_edge_case_empty_corpus_in_scan(monkeypatch):
         return {
             "id": fake_job_id,
             "corpus_id": "non-existent-corpus",
+            "job_type": "scan",
+            "status": "queued",
             "document_key": "doc-1",
             "version": 1,
         }
 
-    def mock_set_status(j_id, status, error_code=None):
+    def mock_set_status(j_id, status, error_code=None, **kwargs):
         recorded_status["status"] = status
         recorded_status["error_code"] = error_code
 
@@ -220,6 +222,7 @@ def test_edge_case_empty_corpus_in_scan(monkeypatch):
             pass
 
     monkeypatch.setattr("app.tasks.get_job", mock_get_job)
+    monkeypatch.setattr("app.tasks.transition_job_status", lambda *a, **kw: True)
     monkeypatch.setattr("app.tasks.set_status", mock_set_status)
     monkeypatch.setattr("app.tasks.connect", lambda: MockCon())
 
