@@ -2,6 +2,46 @@
 
 Xem [tổng quan CI/CD](production-deployment.md) để hiểu workflow và pipeline. Tài liệu này giữ các bước vận hành chi tiết.
 
+## Giám sát kho đối sánh AI
+
+Trong container AI, chạy `python -m scripts.production_ops metrics` hoặc gọi
+`GET /api/v1/operations/storage` trên API nội bộ với header `X-API-Key` để xem dung lượng.
+Workflow Production Operations với tác vụ `monitor` lưu kết quả vào `monitor.json`.
+Lịch monitor chạy mỗi 30 phút khi `OPS_ENABLED=true`. Kiểm tra cả trạng thái container,
+độ sâu hàng đợi, heartbeat và số job chờ inference. Nếu cần gọi GPU thật, chạy
+`python -m scripts.production_ops gpu-health` riêng vì việc gọi Modal có thể tính phí.
+
+- `database_bytes` đo database đang kết nối. Trên Neon, `used_bytes` cộng các database
+  có quyền CONNECT. Số này có thể thấp hơn dung lượng toàn project. Chia byte cho 1.048.576 để lấy MiB.
+- `chunks_bytes` đã gồm index. `indexes_bytes` đã gồm `halfvec_bytes`. Không cộng các số này lần nữa.
+- Hạn mức lấy từ `neon.max_cluster_size`. Biến GitHub `AI_DATABASE_LIMIT_MIB` cho phép đặt
+  trần thấp hơn hoặc đặt trần cho PostgreSQL tự quản. Giá trị 0 dùng hạn mức nhà cung cấp.
+  Khi thiếu cả hai, API trả `null` cho hạn mức và tỷ lệ, không chặn theo phần trăm.
+- 80% và 90% kích hoạt cảnh báo. Từ 95%, lệnh nhập lô dừng và API từ chối tạo job index mới
+  với HTTP 507. Worker ước tính thêm dung lượng theo số đoạn trước khi gọi GPU và kiểm tra
+  lại trước khi ghi. Ước tính không giữ chỗ trước và không đảm bảo tránh mọi lỗi đầy ổ.
+  Dùng `--poll` khi nhập nhiều file để nhận lỗi `DATABASE_CAPACITY_LIMIT` trước file kế tiếp.
+
+## Khôi phục tác vụ AI
+
+Reconciler chỉ tự gửi lại tác vụ chưa có `enqueued_at` và đã đến hạn. Khi hàng đợi dài,
+kiểm tra Redis, worker và heartbeat trước khi can thiệp. Nếu Redis mất dữ liệu sau khi
+xác nhận gửi, cần xác minh job thực sự thất lạc trước khi đặt lại dấu gửi. Không xóa cả hàng đợi.
+
+Đối soát job index bị ghi đè trạng thái sau khi hoàn thành bằng
+`python -m scripts.production_ops repair-index-status --corpus uit_thesis`.
+Lệnh mặc định chỉ đếm. Thêm `--apply` sau khi xác minh và sao lưu để chuyển các job
+`INDEX_ERROR` đã có đúng nguồn đang hoạt động, phiên bản, SHA-256, báo cáo và số embedding
+về `completed`. Job chưa có dữ liệu cần xử lý riêng.
+
+## Đưa Halfvec vào release
+
+Image AI phải chứa `006_halfvec_hnsw.sql` và truy vấn tương ứng trong `app/search.py`.
+Chạy `python -m scripts.check_schema` trước chuyển đổi. Trên Neon đã áp dụng 006,
+giữ nguyên lịch sử migration và kiểm tra checksum thay vì tạo lại index. Chỉ bỏ
+Compose override tạm khi image mới đã qua kiểm tra truy vấn đơn và theo lô.
+Không rollback riêng worker về image chỉ hỗ trợ index cũ.
+
 ## Cấu hình và bảo trì
 
 Giữ các secrets production hiện có: SSH, UGTM/AI database, JWT/HMAC, MinIO, Modal và SMTP. Workflow vẫn dùng đúng tên trong `.github/workflows/deploy.yml`. Không đưa chúng vào Vercel hoặc log.

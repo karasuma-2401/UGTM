@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     redis_url: str
     api_key: str
     max_upload_mb: int = 20
+    database_limit_mib: int = 0  # Optional local cap; Neon also supplies its cluster limit.
     data_dir: Path = PROJECT_ROOT / "data" / "runtime"
     embedding_model: str = "BAAI/bge-m3"
     embedding_revision: str | None = None

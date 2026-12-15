@@ -58,7 +58,42 @@ def drain(timeout, worker):
         raise
 
 
+def repair_index_status(corpus: str, apply: bool = False):
+    """Recover only overwritten successful results, never create sources or retry GPU work."""
+    from app.db import connect
+
+    with connect(direct=True) as con:
+        con.execute("SET LOCAL lock_timeout = '5s'")
+        rows = con.execute(
+            """
+            SELECT j.id FROM integrity.jobs j JOIN integrity.sources s
+              ON s.corpus_id = j.corpus_id AND s.source_key = j.document_key
+             AND s.version = j.version AND s.file_sha256 = j.file_sha256
+            JOIN LATERAL (
+                SELECT count(*) AS chunks, count(embedding) AS vectors
+                FROM integrity.chunks WHERE source_id = s.id
+            ) totals ON true
+            WHERE j.corpus_id = %s AND j.job_type = 'index' AND j.status = 'failed'
+              AND j.error_code = 'INDEX_ERROR' AND s.is_active AND s.indexed_at IS NOT NULL
+              AND j.report->>'source_id' = j.document_key
+              AND j.report->>'is_active' = 'true'
+              AND totals.chunks > 0 AND totals.chunks = totals.vectors
+              AND j.report->>'indexed_chunks' = totals.chunks::text
+            FOR UPDATE OF j, s
+            """, (corpus,)
+        ).fetchall()
+        repaired = 0
+        if apply and rows:
+            repaired = con.execute(
+                """UPDATE integrity.jobs SET status='completed', error_code=NULL, updated_at=now()
+                   WHERE id = ANY(%s) AND status='failed' AND error_code='INDEX_ERROR'""",
+                ([r["id"] for r in rows],),
+            ).rowcount
+        return {"verified": len(rows), "repaired": repaired}
+
+
 def metrics():
+    from app.capacity import storage_snapshot
     import redis
     from app.config import settings
     from app.db import connect
@@ -68,6 +103,19 @@ def metrics():
     )
     with connect(direct=True) as connection:
         connection.execute("SET statement_timeout = '10s'")
+        database = storage_snapshot(connection, details=True)
+        signals = connection.execute("""
+            SELECT max(last_heartbeat) AS heartbeat,
+                   count(*) FILTER (WHERE status = 'waiting_for_compute'
+                       AND error_code <> 'STORAGE_TRANSIENT_ERROR'
+                       AND error_code <> 'WORKER_HEARTBEAT_TIMEOUT') AS inference_waiting,
+                   count(*) FILTER (WHERE status = 'processing'
+                       AND last_heartbeat < now() - interval '30 minutes') AS stale_processing,
+                   count(*) FILTER (WHERE error_code = 'DATABASE_CAPACITY_LIMIT'
+                       AND updated_at >= now() - interval '30 minutes') AS capacity_rejections
+            FROM integrity.jobs
+        """).fetchone()
+        signals["heartbeat"] = signals["heartbeat"].isoformat() if signals["heartbeat"] else None
         rows = connection.execute(
             """SELECT status, count(*) AS count,
             coalesce(extract(epoch FROM now() - min(created_at)), 0) AS oldest_seconds
@@ -75,6 +123,8 @@ def metrics():
         ).fetchall()
     return {
         "time": datetime.now(timezone.utc).isoformat(),
+        "database": database,
+        "worker": signals,
         "queue_depth": broker.llen(settings.celery_queue),
         "jobs": [
             {
@@ -198,6 +248,8 @@ def main():
         choices=[
             "drain",
             "metrics",
+            "repair-index-status",
+            "gpu-health",
             "backup-objects",
             "restore-objects",
             "check-ugtm-storage",
@@ -206,6 +258,8 @@ def main():
     )
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--worker")
+    parser.add_argument("--corpus")
+    parser.add_argument("--apply", action="store_true")
     parser.add_argument("--directory", type=Path, default=Path("/backup/objects"))
     args = parser.parse_args()
     try:
@@ -213,6 +267,17 @@ def main():
             drain(args.timeout, args.worker)
         elif args.command == "metrics":
             print(json.dumps(metrics()))
+        elif args.command == "repair-index-status":
+            if not args.corpus:
+                parser.error("--corpus is required for repair-index-status")
+            print(json.dumps(repair_index_status(args.corpus, args.apply)))
+        elif args.command == "gpu-health":
+            from app.models import build_remote_client
+
+            result = build_remote_client().health()
+            healthy = result.get("status") in ("healthy", "ok", "ready")
+            print(json.dumps({"gpu_healthy": healthy}))
+            return 0 if healthy else 1
         elif args.command == "backup-objects":
             backup_objects(args.directory)
         elif args.command == "restore-objects":

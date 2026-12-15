@@ -63,7 +63,9 @@ def wait_for_job(base_url: str, api_key: str, job_id: str, interval: float, time
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         job = request_json(f"{base_url}/api/v1/jobs/{job_id}", api_key)
-        if job["status"] in {"completed", "failed"}:
+        if job.get("error_code") == "DATABASE_CAPACITY_LIMIT":
+            raise RuntimeError("HTTP_507: DATABASE_CAPACITY_LIMIT")
+        if job["status"] in {"completed", "failed", "cancelled"}:
             return str(job["status"])
         time.sleep(interval)
     return "timeout"
@@ -109,6 +111,10 @@ def main() -> None:
         raise RuntimeError("No ready documents in the manifest")
 
     base_url = args.api_base_url.rstrip("/")
+    if not args.dry_run:
+        storage = request_json(f"{base_url}/api/v1/operations/storage", api_key)
+        if storage.get("threshold") == 95:
+            raise RuntimeError("DATABASE_CAPACITY_LIMIT: import stopped before upload")
     outcomes: dict[str, str] = {}
     for row in rows:
         file_path = args.staging_dir / row["staged_filename"]
@@ -147,9 +153,11 @@ def main() -> None:
             outcomes[row["source_key"]] = state
         except RuntimeError as error:
             outcomes[row["source_key"]] = str(error)
+            if str(error).startswith("HTTP_507"):
+                break
 
-    print(json.dumps({"submitted": len(rows), "outcomes": outcomes}, ensure_ascii=False, indent=2))
-    if any(state.startswith(("HTTP_", "API_", "STAGED_")) or state in {"failed", "timeout"} for state in outcomes.values()):
+    print(json.dumps({"submitted": len(outcomes), "outcomes": outcomes}, ensure_ascii=False, indent=2))
+    if any(state.startswith(("HTTP_", "API_", "STAGED_")) or state in {"failed", "cancelled", "timeout"} for state in outcomes.values()):
         raise SystemExit(1)
 
 

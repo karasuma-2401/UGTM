@@ -187,7 +187,7 @@ def _is_valid_uuid(val: Any) -> bool:
         return False
 
 
-def set_status(job_id: str, status: str, error_code: str | None = None) -> None:
+def set_status(job_id: str, status: str, error_code: str | None = None, *, attempt: int) -> None:
     """Update job status and optional error code in integrity.jobs."""
     if not _is_valid_uuid(job_id):
         return
@@ -196,9 +196,9 @@ def set_status(job_id: str, status: str, error_code: str | None = None) -> None:
             """
             UPDATE integrity.jobs
             SET status = %s, error_code = %s, updated_at = now()
-            WHERE id = %s::uuid
+            WHERE id = %s::uuid AND status = 'processing' AND attempt = %s
             """,
-            (status, error_code, job_id),
+            (status, error_code, job_id, attempt),
         )
 
 
@@ -233,9 +233,9 @@ def transition_job_status(
     """
     if not _is_valid_uuid(job_id):
         return False
-    with _get_connection(con) as c:
+    with _get_connection(con) as c, c.transaction():
         job = c.execute(
-            "SELECT status, attempt FROM integrity.jobs WHERE id = %s::uuid",
+            "SELECT status, attempt FROM integrity.jobs WHERE id = %s::uuid FOR UPDATE",
             (job_id,),
         ).fetchone()
         if not job:
@@ -285,11 +285,13 @@ def transition_job_status(
 
         params.append(job_id)
         query = f"UPDATE integrity.jobs SET {', '.join(updates)} WHERE id = %s::uuid"
-        c.execute(query, tuple(params))
-        return True
+        if target_status == "processing":
+            query += " AND (status <> 'waiting_for_compute' OR retry_after IS NULL OR retry_after <= now())"
+        return c.execute(query, tuple(params)).rowcount == 1
 
 
-def record_job_heartbeat(job_id: str, worker_id: str | None = None, con: Connection | None = None) -> bool:
+def record_job_heartbeat(job_id: str, worker_id: str | None = None, con: Connection | None = None,
+                         *, attempt: int | None = None) -> bool:
     """Record worker heartbeat for an active processing job."""
     if not _is_valid_uuid(job_id):
         return False
@@ -300,8 +302,9 @@ def record_job_heartbeat(job_id: str, worker_id: str | None = None, con: Connect
             SET last_heartbeat = now(),
                 worker_id = COALESCE(%s, worker_id)
             WHERE id = %s::uuid AND status = 'processing'
+              AND attempt = COALESCE(%s, attempt)
             """,
-            (worker_id, job_id),
+            (worker_id, job_id, attempt),
         )
         return cur.rowcount > 0
 
@@ -311,6 +314,8 @@ def record_job_checkpoint(
     phase: str,
     data: dict[str, Any] | None = None,
     con: Connection | None = None,
+    *,
+    attempt: int | None = None,
 ) -> None:
     """Store intermediate checkpoint progress without modifying job status."""
     if not _is_valid_uuid(job_id):
@@ -327,9 +332,10 @@ def record_job_checkpoint(
             SET checkpoint = %s,
                 last_heartbeat = now(),
                 updated_at = now()
-            WHERE id = %s::uuid
+            WHERE id = %s::uuid AND status = 'processing'
+              AND attempt = COALESCE(%s, attempt)
             """,
-            (Jsonb(checkpoint_payload), job_id),
+            (Jsonb(checkpoint_payload), job_id, attempt),
         )
 
 
@@ -338,6 +344,7 @@ def schedule_waiting_for_compute(
     *,
     error_code: str = "GPU_UNAVAILABLE",
     checkpoint: dict[str, Any] | None = None,
+    expected_attempt: int | None = None,
     base_backoff_seconds: float = 10.0,
     max_backoff_seconds: float = 300.0,
     con: Connection | None = None,
@@ -346,12 +353,12 @@ def schedule_waiting_for_compute(
 
     If max_attempts is reached, transitions directly to failed.
     """
-    with _get_connection(con) as c:
+    with _get_connection(con) as c, c.transaction():
         job = c.execute(
             """
             SELECT id, status, attempt, max_attempts, checkpoint
             FROM integrity.jobs
-            WHERE id = %s::uuid
+            WHERE id = %s::uuid FOR UPDATE
             """,
             (job_id,),
         ).fetchone()
@@ -362,6 +369,11 @@ def schedule_waiting_for_compute(
         current_attempt = job["attempt"] or 1
         max_attempts = job["max_attempts"] or 5
 
+        if job["status"] != "processing" or (
+            expected_attempt is not None and current_attempt != expected_attempt
+        ):
+            return {"action": "skipped"}
+
         # Check for attempt exhaustion
         if current_attempt >= max_attempts:
             logger.warning(
@@ -370,20 +382,21 @@ def schedule_waiting_for_compute(
                 current_attempt,
                 max_attempts,
             )
+            exhausted = "STORAGE_TRANSIENT_ERROR_EXHAUSTED" if error_code == "STORAGE_TRANSIENT_ERROR" else "GPU_UNAVAILABLE_EXHAUSTED"
             c.execute(
                 """
                 UPDATE integrity.jobs
                 SET status = 'failed',
-                    error_code = 'GPU_UNAVAILABLE_EXHAUSTED',
+                    error_code = %s,
                     updated_at = now()
                 WHERE id = %s::uuid
                 """,
-                (job_id,),
+                (exhausted, job_id),
             )
             return {
                 "action": "failed",
                 "attempt": current_attempt,
-                "error_code": "GPU_UNAVAILABLE_EXHAUSTED",
+                "error_code": exhausted,
             }
 
         # Exponential backoff: min(base * 2^(attempt - 1), max_backoff)
@@ -402,6 +415,7 @@ def schedule_waiting_for_compute(
                 error_code = %s,
                 attempt = %s,
                 retry_after = %s,
+                enqueued_at = NULL, reconciled_at = NULL,
                 checkpoint = %s,
                 updated_at = now()
             WHERE id = %s::uuid
@@ -432,7 +446,7 @@ def reclaim_stale_jobs(stale_seconds: int = 180, con: Connection | None = None) 
     reclaimed: list[dict[str, Any]] = []
     cutoff = datetime.now(timezone.utc) - timedelta(seconds=stale_seconds)
 
-    with _get_connection(con) as c:
+    with _get_connection(con) as c, c.transaction():
         stale_rows = c.execute(
             """
             SELECT id, job_type, corpus_id, document_key, version,
@@ -440,6 +454,7 @@ def reclaim_stale_jobs(stale_seconds: int = 180, con: Connection | None = None) 
             FROM integrity.jobs
             WHERE status = 'processing'
               AND (last_heartbeat IS NULL OR last_heartbeat < %s)
+            FOR UPDATE SKIP LOCKED
             """,
             (cutoff,),
         ).fetchall()
@@ -470,6 +485,7 @@ def reclaim_stale_jobs(stale_seconds: int = 180, con: Connection | None = None) 
                         error_code = 'WORKER_HEARTBEAT_TIMEOUT',
                         attempt = %s,
                         retry_after = now(),
+                        enqueued_at = NULL, reconciled_at = NULL,
                         updated_at = now()
                     WHERE id = %s::uuid
                     """,
