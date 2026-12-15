@@ -158,7 +158,15 @@ def parse_job(job):
             if temp_path.stat().st_size == 0:
                 raise ValueError("EMPTY_TEXT")
             try:
-                chunks, stats = prepare_document_chunks(str(temp_path))
+                from app.bibliography import Bibliography, title_hash
+                from app.documents import extract_pages, extract_document_metadata
+
+                pages = extract_pages(temp_path)
+                chunks, stats = prepare_document_chunks(pages)
+                if job.get("job_type") == "scan":
+                    job["_bibliography"] = Bibliography(pages)
+                else:
+                    job["_title_hash"] = title_hash(extract_document_metadata(temp_path, pages[:2])["title"])
             except ValueError:
                 raise
             except Exception as exc:
@@ -283,10 +291,11 @@ def index_source(job_id: str):
                 row = con.execute(
                     """
                     INSERT INTO integrity.sources
-                      (corpus_id, source_key, version, filename, file_sha256)
-                    VALUES (%s,%s,%s,%s,%s)
+                      (corpus_id, source_key, version, filename, file_sha256, title_hash)
+                    VALUES (%s,%s,%s,%s,%s,%s)
                     ON CONFLICT (corpus_id, source_key, version)
                     DO UPDATE SET filename = EXCLUDED.filename,
+                                  title_hash = EXCLUDED.title_hash,
                                   file_sha256 = EXCLUDED.file_sha256
                     RETURNING id
                     """,
@@ -296,6 +305,7 @@ def index_source(job_id: str):
                         job["version"],
                         display_filename,
                         job["file_sha256"],
+                        job.get("_title_hash"),
                     ),
                 ).fetchone()
                 source_id = row["id"]
@@ -483,7 +493,9 @@ def scan_document(job_id: str):
 
         try:
             with timer.time_stage("parse"):
+                from app.bibliography import Bibliography, check_semantic_relevance
                 query_chunks = parse_job(job)
+                bibliography = job.pop("_bibliography", None) or Bibliography([])
         except StorageTransientError as exc:
             logger.warning(
                 "Scan job %s transient storage error during download: %s", job_id, exc
@@ -616,7 +628,6 @@ def scan_document(job_id: str):
                 return
 
             with timer.time_stage("align_and_citation"):
-                from app.citation import detect_citation_context
 
                 features_list = [
                     build_features(
@@ -740,14 +751,9 @@ def scan_document(job_id: str):
                         if not span_verified:
                             continue
 
-                        cit_ctx = detect_citation_context(
-                            query_text=query_chunk.text,
-                            source_metadata={
-                                "source_key": str(item.get("source_key", "")),
-                                "source_version": int(item.get("source_version", 1)),
-                                "source_filename": str(item.get("source_filename", "")),
-                                "document_family": str(item.get("document_family", "")),
-                            },
+                        citation = bibliography.finding(
+                            query_chunk.text, spans or [], item.pop("_title_hash", None),
+                            item.get("source_text", ""), query_chunk.start_offset,
                         )
                         all_findings.append(
                             {
@@ -762,14 +768,16 @@ def scan_document(job_id: str):
                                     round(result["score"], 4) if result else None
                                 ),
                                 "decision_source": decision_source,
-                                "citation_status": cit_ctx.status,
-                                "citation_context": cit_ctx.to_dict(),
+                                **citation,
                                 "feature_values": features,
                                 "review_required": True,
                                 "aligned_spans": [s.to_dict() for s in spans] if spans else None,
                             }
                         )
                         kept_for_chunk += 1
+
+        with timer.time_stage("citation_relevance"):
+            check_semantic_relevance(all_findings, rerank_pairs)
 
         if settings.classifier_enabled:
             from app.classifier import load_classifier
@@ -795,6 +803,7 @@ def scan_document(job_id: str):
                 detector_mode=detector_mode,
                 execution_telemetry=timer.to_telemetry_dict(),
             )
+            report["bibliography_audit"] = bibliography.audit
         with connect() as con:
             res = con.execute(
                 """

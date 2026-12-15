@@ -8,7 +8,15 @@ public sealed record PlagiarismSummaryDto(
     int MatchedCharacters,
     int CitedFindings,
     int UncitedFindings,
-    int? SuspectedFindings);
+    int? SuspectedFindings,
+    int? UncertainFindings = null,
+    BibliographySummaryDto? Bibliography = null);
+
+public sealed record BibliographySummaryDto(
+    int Entries,
+    int UnresolvedCount,
+    int UnusedCount,
+    int DuplicateCount);
 
 public sealed record PlagiarismFindingDto(
     string? PassageGroupId,

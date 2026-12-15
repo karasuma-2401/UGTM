@@ -341,7 +341,21 @@ def extract_blocks(path: str | Path) -> list[DocumentBlock]:
         paragraph_idx = 0
         total_len = 0
 
-        for child in doc.element.body:
+        def document_elements():
+            for element in doc.element.body:
+                # Word-generated bibliographies live in a structured document tag.
+                if element.tag.endswith("}sdt"):
+                    from docx.oxml.ns import qn
+                    content = element.find(qn("w:sdtContent"))
+                    if content is not None and any(
+                        "bibliography" in (field.text or "").casefold()
+                        for field in content.iter(qn("w:instrText"))
+                    ):
+                        yield from content
+                else:
+                    yield element
+
+        for child in document_elements():
             tag = child.tag.split("}")[-1]
             if tag == "p":
                 p = Paragraph(child, doc)
