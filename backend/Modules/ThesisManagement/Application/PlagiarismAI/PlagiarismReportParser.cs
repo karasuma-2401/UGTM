@@ -103,7 +103,8 @@ public static class PlagiarismReportParser
                     reviewRequired,
                     findings.Count,
                     GetString(item, "chapter"),
-                    ReadSpans(item)));
+                    ReadSpans(item),
+                    GetBool(item, "possible_translation") == true));
             }
         }
 

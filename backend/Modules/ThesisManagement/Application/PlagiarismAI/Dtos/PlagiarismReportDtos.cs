@@ -38,7 +38,8 @@ public sealed record PlagiarismFindingDto(
     bool ReviewRequired,
     int FindingIndex = 0,
     string? Chapter = null,
-    IReadOnlyList<MatchSpanDto>? Spans = null);
+    IReadOnlyList<MatchSpanDto>? Spans = null,
+    bool PossibleTranslation = false);
 
 public sealed record MatchSpanDto(string Submission, string Source, string Kind);
 public sealed record ReviewEventDto(Guid? JobId, DateTime CompletedAt, int FindingIndex,

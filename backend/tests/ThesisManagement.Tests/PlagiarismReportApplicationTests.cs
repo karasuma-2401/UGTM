@@ -49,6 +49,18 @@ public sealed class PlagiarismReportApplicationTests
         Assert.Equal("Review", finding.CitationExplanation);
     }
 
+    [Fact]
+    public void PassageTranslationHintDoesNotInventSentenceMatches()
+    {
+        var report = JsonSerializer.SerializeToElement(new
+        {
+            findings = new[] { new { possible_translation = true } }
+        });
+        var finding = Assert.Single(PlagiarismReportParser.Parse(report).Findings);
+        Assert.True(finding.PossibleTranslation);
+        Assert.Empty(finding.Spans!);
+    }
+
     private const string SampleReportJson = """
     {
       "schema_version": "v3",

@@ -148,6 +148,9 @@ test('authorized detailed report shows evidence and only permits retry in termin
   assert.doesNotMatch(render(), /Đánh giá đoạn/);
   report.canReview = true;
   assert.match(render(), /Đánh giá đoạn/);
+  Object.assign(report.findings[0], { possibleTranslation: true, spans: [] });
+  assert.match(render(), /Có thể chuyển ngữ · Chưa xác định câu tương ứng/);
+  assert.doesNotMatch(render(), /<mark/);
   assert.match(html, /Mục có dấu hiệu trùng/);
   assert.match(html, />12<\/dd>/);
   report.summary.bibliography.entries = 0;

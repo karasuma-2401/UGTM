@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     reranker_model: str = "BAAI/bge-reranker-v2-m3"
     reranker_revision: str | None = None
     classifier_enabled: bool = False
+    bidirectional_review_enabled: bool = False
     classifier_path: Path = (
         PROJECT_ROOT / "artifacts" / "suspicious_passage_classifier.joblib"
     )
