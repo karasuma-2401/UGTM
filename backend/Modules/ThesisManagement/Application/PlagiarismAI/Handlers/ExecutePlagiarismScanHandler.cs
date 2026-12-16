@@ -124,6 +124,7 @@ public sealed class ExecutePlagiarismScanHandler(
             scan.VersionNo,
             stream,
             scan.SubmissionFile.FileName,
+            scan.FinalReport?.GroupId,
             cancellationToken);
 
         if (result.IsSuccess)

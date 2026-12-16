@@ -37,6 +37,44 @@ function getCorpusStatusPresentation(
     };
   }
 
+  if (entry.status === 'Failed') {
+    switch (entry.errorCode) {
+      case 'CORPUS_DUPLICATE_FILE':
+        return {
+          label: 'Trùng tệp',
+          tone: 'warning',
+          description: 'Kho đã có tệp giống hệt. Chỉ thử lại nếu nguồn trùng đã bị vô hiệu hóa.',
+          canTriggerAction: true,
+          actionLabel: 'Kiểm tra lại',
+        };
+      case 'CORPUS_VERSION_SUPERSEDED':
+        return {
+          label: 'Bản cũ',
+          tone: 'neutral',
+          description: 'Phiên bản mới hơn đang được dùng để đối chiếu.',
+          canTriggerAction: false,
+          actionLabel: '',
+        };
+      case 'DATABASE_CAPACITY_LIMIT':
+        return {
+          label: 'Thiếu dung lượng',
+          tone: 'warning',
+          description: 'Tạm dừng lập chỉ mục để tránh làm đầy cơ sở dữ liệu AI.',
+          canTriggerAction: true,
+          actionLabel: 'Thử lại',
+        };
+      case 'CORPUS_GROUP_CONFLICT':
+      case 'VERSION_CONFLICT':
+        return {
+          label: 'Xung đột hồ sơ',
+          tone: 'error',
+          description: 'Cần đối chiếu thông tin nhóm và phiên bản trước khi gửi tệp mới.',
+          canTriggerAction: false,
+          actionLabel: '',
+        };
+    }
+  }
+
   switch (entry.status) {
     case 'PendingSubmission':
       return {
@@ -120,7 +158,7 @@ export function ArchivalCorpusIndexCard({
 
   return (
     <div className="rounded-xl border border-line/80 bg-surface-card p-3.5 space-y-2.5 text-xs">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2" role="status">
         <div className="flex items-center gap-2 min-w-0">
           <Database className="size-4 text-primary shrink-0" aria-hidden="true" />
           <span className="font-semibold text-ink-heading truncate">
@@ -162,6 +200,9 @@ export function ArchivalCorpusIndexCard({
 
           {corpusIndex && (
             <div className="space-y-1 text-[11px] text-ink-subtle tabular-nums">
+              <p>
+                Phiên bản {corpusIndex.versionNo} · {corpusIndex.attemptCount} lần kiểm tra
+              </p>
               {corpusIndex.fileName && (
                 <p className="truncate" title={corpusIndex.fileName}>
                   Tệp lập chỉ mục: <span className="text-ink-secondary">{corpusIndex.fileName}</span>

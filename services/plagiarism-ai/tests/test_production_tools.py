@@ -41,7 +41,8 @@ def test_storage_api_requires_service_key(monkeypatch):
 def test_worker_rejects_projected_overflow_before_encoding(monkeypatch):
     from app import tasks
 
-    job = {"status": "queued", "job_type": "index", "attempt": 2}
+    job = {"status": "queued", "job_type": "index", "attempt": 2, "corpus_id": "test",
+           "document_key": "source", "version": 1, "file_sha256": "b" * 64}
     monkeypatch.setattr(tasks, "get_job", lambda key: job)
     monkeypatch.setattr(tasks, "transition_job_status", MagicMock(return_value=True))
     monkeypatch.setattr(tasks, "parse_job", lambda job: [MagicMock()])

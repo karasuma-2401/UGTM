@@ -945,9 +945,9 @@ public sealed class PlagiarismReportApplicationTests
             return Task.FromResult<JsonElement?>(doc.RootElement.Clone());
         }
 
-        public Task<ScanJobSubmissionResult> SubmitScanJobAsync(string corpusId, Guid submissionId, int version, Stream fileStream, string fileName, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<ScanJobSubmissionResult> SubmitScanJobAsync(string corpusId, Guid submissionId, int version, Stream fileStream, string fileName, Guid? groupId = null, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<bool> RetryJobAsync(Guid jobId, CancellationToken ct = default) => throw new NotImplementedException();
-        public Task<ScanJobSubmissionResult> IndexCorpusDocumentAsync(string corpusId, string sourceId, int version, Stream fileStream, string fileName, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<ScanJobSubmissionResult> IndexCorpusDocumentAsync(string corpusId, string sourceId, int version, Stream fileStream, string fileName, Guid? groupId = null, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<bool> CheckHealthAsync(CancellationToken ct = default) => Task.FromResult(true);
     }
 

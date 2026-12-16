@@ -31,6 +31,7 @@ public sealed class PlagiarismAiClient : IPlagiarismAiClient
         int version,
         Stream fileStream,
         string fileName,
+        Guid? groupId = null,
         CancellationToken ct = default)
     {
         try
@@ -38,6 +39,7 @@ public sealed class PlagiarismAiClient : IPlagiarismAiClient
             using var content = new MultipartFormDataContent();
             content.Add(new StringContent(corpusId), "corpus_id");
             content.Add(new StringContent(submissionId.ToString("D")), "submission_id");
+            if (groupId.HasValue) content.Add(new StringContent(groupId.Value.ToString("D")), "group_id");
             content.Add(new StringContent(version.ToString()), "version");
 
             var fileContent = new StreamContent(fileStream);
@@ -217,6 +219,7 @@ public sealed class PlagiarismAiClient : IPlagiarismAiClient
         int version,
         Stream fileStream,
         string fileName,
+        Guid? groupId = null,
         CancellationToken ct = default)
     {
         try
@@ -224,6 +227,7 @@ public sealed class PlagiarismAiClient : IPlagiarismAiClient
             using var content = new MultipartFormDataContent();
             content.Add(new StringContent(corpusId), "corpus_id");
             content.Add(new StringContent(sourceId), "source_id");
+            if (groupId.HasValue) content.Add(new StringContent(groupId.Value.ToString("D")), "group_id");
             content.Add(new StringContent(version.ToString()), "version");
 
             var fileContent = new StreamContent(fileStream);
@@ -264,6 +268,10 @@ public sealed class PlagiarismAiClient : IPlagiarismAiClient
                     ErrorCode: "VERSION_CONFLICT",
                     ErrorMessage: "Phiên bản tài liệu trong kho ngữ liệu đã tồn tại với nội dung khác.");
             }
+
+            if (response.StatusCode == HttpStatusCode.InsufficientStorage)
+                return new ScanJobSubmissionResult(Guid.Empty, "failed", false, "DATABASE_CAPACITY_LIMIT",
+                    "Kho AI đã chạm ngưỡng dung lượng an toàn. Kiểm tra dung lượng trước khi thử lại.");
 
             if ((int)response.StatusCode >= 500 || response.StatusCode == HttpStatusCode.TooManyRequests)
                 return new ScanJobSubmissionResult(Guid.Empty, "unavailable", false, "AI_SERVICE_UNAVAILABLE", "Dịch vụ AI tạm thời không sẵn sàng.");

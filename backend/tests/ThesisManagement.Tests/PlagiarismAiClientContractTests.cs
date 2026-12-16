@@ -8,6 +8,29 @@ namespace UGTM.Modules.ThesisManagement.Tests;
 
 public sealed class PlagiarismAiClientContractTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SendsGroupInBothJobForms(bool index)
+    {
+        var group = Guid.NewGuid();
+        Task<string>? sent = null;
+        var client = CreateClient(request =>
+        {
+            var form = Assert.IsType<MultipartFormDataContent>(request.Content);
+            sent = form.Single(part => part.Headers.ContentDisposition?.Name?.Trim('"') == "group_id")
+                .ReadAsStringAsync();
+            return Json(HttpStatusCode.Accepted, $$"""{"job_id":"{{Guid.NewGuid()}}","status":"queued"}""");
+        });
+        await using var input = new MemoryStream([1]);
+        var result = index
+            ? await client.IndexCorpusDocumentAsync("corpus", "source", 1, input, "test.pdf", group)
+            : await client.SubmitScanJobAsync("corpus", Guid.NewGuid(), 1, input, "test.pdf", group);
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(sent);
+        Assert.Equal(group.ToString(), await sent);
+    }
+
     [Fact]
     public async Task ReadsSnakeCaseJobResponses()
     {
