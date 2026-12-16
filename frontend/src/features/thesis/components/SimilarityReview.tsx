@@ -73,6 +73,9 @@ export function Evidence({
 }
 
 function classification(finding: SimilarityFinding) {
+  if (finding.possibleTranslation && !finding.spans?.length) {
+    return 'Có thể chuyển ngữ · Chưa xác định câu tương ứng';
+  }
   return [...new Set(finding.spans?.map((s) => kinds[s.kind] ?? 'Tương đồng nội dung'))].join(
     ' · ',
   );

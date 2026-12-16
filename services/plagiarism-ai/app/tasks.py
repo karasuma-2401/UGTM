@@ -20,6 +20,7 @@ from app.db import (
     transition_job_status,
 )
 from app.features import build_features
+from app.evidence_gate import default_prefilter, heuristic_review, reverse_checks, verified
 
 logger = logging.getLogger(__name__)
 
@@ -591,11 +592,7 @@ def scan_document(job_id: str):
                     if prefilter_enabled:
                         keep = dense >= min_dense or lexical >= min_lex
                     else:
-                        keep = (
-                            dense >= 0.65
-                            or lexical >= 0.21
-                            or (dense >= 0.53 and lexical >= 0.16)
-                        )
+                        keep = default_prefilter(lexical, dense)
                     if keep:
                         candidates_to_rerank.append((query_chunk, item))
 
@@ -629,6 +626,14 @@ def scan_document(job_id: str):
                     safe_enqueue_job(job_id, "scan", countdown=int(sched["backoff_seconds"]))
                 return
 
+            confirmed_pairs = {}
+            if settings.bidirectional_review_enabled and not settings.classifier_enabled:
+                try:
+                    with timer.time_stage("reverse_rerank"):
+                        confirmed_pairs = reverse_checks(candidates_to_rerank, scores, rerank_pairs)
+                except InferenceError as exc:
+                    logger.warning("Job %s skipped optional reverse rerank (%s)", job_id, type(exc).__name__)
+
             with timer.time_stage("align_and_citation"):
 
                 features_list = [
@@ -657,8 +662,7 @@ def scan_document(job_id: str):
                         else None
                     )
                     if result is None:
-                        # Heuristic demo
-                        review = lexical >= 0.65 or (dense >= 0.68 and score >= 0.67)
+                        review = heuristic_review(lexical, dense, score) or idx in confirmed_pairs
                         decision_source = "heuristic"
                     else:
                         # Multi-Signal Coherence Guard:
@@ -710,6 +714,7 @@ def scan_document(job_id: str):
                             features,
                             result,
                             decision_source,
+                            confirmed_pairs.get(idx),
                         )
 
                 for cno in sorted(best_per_chunk_source.keys()):
@@ -727,6 +732,7 @@ def scan_document(job_id: str):
                         features,
                         result,
                         decision_source,
+                        reverse_score,
                     ) in ranked_candidates:
                         if kept_for_chunk >= max_sources_per_chunk:
                             break
@@ -745,13 +751,13 @@ def scan_document(job_id: str):
                         # Span-Verified Evidence Gate:
                         # Yêu cầu có ít nhất 1 span câu gióng hàng thực tế, HOẶC đồng thuận
                         # cực cao cho trường hợp diễn giải sâu / dịch thuật song ngữ.
-                        span_verified = (
-                            bool(spans)
-                            or (dense >= 0.75 and score >= 0.90 and lexical >= 0.25)
-                            or (dense >= 0.78 and score >= 0.94)
-                        )
-                        if not span_verified:
-                            continue
+                        if not verified(spans, lexical, dense, score) or (
+                            result is None and not heuristic_review(lexical, dense, score)
+                        ):
+                            if result is not None or reverse_score is None:
+                                continue
+                            decision_source = "semantic_review"
+                            features = {**features, "reverse_reranker_score": round(reverse_score, 4)}
 
                         citation = bibliography.finding(
                             query_chunk.text, spans or [], item.pop("_title_hash", None),

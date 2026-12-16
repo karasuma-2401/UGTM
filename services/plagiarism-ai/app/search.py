@@ -158,8 +158,6 @@ def retrieve(
                    + COALESCE(1.0 / (%s + l.r_lex), 0.0) AS rrf_score
             FROM dense d
             FULL OUTER JOIN lexical l ON d.id = l.id
-            ORDER BY rrf_score DESC
-            LIMIT %s
         )
         SELECT c.id AS chunk_id,
                s.source_key,
@@ -178,7 +176,8 @@ def retrieve(
         FROM fused f
         JOIN integrity.chunks c ON c.id = f.chunk_id
         JOIN integrity.sources s ON s.id = c.source_id
-        ORDER BY f.rrf_score DESC
+        ORDER BY (c.content = %s) DESC, f.rrf_score DESC, c.id
+        LIMIT %s
     """
     params = (
         vector,
@@ -193,9 +192,10 @@ def retrieve(
         top_k,
         rrf_k,
         rrf_k,
-        fused_k,
         vector,
         query_text,
+        query_text,
+        fused_k,
     )
 
     # Match the half-precision retrieval benchmark without changing pooled sessions.
@@ -301,14 +301,20 @@ def retrieve_batch(
             SELECT COALESCE(d.q_idx, l.q_idx) AS q_idx,
                    COALESCE(d.id, l.id) AS chunk_id,
                    COALESCE(1.0 / (%s + d.r_dense), 0.0)
-                   + COALESCE(1.0 / (%s + l.r_lex), 0.0) AS rrf_score,
-                   ROW_NUMBER() OVER (
-                       PARTITION BY COALESCE(d.q_idx, l.q_idx)
-                       ORDER BY COALESCE(1.0 / (%s + d.r_dense), 0.0)
-                              + COALESCE(1.0 / (%s + l.r_lex), 0.0) DESC
-                   ) AS rrf_rank
+                   + COALESCE(1.0 / (%s + l.r_lex), 0.0) AS rrf_score
             FROM dense d
             FULL OUTER JOIN lexical l ON d.q_idx = l.q_idx AND d.id = l.id
+        ),
+        ranked AS (
+            -- A literal copy can be absent from selective FTS and lose the
+            -- fusion cutoff. Prioritize it within the existing candidate pool.
+            SELECT f.*, ROW_NUMBER() OVER (
+                PARTITION BY f.q_idx
+                ORDER BY (c.content = q.q_text) DESC, f.rrf_score DESC, c.id
+            ) AS candidate_rank
+            FROM fused f
+            JOIN queries q ON q.q_idx = f.q_idx
+            JOIN integrity.chunks c ON c.id = f.chunk_id
         )
         SELECT f.q_idx,
                c.id AS chunk_id,
@@ -325,12 +331,12 @@ def retrieve_batch(
                f.rrf_score,
                1 - (c.embedding <=> q.q_vec) AS dense_score,
                similarity(c.content, q.q_text) AS lexical_score
-        FROM fused f
+        FROM ranked f
         JOIN queries q ON q.q_idx = f.q_idx
         JOIN integrity.chunks c ON c.id = f.chunk_id
         JOIN integrity.sources s ON s.id = c.source_id
-        WHERE f.rrf_rank <= %s
-        ORDER BY f.q_idx, f.rrf_score DESC
+        WHERE f.candidate_rank <= %s
+        ORDER BY f.q_idx, f.candidate_rank
     """
 
     all_results: list[list[dict]] = [[] for _ in range(len(query_texts))]
@@ -354,8 +360,6 @@ def retrieve_batch(
                 corpus_id,
                 *extra_params,
                 top_k,
-                rrf_k,
-                rrf_k,
                 rrf_k,
                 rrf_k,
                 fused_k,

@@ -32,12 +32,18 @@ def locate_chunks(pages, chunks):
     return locations
 
 
+_ENGLISH_FUNCTION_WORDS = frozenset(
+    "the and of with from for in to is are a this an that these those was were by on at "
+    "as if when while after before until unless which without into each their its".split()
+)
+
+
 def language_hint(text):
     words = re.findall(r"[^\W\d_]+", text.casefold())
     if len(words) < 8:
         return None
     vi = sum(bool(re.search("[à-ỹ]", w)) for w in words)
-    en = len(set(words) & {"the", "and", "of", "with", "from", "for", "in", "to", "is", "are", "a", "this"})
+    en = len(_ENGLISH_FUNCTION_WORDS.intersection(words))
     if vi >= 3 and vi / len(words) >= 0.2:
         return "vi"
     if vi == 0 and en >= 3:
@@ -46,6 +52,18 @@ def language_hint(text):
 
 
 def annotate_report(report, locations):
+    for finding in report["findings"]:
+        spans = finding.get("aligned_spans") or []
+        for span in spans:
+            languages = {language_hint(span["query_text"]), language_hint(span["source_text"])}
+            if languages == {"en", "vi"}:
+                span["possible_translation"] = True
+        # Semantic matches may have no aligned sentences. Never invent highlight offsets.
+        strong = (finding.get("dense_score") or 0) >= .78 and (finding.get("reranker_score") or 0) >= .94
+        if not spans and (strong or finding.get("decision_source") == "semantic_review"):
+            languages = {language_hint(finding.get(key) or "") for key in ("submission_text", "source_text")}
+            if languages == {"en", "vi"}:
+                finding["possible_translation"] = True
     if not locations:
         return
     from app.reports import compute_similarity_coverage
@@ -57,10 +75,6 @@ def annotate_report(report, locations):
     for finding in report["findings"]:
         start, end, chapter = locations[finding["submission_chunk_no"]]
         finding.update(review_start=start, review_end=end, chapter=chapter)
-        for span in finding.get("aligned_spans") or []:
-            languages = {language_hint(span["query_text"]), language_hint(span["source_text"])}
-            if languages == {"en", "vi"}:
-                span["possible_translation"] = True
         matched.append({"submission_start": start, "submission_end": end})
 
     def union(rows):

@@ -1,0 +1,73 @@
+"""Independent diagnostic topics. Negatives share a subject but make different claims."""
+
+TOPICS = [
+    ("Khi bình chứa đầy, bộ phận cấp nước tự động đóng van cho đến lúc mực nước hạ xuống.",
+     "Dòng chảy vào bể bị ngắt ngay khi chạm mức tối đa và chỉ được nối lại sau khi lượng nước trong bể giảm đi.",
+     "The inlet valve closes automatically when the tank is full and stays closed until the water level drops.",
+     "Bộ phận cấp nước ghi lại thời điểm mở van và hiển thị mực nước trong bình trên màn hình.",
+     "The display shows the current water level and the last time the inlet valve opened."),
+    ("Tại mỗi điểm dừng, phần mềm cộng thêm thời gian chờ vào tổng thời gian di chuyển của hành khách.",
+     "Ước tính độ dài chuyến đi bao gồm cả những phút khách phải đợi ở từng trạm.",
+     "The software adds the waiting time at every stop to the passenger's total travel time.",
+     "Phần mềm cho hành khách đổi điểm dừng và hủy chuyến trong thời gian chờ.",
+     "Passengers can change the destination or cancel a journey while waiting at a stop."),
+    ("Lịch sử thay đổi của bản đồ được giữ lại để người dùng có thể khôi phục trạng thái trước khi chỉnh sửa.",
+     "Nhờ lưu các lần cập nhật, công cụ cho phép hoàn tác những thao tác đã thực hiện trên bản đồ.",
+     "The map retains its revision history so users can restore the state before an edit.",
+     "Người dùng có thể xuất lịch sử thay đổi của bản đồ thành bảng thống kê theo khu vực.",
+     "The editor can export a report of the map changes grouped by region."),
+    ("Mỗi lần phát hiện vết nứt, camera lưu lại hình ảnh cùng tọa độ của vị trí trên mặt đường.",
+     "Bất cứ chỗ nào mặt đường bị rạn đều được thiết bị chụp và ghi kèm thông tin định vị.",
+     "Whenever a crack is detected, the camera saves the image with its location on the road.",
+     "Camera được đặt ở vị trí cao để tránh rung khi xe đi qua đoạn đường có vết nứt.",
+     "The camera is mounted high above the road to reduce vibration from passing vehicles."),
+    ("Chỉ các đơn xin nghỉ đã được trưởng bộ phận duyệt mới làm giảm số ngày phép còn lại.",
+     "Quỹ phép của nhân viên được trừ sau khi người phụ trách phòng ban đồng ý cho nghỉ.",
+     "Only leave requests approved by the department head reduce the remaining leave balance.",
+     "Trưởng bộ phận được xem số ngày phép còn lại của nhân viên khi duyệt đơn xin nghỉ.",
+     "The department head can view the employee's leave balance while reviewing a request."),
+    ("Máy quét bỏ qua mã vạch đã đọc trong vòng hai giây để tránh tính tiền hai lần cho cùng sản phẩm.",
+     "Để một món hàng không xuất hiện hai lần trên hóa đơn, thiết bị tạm ngừng nhận lại mã đó trong hai giây.",
+     "The scanner ignores a barcode for two seconds after reading it to avoid charging twice for the same item.",
+     "Máy quét phát âm báo trong hai giây nếu mã vạch của sản phẩm không đọc được.",
+     "The scanner beeps for two seconds if the barcode on an item is unreadable."),
+    ("Thời lượng pin được ước tính từ mức tiêu thụ trung bình trong mười phút gần nhất.",
+     "Thiết bị dự đoán còn dùng được bao lâu bằng cách lấy trung bình lượng điện đã tiêu hao suốt mười phút vừa qua.",
+     "The remaining battery life is estimated from average power consumption over the last ten minutes.",
+     "Khi pin yếu, thiết bị giảm mức tiêu thụ bằng cách tắt màn hình sau mười phút.",
+     "The device turns off its display after ten minutes to save power when the battery is low."),
+    ("Các câu hỏi mà học viên trả lời sai được đưa trở lại vào buổi ôn tập hôm sau.",
+     "Sang ngày kế tiếp, người học sẽ được làm lại những mục mà mình chưa giải đúng.",
+     "Questions answered incorrectly by the learner are presented again in the next day's review session.",
+     "Học viên được xem lời giải của câu hỏi sau khi kết thúc buổi ôn tập.",
+     "The student can read the solutions to the questions after the review session ends."),
+    ("Trước khi ghép hai đám mây điểm, thuật toán loại bỏ các điểm nằm cách xa bề mặt của vật thể.",
+     "Bước lọc những mẫu ở quá xa lớp vỏ đối tượng được thực hiện trước công đoạn hợp nhất hai tập điểm.",
+     "Before merging the two point clouds, the algorithm removes points far from the surface of the object.",
+     "Thuật toán tính diện tích bề mặt của vật thể từ mật độ các điểm trong đám mây điểm.",
+     "The algorithm estimates the surface area of the object from the density of the point cloud."),
+    ("Khi số lượng mẫu của một lớp quá ít, nhóm nghiên cứu tạo thêm ảnh bằng cách xoay các ảnh thuộc lớp đó.",
+     "Để khắc phục sự thiếu hụt dữ liệu ở nhóm thiểu số, các tác giả bổ sung phiên bản đã đổi góc của từng hình.",
+     "When a class has too few samples, the researchers generate more images by rotating images from that class.",
+     "Nhóm nghiên cứu thống kê số lượng mẫu dự đoán sai của từng lớp sau khi xoay ảnh.",
+     "The researchers count the incorrect predictions for each class after rotating the test images."),
+    ("Trình biên tập đánh dấu các đoạn văn đã bị thay đổi kể từ lần lưu gần nhất.",
+     "Muốn biết phần nào vừa được sửa sau khi ghi tệp, người soạn có thể nhìn vào các vùng được làm nổi bật.",
+     "The editor highlights the paragraphs that have changed since the file was last saved.",
+     "Trình biên tập lưu các đoạn văn được đánh dấu vào một tệp riêng theo yêu cầu.",
+     "The editor saves the selected paragraphs in a separate file at the user's request."),
+    ("Bộ định tuyến chuyển lưu lượng sang đường truyền dự phòng nếu không nhận được phản hồi từ đường truyền chính.",
+     "Sự im lặng của kết nối thường dùng khiến dữ liệu được gửi qua tuyến thay thế.",
+     "The router redirects traffic to the backup link if the main link stops responding.",
+     "Bộ định tuyến so sánh lưu lượng trung bình trên đường truyền chính và đường truyền dự phòng.",
+     "The router compares the average traffic on the main link with that on the backup link."),
+]
+
+
+def independent():
+    for i, (source, rewrite, translation, negative, other) in enumerate(TOPICS):
+        yield "external", "paraphrase", rewrite, source, 1
+        yield "external", "same_topic", negative, source, 0
+        for kind, text, label in [("translation", translation, 1), ("bilingual_negative", other, 0)]:
+            q, s = (source, text) if i % 2 else (text, source)
+            yield "external", kind, q, s, label

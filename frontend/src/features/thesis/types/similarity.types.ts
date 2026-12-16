@@ -37,6 +37,7 @@ export interface SimilarityFinding {
   findingIndex?: number;
   chapter?: string | null;
   spans?: { submission: string; source: string; kind: string }[] | null;
+  possibleTranslation?: boolean;
   passageGroupId: string | null;
   submissionChunkNo: number | null;
   submissionPage: number | null;
