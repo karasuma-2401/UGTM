@@ -10,7 +10,7 @@ from app.main import app
 def test_retry_scan_enqueues_only_after_commit(monkeypatch):
     job_id = uuid.uuid4()
     conn = MagicMock()
-    conn.execute.return_value.fetchone.return_value = {"id": job_id}
+    conn.execute.return_value.fetchone.return_value = {"id": job_id, "job_type": "scan"}
     manager = MagicMock()
     manager.__enter__.return_value = conn
     enqueue = MagicMock()
@@ -45,7 +45,7 @@ def test_retry_active_job_is_idempotent(monkeypatch):
     enqueue.assert_not_called()
 
 
-def test_retry_rejects_index_job_and_unknown_job(monkeypatch):
+def test_retry_rejects_completed_index_job_and_unknown_job(monkeypatch):
     conn = MagicMock()
     conn.execute.return_value.fetchone.side_effect = [None, {"job_type": "index", "status": "completed"}, None, None]
     manager = MagicMock()

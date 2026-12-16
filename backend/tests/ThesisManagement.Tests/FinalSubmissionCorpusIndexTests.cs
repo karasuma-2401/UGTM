@@ -359,6 +359,7 @@ public sealed class FinalSubmissionCorpusIndexTests
 
     [Theory]
     [InlineData(HttpStatusCode.ServiceUnavailable, "AI_SERVICE_UNAVAILABLE")]
+    [InlineData(HttpStatusCode.InsufficientStorage, "DATABASE_CAPACITY_LIMIT")]
     [InlineData(HttpStatusCode.UnsupportedMediaType, "UNSUPPORTED_FILE_FORMAT")]
     [InlineData(HttpStatusCode.Conflict, "VERSION_CONFLICT")]
     public async Task PlagiarismAiClient_IndexCorpusDocumentAsync_Maps_Error_Status_Codes(
@@ -462,7 +463,7 @@ public sealed class FinalSubmissionCorpusIndexTests
         public string? LastFileName { get; private set; }
         public Guid? RetriedJobId { get; private set; }
 
-        public Task<ScanJobSubmissionResult> IndexCorpusDocumentAsync(string corpusId, string sourceId, int version, Stream fileStream, string fileName, CancellationToken ct = default)
+        public Task<ScanJobSubmissionResult> IndexCorpusDocumentAsync(string corpusId, string sourceId, int version, Stream fileStream, string fileName, Guid? groupId = null, CancellationToken ct = default)
         {
             LastCorpusId = corpusId;
             LastSourceId = sourceId;
@@ -480,7 +481,7 @@ public sealed class FinalSubmissionCorpusIndexTests
             return Task.FromResult(RetryAccepted);
         }
 
-        public Task<ScanJobSubmissionResult> SubmitScanJobAsync(string corpusId, Guid submissionId, int version, Stream fileStream, string fileName, CancellationToken ct = default)
+        public Task<ScanJobSubmissionResult> SubmitScanJobAsync(string corpusId, Guid submissionId, int version, Stream fileStream, string fileName, Guid? groupId = null, CancellationToken ct = default)
             => throw new NotImplementedException();
 
         public Task<JsonElement?> GetReportRawJsonAsync(Guid jobId, int schema = 3, int page = 1, int pageSize = 100, CancellationToken ct = default)

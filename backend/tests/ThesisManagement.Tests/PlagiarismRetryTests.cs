@@ -146,12 +146,12 @@ public sealed class PlagiarismRetryTests
         public Guid SubmittedJobId { get; set; } = Guid.NewGuid();
         public string PolledStatus { get; set; } = "queued";
         public Task<bool> RetryJobAsync(Guid jobId, CancellationToken ct = default) { RequestedJob = jobId; return Task.FromResult(accepted); }
-        public Task<ScanJobSubmissionResult> SubmitScanJobAsync(string corpusId, Guid submissionId, int version, Stream fileStream, string fileName, CancellationToken ct = default)
+        public Task<ScanJobSubmissionResult> SubmitScanJobAsync(string corpusId, Guid submissionId, int version, Stream fileStream, string fileName, Guid? groupId = null, CancellationToken ct = default)
             => Task.FromResult(new ScanJobSubmissionResult(SubmittedJobId, "queued", true));
         public Task<PlagiarismJobStatusDto?> GetJobStatusAsync(Guid jobId, CancellationToken ct = default)
             => Task.FromResult<PlagiarismJobStatusDto?>(new PlagiarismJobStatusDto(jobId, "scan", PolledStatus, null, 0, 5, null, DateTime.UtcNow));
         public Task<JsonElement?> GetReportRawJsonAsync(Guid jobId, int schema = 3, int page = 1, int pageSize = 100, CancellationToken ct = default) => throw new NotImplementedException();
-        public Task<ScanJobSubmissionResult> IndexCorpusDocumentAsync(string corpusId, string sourceId, int version, Stream fileStream, string fileName, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<ScanJobSubmissionResult> IndexCorpusDocumentAsync(string corpusId, string sourceId, int version, Stream fileStream, string fileName, Guid? groupId = null, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<bool> CheckHealthAsync(CancellationToken ct = default) => throw new NotImplementedException();
     }
 }

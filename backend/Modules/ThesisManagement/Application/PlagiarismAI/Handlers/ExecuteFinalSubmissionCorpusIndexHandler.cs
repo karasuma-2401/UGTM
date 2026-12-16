@@ -250,6 +250,7 @@ public sealed class ExecuteFinalSubmissionCorpusIndexHandler(
             entry.VersionNo,
             fileStream,
             entry.SubmissionFile.FileName,
+            entry.FinalSubmission?.GroupId,
             cancellationToken);
 
         if (result.IsSuccess)
@@ -338,7 +339,14 @@ public sealed class ExecuteFinalSubmissionCorpusIndexHandler(
             {
                 entry.MarkFailed(
                     statusDto.ErrorCode ?? "CORPUS_INDEX_FAILED",
-                    "Quá trình lập chỉ mục tài liệu lưu chiểu thất bại.",
+                    statusDto.ErrorCode switch
+                    {
+                        "CORPUS_DUPLICATE_FILE" => "Tệp trùng hoàn toàn với một nguồn đang hoạt động. Kho AI giữ nguyên bản đã có.",
+                        "CORPUS_VERSION_SUPERSEDED" => "Kho AI đã có phiên bản mới hơn. Phiên bản này không được lập chỉ mục.",
+                        "CORPUS_GROUP_CONFLICT" => "Mã nhóm không khớp nguồn hiện có. Liên hệ quản trị viên để kiểm tra.",
+                        "DATABASE_CAPACITY_LIMIT" => "Kho AI không đủ dung lượng an toàn. Kiểm tra dung lượng trước khi thử lại.",
+                        _ => "Quá trình lập chỉ mục tài liệu lưu chiểu thất bại."
+                    },
                     nowUtc);
             }
         }

@@ -204,6 +204,34 @@ def parse_job(job):
         raise StorageTransientError(f"Transient download error: {exc}") from exc
 
 
+def check_index_admission(con, job, chunk_count):
+    """Check once before inference and again inside the serialized write transaction."""
+    key = job["document_key"]
+    version = int(job["version"])
+    matches = con.execute(
+        """SELECT source_key, version, document_family, file_sha256
+           FROM integrity.sources
+           WHERE corpus_id = %s AND is_active
+             AND (source_key = %s OR file_sha256 = %s)
+           ORDER BY (source_key = %s) DESC""",
+        (job["corpus_id"], key, job["file_sha256"], key),
+    ).fetchall()
+    for row in matches:
+        same_key = row["source_key"] == key
+        if same_key and row["document_family"] and job.get("document_family") and (
+            row["document_family"] != job["document_family"]
+        ):
+            raise ValueError("CORPUS_GROUP_CONFLICT")
+        # Historical imports support inactive versions. A late archive job, however,
+        # must not report that an obsolete submission was activated.
+        if same_key and key.startswith("final-submission-") and row["version"] > version:
+            raise ValueError("CORPUS_VERSION_SUPERSEDED")
+        if row["file_sha256"] == job["file_sha256"] and (not same_key or row["version"] != version):
+            raise ValueError("CORPUS_DUPLICATE_FILE")
+    if exceeds_budget(storage_snapshot(con, details=True), chunk_count):
+        raise ValueError("DATABASE_CAPACITY_LIMIT")
+
+
 @celery_app.task(name="app.tasks.index_source")
 def index_source(job_id: str):
     import os
@@ -250,8 +278,7 @@ def index_source(job_id: str):
             return
 
         with connect() as con:
-            if exceeds_budget(storage_snapshot(con, details=True), len(chunks)):
-                raise ValueError("DATABASE_CAPACITY_LIMIT")
+            check_index_admission(con, job, len(chunks))
         record_job_checkpoint(job_id, "parsed", {"chunks_count": len(chunks)}, attempt=job_attempt)
 
         try:
@@ -289,16 +316,16 @@ def index_source(job_id: str):
                        AND attempt = %s FOR UPDATE""", (job_id, job_attempt)
                 ).fetchone():
                     return
-                if exceeds_budget(storage_snapshot(con, details=True), len(chunks)):
-                    raise ValueError("DATABASE_CAPACITY_LIMIT")
+                check_index_admission(con, job, len(chunks))
                 row = con.execute(
                     """
                     INSERT INTO integrity.sources
-                      (corpus_id, source_key, version, filename, file_sha256, title_hash)
-                    VALUES (%s,%s,%s,%s,%s,%s)
+                      (corpus_id, source_key, version, filename, file_sha256, title_hash, document_family)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s)
                     ON CONFLICT (corpus_id, source_key, version)
                     DO UPDATE SET filename = EXCLUDED.filename,
                                   title_hash = EXCLUDED.title_hash,
+                                  document_family = COALESCE(EXCLUDED.document_family, sources.document_family),
                                   file_sha256 = EXCLUDED.file_sha256
                     RETURNING id
                     """,
@@ -309,6 +336,7 @@ def index_source(job_id: str):
                         display_filename,
                         job["file_sha256"],
                         job.get("_title_hash"),
+                        job.get("document_family"),
                     ),
                 ).fetchone()
                 source_id = row["id"]
@@ -431,6 +459,9 @@ def index_source(job_id: str):
     except ValueError as exc:
         code = str(exc)
         known_codes = {
+            "CORPUS_DUPLICATE_FILE",
+            "CORPUS_GROUP_CONFLICT",
+            "CORPUS_VERSION_SUPERSEDED",
             "DATABASE_CAPACITY_LIMIT",
             "CORPUS_EMPTY",
             "EMPTY_TEXT",
