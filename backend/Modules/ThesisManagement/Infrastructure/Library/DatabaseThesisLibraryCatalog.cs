@@ -71,7 +71,10 @@ internal sealed class DatabaseThesisLibraryCatalog(
                     advisor AS "Advisor", department AS "Department", academic_year AS "AcademicYear",
                     semester AS "Semester", keywords AS "Keywords", published_at AS "PublishedAt",
                     NULL::uuid AS "SubmissionId", NULL::integer AS "PackageVersion",
-                    NULL::text AS "ManifestSha256", source_order
+                    NULL::text AS "ManifestSha256",
+                    document_object_key AS "DocumentObjectKey", document_file_name AS "DocumentFileName",
+                    document_file_size AS "DocumentFileSize", document_page_count AS "DocumentPageCount",
+                    source_order
                 FROM thesis.library_publication
                 WHERE published_at <= {now} AND NOT (slug = ANY ({reservedSlugs}))
                     AND (archive_id IS NULL OR NOT (archive_id = ANY ({boundSubmissions})))
@@ -80,13 +83,16 @@ internal sealed class DatabaseThesisLibraryCatalog(
                 SELECT c.*, -1 FROM jsonb_to_recordset({configJson}::jsonb) AS c(
                     "Slug" text, "Title" text, "Abstract" text, "Authors" text[], "Advisor" text,
                     "Department" text, "AcademicYear" text, "Semester" text, "Keywords" text[],
-                    "PublishedAt" timestamptz, "SubmissionId" uuid, "PackageVersion" integer, "ManifestSha256" text)
+                    "PublishedAt" timestamptz, "SubmissionId" uuid, "PackageVersion" integer, "ManifestSha256" text,
+                    "DocumentObjectKey" text, "DocumentFileName" text, "DocumentFileSize" bigint, "DocumentPageCount" integer)
             )
             , publications AS (SELECT DISTINCT ON ("Slug") * FROM candidates ORDER BY "Slug", source_order)
             SELECT "Slug" COLLATE "C" AS slug, "Title" COLLATE thesis.library_vi AS title, "Abstract" AS abstract, "Authors" AS authors,
                 "Advisor" AS advisor, "Department" AS department, "AcademicYear" AS academic_year,
                 "Semester" AS semester, "Keywords" AS keywords, "PublishedAt" AS published_at,
-                "SubmissionId" AS submission_id, "PackageVersion" AS package_version, "ManifestSha256" AS manifest_sha256
+                "SubmissionId" AS submission_id, "PackageVersion" AS package_version, "ManifestSha256" AS manifest_sha256,
+                "DocumentObjectKey" AS document_object_key, "DocumentFileName" AS document_file_name,
+                "DocumentFileSize" AS document_file_size, "DocumentPageCount" AS document_page_count
             FROM publications
             WHERE ({year} = '' OR "AcademicYear" = {year})
                 AND ({semester} = '' OR "Semester" = {semester})

@@ -22,6 +22,18 @@ public sealed class ThesisLibraryPublication
     public Guid? SubmissionId { get; set; }
     public int? PackageVersion { get; set; }
     public string? ManifestSha256 { get; set; }
+    public string? DocumentObjectKey { get; set; }
+    public string? DocumentFileName { get; set; }
+    public long? DocumentFileSize { get; set; }
+    public int? DocumentPageCount { get; set; }
+
+    public static bool IsSafeLegacyObjectKey(string? value)
+        => !string.IsNullOrWhiteSpace(value)
+           && value.Length <= 500
+           && value.StartsWith("library/legacy/", StringComparison.Ordinal)
+           && !value.Contains("..", StringComparison.Ordinal)
+           && !value.Contains('\\', StringComparison.Ordinal)
+           && Regex.IsMatch(value, "^library/legacy/[A-Za-z0-9._/-]+$", RegexOptions.CultureInvariant);
 
     public bool IsValid() => Slug is not null && Regex.IsMatch(Slug, "^[a-z0-9]+(?:-[a-z0-9]+)*$", RegexOptions.CultureInvariant)
         && Slug.Length <= 100 && Text(Title, 500) && Text(Abstract, 10000) && Text(Advisor, 200)
@@ -32,15 +44,27 @@ public sealed class ThesisLibraryPublication
         && PublishedAt != default
         && (SubmissionId is null && PackageVersion is null && ManifestSha256 is null
             || SubmissionId is { } id && id != Guid.Empty && PackageVersion is > 0 && ManifestSha256 is not null
-            && Regex.IsMatch(ManifestSha256, "^[a-f0-9]{64}$", RegexOptions.CultureInvariant));
+            && Regex.IsMatch(ManifestSha256, "^[a-f0-9]{64}$", RegexOptions.CultureInvariant))
+        && (DocumentObjectKey is null && DocumentFileName is null && DocumentFileSize is null && DocumentPageCount is null
+            || IsSafeLegacyObjectKey(DocumentObjectKey) && Text(DocumentFileName, 255)
+            && (DocumentFileSize is null or > 0) && (DocumentPageCount is null or > 0));
     private static bool Text(string? value, int max) => !string.IsNullOrWhiteSpace(value) && value.Length <= max && !value.Contains('\0');
-    public PublicThesisDto ToPublic() => new(Slug, Title, Abstract, Authors, Advisor, Department, AcademicYear,
-        Semester, Keywords, PublishedAt, SubmissionId.HasValue);
+    public PublicThesisDto ToPublic()
+    {
+        var hasLegacyDocument = IsSafeLegacyObjectKey(DocumentObjectKey) && !string.IsNullOrWhiteSpace(DocumentFileName);
+        var hasDocument = SubmissionId.HasValue || hasLegacyDocument;
+        return new(Slug, Title, Abstract, Authors, Advisor, Department, AcademicYear,
+            Semester, Keywords, PublishedAt, hasDocument,
+            hasDocument ? DocumentFileName : null,
+            hasDocument ? DocumentFileSize : null,
+            hasDocument ? DocumentPageCount : null);
+    }
 }
 
 public sealed record PublicThesisDto(string Slug, string Title, string Abstract, IReadOnlyList<string> Authors,
     string Advisor, string Department, string AcademicYear, string Semester, IReadOnlyList<string> Keywords,
-    DateTimeOffset PublishedAt, bool HasDocument);
+    DateTimeOffset PublishedAt, bool HasDocument, string? DocumentFileName = null, long? DocumentFileSize = null,
+    int? DocumentPageCount = null);
 public sealed record PublicThesisPageDto(IReadOnlyList<PublicThesisDto> Items, int TotalCount, int PageNumber, int PageSize,
     IReadOnlyList<string> Years, IReadOnlyList<string> Semesters, IReadOnlyList<string> Departments);
 public sealed record ThesisLibraryQuery(string? Q = null, string? Year = null, string? Semester = null,

@@ -384,6 +384,12 @@ export function ThesisSearch({ preview = false }: { preview?: boolean }) {
               <div className="thesis-result-year">
                 <span>{thesis.academicYear || 'Chưa rõ năm học'}</span>
                 {thesis.semester && <small>{thesis.semester}</small>}
+                {thesis.hasDocument && (
+                  <small className="thesis-result-doc-tag">
+                    {thesis.documentFileName?.toLowerCase().endsWith('.docx') ? 'DOCX' : 'PDF'}
+                    {thesis.documentPageCount ? ` · ${thesis.documentPageCount} tr.` : ''}
+                  </small>
+                )}
               </div>
               <div className="thesis-result-body">
                 {thesis.department && (

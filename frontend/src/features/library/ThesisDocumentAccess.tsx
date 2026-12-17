@@ -1,17 +1,34 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowUpRight, BookOpen, Download, LockKeyhole } from 'lucide-react';
+import { ArrowUpRight, BookOpen, Download, FileText, LockKeyhole } from 'lucide-react';
 import axios from 'axios';
 import { useAuth } from '@/shared/auth';
 import { getThesisDocument } from './libraryApi';
+
+function formatDocumentSize(bytes?: number | null) {
+  if (!bytes || bytes <= 0) return null;
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} MB`;
+}
+
+function getFileFormat(fileName?: string | null): 'PDF' | 'DOCX' {
+  return fileName?.toLowerCase().endsWith('.docx') ? 'DOCX' : 'PDF';
+}
 
 // Keyed by publication/account in the detail page: a private URL cannot survive an account change.
 export function ThesisDocumentAccess({
   slug,
   hasDocument,
+  documentFileName,
+  documentFileSize,
+  documentPageCount,
 }: {
   slug: string;
   hasDocument: boolean;
+  documentFileName?: string | null;
+  documentFileSize?: number | null;
+  documentPageCount?: number | null;
 }) {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
@@ -22,12 +39,14 @@ export function ThesisDocumentAccess({
     error?: string;
     loading?: boolean;
   }>({});
+
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
+
   useEffect(() => {
     if (!state.expiresAt) return;
     const timer = setTimeout(
@@ -36,6 +55,7 @@ export function ThesisDocumentAccess({
     );
     return () => clearTimeout(timer);
   }, [state.expiresAt]);
+
   async function requestDocument() {
     setState({ loading: true });
     try {
@@ -51,12 +71,42 @@ export function ThesisDocumentAccess({
         });
     }
   }
+
+  const format = getFileFormat(documentFileName);
+  const sizeLabel = formatDocumentSize(documentFileSize);
+  const metaParts = [
+    format,
+    sizeLabel,
+    documentPageCount && documentPageCount > 0 ? `${documentPageCount} trang` : null,
+  ].filter(Boolean);
+
   return (
     <div className="thesis-document-action">
-      <BookOpen size={26} />
-      <h3>Tài liệu khóa luận</h3>
+      <div className="thesis-document-action-head">
+        <BookOpen size={20} aria-hidden="true" />
+        <h3>Tài liệu khóa luận</h3>
+      </div>
+
+      {hasDocument && documentFileName && (
+        <div className="thesis-file-card">
+          <div className="thesis-file-card-icon" aria-hidden="true">
+            <FileText size={18} />
+          </div>
+          <div className="thesis-file-card-body">
+            <p className="thesis-file-name" title={documentFileName}>
+              {documentFileName}
+            </p>
+            {metaParts.length > 0 && (
+              <p className="thesis-file-meta">{metaParts.join(' · ')}</p>
+            )}
+          </div>
+        </div>
+      )}
+
       {!hasDocument ? (
-        <p>Tài liệu hiện chưa được mở để đọc trực tuyến.</p>
+        <p className="thesis-document-unavailable">
+          Tài liệu hiện chưa được mở để đọc trực tuyến.
+        </p>
       ) : !isAuthenticated ? (
         <>
           <p>Đăng nhập tài khoản UGTM để đọc hoặc tải tài liệu được cấp quyền.</p>
@@ -74,13 +124,17 @@ export function ThesisDocumentAccess({
             rel="noreferrer"
             className="public-button public-button-blue"
           >
-            Mở / tải PDF
+            {format === 'DOCX' ? 'Tải xuống tệp (.docx)' : 'Mở / tải PDF'}
             <ArrowUpRight size={17} />
           </a>
         </>
       ) : (
         <>
-          <p>Tài liệu PDF dành cho tài khoản được cấp quyền.</p>
+          <p>
+            {format === 'DOCX'
+              ? 'Tài liệu Word (.docx) dành cho tài khoản UGTM được cấp quyền.'
+              : 'Tài liệu PDF dành cho tài khoản UGTM được cấp quyền.'}
+          </p>
           <button
             disabled={state.loading}
             type="button"
@@ -88,7 +142,11 @@ export function ThesisDocumentAccess({
             className="public-button public-button-blue"
           >
             <Download size={16} />
-            {state.loading ? 'Đang mở tài liệu…' : 'Đọc / tải tài liệu'}
+            {state.loading
+              ? 'Đang mở tài liệu…'
+              : format === 'DOCX'
+                ? 'Tải tài liệu (.docx)'
+                : 'Đọc / tải PDF'}
           </button>
         </>
       )}
