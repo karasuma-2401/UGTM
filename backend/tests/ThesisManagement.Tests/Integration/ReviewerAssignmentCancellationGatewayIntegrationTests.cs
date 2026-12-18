@@ -20,18 +20,22 @@ public sealed partial class ReviewerAssignmentTransactionIntegrationTests
         Assert.Contains("@backend path /api/*", caddyfile);
         Assert.Contains("reverse_proxy backend:8080", caddyfile);
         var image = Environment.GetEnvironmentVariable("UGTM_GATEWAY_TEST_IMAGE");
-        if (string.IsNullOrWhiteSpace(image))
+        // The final FROM is scratch, not a runnable Caddy image.
+        await using var localImage = string.IsNullOrWhiteSpace(image)
+            ? new ImageFromDockerfileBuilder()
+                .WithDockerfileDirectory(Path.Combine(root.FullName, "docker", "gateway"))
+                .Build()
+            : null;
+        if (localImage is not null)
         {
-            // Local tests use the pinned upstream runtime; PR CI supplies the rebuilt gateway image.
-            var dockerfile = await File.ReadAllLinesAsync(Path.Combine(root.FullName, "docker", "gateway", "Dockerfile"));
-            image = dockerfile.Last(value => value.StartsWith("FROM ", StringComparison.Ordinal))
-                .Split(' ', StringSplitOptions.RemoveEmptyEntries)[1];
+            await localImage.CreateAsync();
+            image = localImage.FullName;
         }
         var port = checked((ushort)client.BaseAddress!.Port);
         // Keep the production routing/header/encoding rules. Only replace the upstream address and use HTTP on a test port.
         caddyfile = caddyfile.Replace("backend:8080", $"host.testcontainers.internal:{port}", StringComparison.Ordinal);
         await TestcontainersSettings.ExposeHostPortsAsync(port);
-        await using var gateway = new ContainerBuilder(image)
+        await using var gateway = new ContainerBuilder(image!)
             .WithPortBinding(8080, true)
             .WithEnvironment("API_HOST", "http://:8080")
             .WithEnvironment("ACME_EMAIL", "gateway@test.example")
