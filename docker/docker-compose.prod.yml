@@ -143,7 +143,7 @@ services:
       retries: 5
 
   minio:
-    image: ${MINIO_IMAGE:-cgr.dev/chainguard/minio@sha256:33c0bd052ced5ed23feb802e08c43dc241129ceeccec4182be87fdfb7cccfcf7}
+    image: ${MINIO_IMAGE:-cgr.dev/chainguard/minio@sha256:2ef0154c31a4a98c80a338a39776e8797c13068bcfd9313fa77b8de95584fae5}
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
