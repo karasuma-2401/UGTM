@@ -18,4 +18,8 @@ public sealed class ImportedThesisPublication
     public string Semester { get; set; } = "";
     public string[] Keywords { get; set; } = [];
     public DateTimeOffset? PublishedAt { get; set; }
+    public string? DocumentObjectKey { get; set; }
+    public string? DocumentFileName { get; set; }
+    public long? DocumentFileSize { get; set; }
+    public int? DocumentPageCount { get; set; }
 }

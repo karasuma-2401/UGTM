@@ -74,7 +74,21 @@ public sealed class ThesisLibraryTests
         var row = Publication(); row.SubmissionId = Guid.NewGuid(); row.PackageVersion = 1; row.ManifestSha256 = new string('a', 64);
         var json = JsonSerializer.Serialize(row.ToPublic(), new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.DoesNotContain(row.SubmissionId.ToString()!, json); Assert.DoesNotContain("manifest", json, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("downloadUrl", json); Assert.DoesNotContain("objectKey", json);
+        Assert.DoesNotContain("downloadUrl", json); Assert.DoesNotContain("objectKey", json, StringComparison.OrdinalIgnoreCase);
+
+        var legacy = Publication("khoa-luan-cu-demo");
+        legacy.DocumentObjectKey = "library/legacy/uit_thesis/kltn-demo.pdf";
+        legacy.DocumentFileName = "Nghien-cuu-du-lieu.pdf";
+        legacy.DocumentFileSize = 2_450_000;
+        legacy.DocumentPageCount = 86;
+        var legacyDto = legacy.ToPublic();
+        Assert.True(legacyDto.HasDocument);
+        Assert.Equal("Nghien-cuu-du-lieu.pdf", legacyDto.DocumentFileName);
+        Assert.Equal(2_450_000, legacyDto.DocumentFileSize);
+        Assert.Equal(86, legacyDto.DocumentPageCount);
+        var legacyJson = JsonSerializer.Serialize(legacyDto, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.DoesNotContain("library/legacy/", legacyJson);
+        Assert.DoesNotContain("objectKey", legacyJson, StringComparison.OrdinalIgnoreCase);
     }
     [Fact]
     public void Publication_configuration_fails_closed_on_duplicate_slug_or_partial_document_binding()
@@ -116,6 +130,37 @@ public sealed class ThesisLibraryTests
         Assert.True(result.IsSuccess); Assert.Equal(1, f.Storage.Signs);
         Assert.Equal(TimeSpan.FromMinutes(5), f.Storage.Ttl); Assert.Equal(f.File.ObjectKey, f.Storage.Key);
         Assert.Equal(Now.AddMinutes(5), result.Value.ExpiresAt);
+    }
+
+    [Fact]
+    public async Task Active_reader_can_download_imported_legacy_document_only_under_legacy_prefix()
+    {
+        var f = new DocumentFixture();
+        f.Publication.SubmissionId = null;
+        f.Publication.PackageVersion = null;
+        f.Publication.ManifestSha256 = null;
+        f.Publication.DocumentObjectKey = "library/legacy/uit_thesis/kltn-demo.pdf";
+        f.Publication.DocumentFileName = "Nghien-cuu-du-lieu.pdf";
+
+        var ok = await f.Handler().HandleAsync(f.Publication.Slug, default);
+        Assert.True(ok.IsSuccess);
+        Assert.Equal(1, f.Storage.Signs);
+        Assert.Equal("library/legacy/uit_thesis/kltn-demo.pdf", f.Storage.Key);
+        Assert.Equal("Nghien-cuu-du-lieu.pdf", f.Storage.FileName);
+        Assert.True(f.Storage.Inline);
+        Assert.Equal(TimeSpan.FromMinutes(5), f.Storage.Ttl);
+
+        f.Publication.DocumentObjectKey = "library/legacy/uit_thesis/kltn-demo.docx";
+        f.Publication.DocumentFileName = "Nghien-cuu-du-lieu.docx";
+        var docxOk = await f.Handler().HandleAsync(f.Publication.Slug, default);
+        Assert.True(docxOk.IsSuccess);
+        Assert.False(f.Storage.Inline);
+
+        foreach (var unsafeKey in new[] { "private/bound-report.pdf", "library/legacy/../private/secret.pdf", "library/legacy/bad\\path.pdf" })
+        {
+            f.Publication.DocumentObjectKey = unsafeKey;
+            Assert.True((await f.Handler().HandleAsync(f.Publication.Slug, default)).IsFailure);
+        }
     }
     private sealed class DocumentFixture
     {
@@ -179,8 +224,12 @@ public sealed class ThesisLibraryTests
         public int Signs { get; private set; }
         public TimeSpan Ttl { get; private set; }
         public string? Key { get; private set; }
+        public string? FileName { get; private set; }
+        public bool Inline { get; private set; }
         public Task<Uri> CreateDownloadUriAsync(string key, string name, TimeSpan ttl, CancellationToken token = default)
-        { Signs++; Key = key; Ttl = ttl; return Task.FromResult(new Uri("https://storage.example.test/signed-report")); }
+            => CreateDownloadUriAsync(key, name, ttl, false, token);
+        public Task<Uri> CreateDownloadUriAsync(string key, string name, TimeSpan ttl, bool inline, CancellationToken token = default)
+        { Signs++; Key = key; FileName = name; Ttl = ttl; Inline = inline; return Task.FromResult(new Uri("https://storage.example.test/signed-report")); }
         public Task<Uri> CreateDownloadUriAsync(string key, TimeSpan ttl, CancellationToken token = default) => throw new NotSupportedException();
         public Task UploadAsync(ThesisSubmissionObjectWriteRequest request, Stream content, CancellationToken token = default) => throw new NotSupportedException();
         public Task DeleteAsync(string key, CancellationToken token = default) => throw new NotSupportedException();
