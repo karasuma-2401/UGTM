@@ -14,6 +14,9 @@ export interface PublicThesis {
   keywords: string[];
   publishedAt: string;
   hasDocument: boolean;
+  documentFileName?: string | null;
+  documentFileSize?: number | null;
+  documentPageCount?: number | null;
 }
 export interface ThesisSearch {
   q: string;

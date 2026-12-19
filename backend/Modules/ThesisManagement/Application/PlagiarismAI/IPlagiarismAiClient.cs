@@ -11,6 +11,7 @@ public interface IPlagiarismAiClient
         int version,
         Stream fileStream,
         string fileName,
+        Guid? groupId = null,
         CancellationToken ct = default);
 
     Task<PlagiarismJobStatusDto?> GetJobStatusAsync(
@@ -32,6 +33,7 @@ public interface IPlagiarismAiClient
         int version,
         Stream fileStream,
         string fileName,
+        Guid? groupId = null,
         CancellationToken ct = default);
 
     Task<bool> CheckHealthAsync(CancellationToken ct = default);

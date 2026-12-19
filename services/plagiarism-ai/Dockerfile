@@ -5,11 +5,13 @@ WORKDIR /service
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
-# The base image can predate Debian's glibc and OpenSSL security updates.
+# The base image can predate Debian's glibc, shadow, and OpenSSL security updates.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         libc6 \
         libc-bin \
+        login.defs \
+        passwd \
         libgomp1 \
         zlib1g \
         libzstd1 \
@@ -18,6 +20,9 @@ RUN apt-get update \
         openssl-provider-legacy \
     && for package in libc6 libc-bin; do \
         dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge '2.41-12+deb13u6' || exit 1; \
+    done \
+    && for package in login.defs passwd; do \
+        dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge '1:4.17.5-0+deb13u1' || exit 1; \
     done \
     && for package in libssl3t64 openssl openssl-provider-legacy; do \
         dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge '3.5.10-1~deb13u1' || exit 1; \

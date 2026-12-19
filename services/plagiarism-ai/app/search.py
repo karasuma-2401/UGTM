@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from app.config import settings
 from app.db import connect
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -95,6 +96,8 @@ def _build_filter_clause(
 ) -> tuple[str, list[object]]:
     extra_filters: list[str] = []
     extra_params: list[object] = []
+    if settings.inference_mode == "remote":
+        extra_filters.append("AND s.processing_permission = 'all'")
     if exclude_source_keys:
         extra_filters.append("AND NOT (s.source_key = ANY(%s))")
         extra_params.append(list(exclude_source_keys))
@@ -133,11 +136,11 @@ def retrieve(
     unified_sql = f"""
         WITH dense AS (
             SELECT c.id,
-                   ROW_NUMBER() OVER (ORDER BY c.embedding <=> %s::vector) AS r_dense
+                   ROW_NUMBER() OVER (ORDER BY c.embedding::halfvec(1024) <=> %s::halfvec(1024)) AS r_dense
             FROM integrity.chunks c
             JOIN integrity.sources s ON s.id = c.source_id
             WHERE s.corpus_id = %s AND s.is_active = TRUE{filter_clause}
-            ORDER BY c.embedding <=> %s::vector
+            ORDER BY c.embedding::halfvec(1024) <=> %s::halfvec(1024)
             LIMIT %s
         ),
         lexical AS (
@@ -155,13 +158,12 @@ def retrieve(
                    + COALESCE(1.0 / (%s + l.r_lex), 0.0) AS rrf_score
             FROM dense d
             FULL OUTER JOIN lexical l ON d.id = l.id
-            ORDER BY rrf_score DESC
-            LIMIT %s
         )
         SELECT c.id AS chunk_id,
                s.source_key,
                s.version AS source_version,
                s.filename AS source_filename,
+               s.title_hash,
                s.document_family,
                c.page_number AS source_page,
                c.start_offset AS source_start,
@@ -174,7 +176,8 @@ def retrieve(
         FROM fused f
         JOIN integrity.chunks c ON c.id = f.chunk_id
         JOIN integrity.sources s ON s.id = c.source_id
-        ORDER BY f.rrf_score DESC
+        ORDER BY (c.content = %s) DESC, f.rrf_score DESC, c.id
+        LIMIT %s
     """
     params = (
         vector,
@@ -189,15 +192,19 @@ def retrieve(
         top_k,
         rrf_k,
         rrf_k,
-        fused_k,
         vector,
         query_text,
+        query_text,
+        fused_k,
     )
 
+    # Match the half-precision retrieval benchmark without changing pooled sessions.
     if con is not None:
+        con.execute("SET LOCAL hnsw.ef_search = 100")
         rows = con.execute(unified_sql, params).fetchall()
     else:
         with connect() as db_con:
+            db_con.execute("SET LOCAL hnsw.ef_search = 100")
             rows = db_con.execute(unified_sql, params).fetchall()
 
     results: list[dict] = []
@@ -208,6 +215,7 @@ def retrieve(
                 "source_key": row["source_key"],
                 "source_version": int(row["source_version"]),
                 "source_filename": row["source_filename"],
+                "_title_hash": row.get("title_hash"),
                 "document_family": row.get("document_family"),
                 "source_page": row["source_page"],
                 "source_start": int(row["source_start"]),
@@ -266,11 +274,11 @@ def retrieve_batch(
             FROM queries q
             CROSS JOIN LATERAL (
                 SELECT c.id,
-                       ROW_NUMBER() OVER (ORDER BY c.embedding <=> q.q_vec) AS r_dense
+                       ROW_NUMBER() OVER (ORDER BY c.embedding::halfvec(1024) <=> q.q_vec::halfvec(1024)) AS r_dense
                 FROM integrity.chunks c
                 JOIN integrity.sources s ON s.id = c.source_id
                 WHERE s.corpus_id = %s AND s.is_active = TRUE{filter_clause}
-                ORDER BY c.embedding <=> q.q_vec
+                ORDER BY c.embedding::halfvec(1024) <=> q.q_vec::halfvec(1024)
                 LIMIT %s
             ) d
         ),
@@ -293,20 +301,27 @@ def retrieve_batch(
             SELECT COALESCE(d.q_idx, l.q_idx) AS q_idx,
                    COALESCE(d.id, l.id) AS chunk_id,
                    COALESCE(1.0 / (%s + d.r_dense), 0.0)
-                   + COALESCE(1.0 / (%s + l.r_lex), 0.0) AS rrf_score,
-                   ROW_NUMBER() OVER (
-                       PARTITION BY COALESCE(d.q_idx, l.q_idx)
-                       ORDER BY COALESCE(1.0 / (%s + d.r_dense), 0.0)
-                              + COALESCE(1.0 / (%s + l.r_lex), 0.0) DESC
-                   ) AS rrf_rank
+                   + COALESCE(1.0 / (%s + l.r_lex), 0.0) AS rrf_score
             FROM dense d
             FULL OUTER JOIN lexical l ON d.q_idx = l.q_idx AND d.id = l.id
+        ),
+        ranked AS (
+            -- A literal copy can be absent from selective FTS and lose the
+            -- fusion cutoff. Prioritize it within the existing candidate pool.
+            SELECT f.*, ROW_NUMBER() OVER (
+                PARTITION BY f.q_idx
+                ORDER BY (c.content = q.q_text) DESC, f.rrf_score DESC, c.id
+            ) AS candidate_rank
+            FROM fused f
+            JOIN queries q ON q.q_idx = f.q_idx
+            JOIN integrity.chunks c ON c.id = f.chunk_id
         )
         SELECT f.q_idx,
                c.id AS chunk_id,
                s.source_key,
                s.version AS source_version,
                s.filename AS source_filename,
+               s.title_hash,
                s.document_family,
                c.page_number AS source_page,
                c.start_offset AS source_start,
@@ -316,16 +331,17 @@ def retrieve_batch(
                f.rrf_score,
                1 - (c.embedding <=> q.q_vec) AS dense_score,
                similarity(c.content, q.q_text) AS lexical_score
-        FROM fused f
+        FROM ranked f
         JOIN queries q ON q.q_idx = f.q_idx
         JOIN integrity.chunks c ON c.id = f.chunk_id
         JOIN integrity.sources s ON s.id = c.source_id
-        WHERE f.rrf_rank <= %s
-        ORDER BY f.q_idx, f.rrf_score DESC
+        WHERE f.candidate_rank <= %s
+        ORDER BY f.q_idx, f.candidate_rank
     """
 
     all_results: list[list[dict]] = [[] for _ in range(len(query_texts))]
     with connect() as con:
+        con.execute("SET LOCAL hnsw.ef_search = 100")
         for start in range(0, len(query_texts), batch_size):
             end = min(start + batch_size, len(query_texts))
             q_indices = list(range(start, end))
@@ -346,8 +362,6 @@ def retrieve_batch(
                 top_k,
                 rrf_k,
                 rrf_k,
-                rrf_k,
-                rrf_k,
                 fused_k,
             )
             rows = con.execute(batch_sql, params).fetchall()
@@ -359,6 +373,7 @@ def retrieve_batch(
                         "source_key": row["source_key"],
                         "source_version": int(row["source_version"]),
                         "source_filename": row["source_filename"],
+                        "_title_hash": row.get("title_hash"),
                         "document_family": row.get("document_family"),
                         "source_page": row["source_page"],
                         "source_start": int(row["source_start"]),

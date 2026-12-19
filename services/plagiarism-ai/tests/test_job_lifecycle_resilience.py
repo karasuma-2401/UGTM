@@ -192,6 +192,8 @@ def test_schedule_waiting_for_compute(db_conn):
         assert res1["backoff_seconds"] == 10.0
 
         # Attempt 2 -> 3 (20s backoff)
+        db_conn.execute("UPDATE integrity.jobs SET retry_after = now() WHERE id = %s", (jid,))
+        assert transition_job_status(jid, "processing", from_status="waiting_for_compute", con=db_conn)
         res2 = schedule_waiting_for_compute(
             jid,
             error_code="COLAB_DISCONNECTED",
@@ -203,6 +205,8 @@ def test_schedule_waiting_for_compute(db_conn):
         assert res2["backoff_seconds"] == 20.0
 
         # Attempt 3 -> Exhausted (since current attempt 3 >= max_attempts 3)
+        db_conn.execute("UPDATE integrity.jobs SET retry_after = now() WHERE id = %s", (jid,))
+        assert transition_job_status(jid, "processing", from_status="waiting_for_compute", con=db_conn)
         res3 = schedule_waiting_for_compute(
             jid,
             error_code="GPU_TIMEOUT",
@@ -366,7 +370,7 @@ def test_scan_task_gpu_disconnect_and_resume(monkeypatch):
     # 1. Transient GPU failure during encode
     with patch("app.tasks.parse_job", return_value=fake_chunks), \
          patch("app.models.encode_texts", side_effect=InferenceError("Colab GPU offline", error_code="GPU_UNAVAILABLE")), \
-         patch("app.tasks.scan_document.apply_async") as mock_retry:
+         patch("app.tasks.safe_enqueue_job") as mock_retry:
 
         scan_document(jid)
 
@@ -397,7 +401,7 @@ def test_scan_task_gpu_disconnect_and_resume(monkeypatch):
          patch("app.models.encode_texts", return_value=[fake_vector]), \
          patch("app.search.retrieve", return_value=[fake_candidate]), \
          patch("app.models.rerank_pairs", side_effect=InferenceError("Colab GPU disconnected", error_code="GPU_UNAVAILABLE")), \
-         patch("app.tasks.scan_document.apply_async") as mock_retry:
+         patch("app.tasks.safe_enqueue_job") as mock_retry:
 
         scan_document(jid)
 
@@ -447,14 +451,14 @@ def test_permanent_error_no_retry(monkeypatch):
     monkeypatch.setattr("app.tasks.get_job", lambda j_id: fake_job)
     monkeypatch.setattr("app.tasks.transition_job_status", lambda *a, **kw: True)
     monkeypatch.setattr("app.tasks.record_job_heartbeat", lambda *a, **kw: True)
-    monkeypatch.setattr("app.tasks.set_status", lambda j_id, st, code: status_updates.append((st, code)))
+    monkeypatch.setattr("app.tasks.set_status", lambda j_id, st, code, **kw: status_updates.append((st, code)))
 
     mock_con = MagicMock()
     mock_con.execute.return_value.fetchone.return_value = {"n": 5}
     monkeypatch.setattr("app.tasks.connect", lambda *a, **kw: MagicMock(__enter__=lambda s: mock_con, __exit__=lambda *a: None))
 
     with patch("app.tasks.parse_job", side_effect=ValueError("EMPTY_TEXT")), \
-         patch("app.tasks.scan_document.apply_async") as mock_retry:
+         patch("app.tasks.safe_enqueue_job") as mock_retry:
 
         scan_document(jid)
 

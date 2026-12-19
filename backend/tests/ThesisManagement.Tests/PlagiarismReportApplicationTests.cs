@@ -27,6 +27,40 @@ public sealed class PlagiarismReportApplicationTests
     private static readonly Guid AdvisorId = Guid.NewGuid();
     private static readonly Guid CouncilMemberId = Guid.NewGuid();
 
+    [Theory]
+    [InlineData("present", "Cited")]
+    [InlineData("absent", "Uncited")]
+    [InlineData("uncertain", "Uncertain")]
+    [InlineData("unexamined", "Unexamined")]
+    [InlineData("Cited", "Cited")]
+    public void ParsesCitationEvidence(string raw, string expected)
+    {
+        var report = JsonSerializer.SerializeToElement(new
+        {
+            summary = new { uncertain_findings = 1 },
+            bibliography_audit = new { entries = 4, unresolved_count = 2, unused_positions = new[] { 2 }, duplicate_positions = new[] { 1, 3 } },
+            findings = new[] { new { citation_status = raw, citation_context = new { attribution_details = "Review" } } }
+        });
+        var parsed = PlagiarismReportParser.Parse(report);
+        Assert.Equal(1, parsed.Summary?.UncertainFindings);
+        Assert.Equal(new BibliographySummaryDto(4, 2, 1, 2), parsed.Summary?.Bibliography);
+        var finding = Assert.Single(parsed.Findings);
+        Assert.Equal(expected, finding.CitationStatus);
+        Assert.Equal("Review", finding.CitationExplanation);
+    }
+
+    [Fact]
+    public void PassageTranslationHintDoesNotInventSentenceMatches()
+    {
+        var report = JsonSerializer.SerializeToElement(new
+        {
+            findings = new[] { new { possible_translation = true } }
+        });
+        var finding = Assert.Single(PlagiarismReportParser.Parse(report).Findings);
+        Assert.True(finding.PossibleTranslation);
+        Assert.Empty(finding.Spans!);
+    }
+
     private const string SampleReportJson = """
     {
       "schema_version": "v3",
@@ -192,6 +226,35 @@ public sealed class PlagiarismReportApplicationTests
         Assert.Equal(report.Id, receipt.FinalReportId);
         Assert.Equal(PlagiarismScanStatus.Completed.ToString(), receipt.Status);
         // Student receipt must NEVER expose findings or source passages
+    }
+
+    [Fact]
+    public async Task Review_Requires_Advisor_And_Current_Revision()
+    {
+        var (report, scan) = CreateCompletedReportWithScan();
+        var command = new ReviewSimilarityCommand(scan.Id, 1, scan.JobId, scan.CompletedAt!.Value, 0, 0, "Exclude", "Nguồn hợp lệ");
+        var user = AdvisorUser(AdvisorId);
+        var get = CreateGetReportHandler(report, scan, user);
+        var repository = new FakeScanRepository(scan);
+        var handler = new ReviewSimilarityHandler(get, repository, user, new FakeThesisUnitOfWork());
+        var student = StudentUser(StudentId);
+        var denied = new ReviewSimilarityHandler(CreateGetReportHandler(report, scan, student),
+            repository, student, new FakeThesisUnitOfWork());
+        Assert.True((await denied.HandleAsync(report.Id, command, default)).IsFailure);
+        Assert.True((await handler.HandleAsync(report.Id, command with { Note = "" }, default)).IsFailure);
+        Assert.True((await handler.HandleAsync(report.Id, command with { JobId = Guid.NewGuid() }, default)).IsFailure);
+        Assert.True((await handler.HandleAsync(report.Id, command, default)).IsSuccess);
+        Assert.True((await handler.HandleAsync(report.Id, command, default)).IsFailure);
+        var updated = (await get.HandleAsync(new(report.Id))).Value.FullReport!;
+        Assert.Single(updated.Reviews!);
+        Assert.False(updated.Findings.Single().ReviewRequired);
+        Assert.Equal(0d, updated.ReviewSummary!.AdjustedCoverage);
+        var original = updated.Findings.Single();
+        var other = original with { FindingIndex = 1, SubmissionStart = 200, SubmissionEnd = 500 };
+        var stats = ReviewSimilarityHandler.Calculate([original, other], 15000, updated.Reviews!, []);
+        Assert.Equal(300d / 15000, stats.AdjustedCoverage);
+        Assert.True((await handler.HandleAsync(report.Id, command with { Decision = "Reset", Revision = 1 }, default)).IsSuccess);
+        Assert.Equal(2, (await get.HandleAsync(new(report.Id))).Value.FullReport!.Reviews!.Count);
     }
 
     [Fact]
@@ -882,9 +945,9 @@ public sealed class PlagiarismReportApplicationTests
             return Task.FromResult<JsonElement?>(doc.RootElement.Clone());
         }
 
-        public Task<ScanJobSubmissionResult> SubmitScanJobAsync(string corpusId, Guid submissionId, int version, Stream fileStream, string fileName, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<ScanJobSubmissionResult> SubmitScanJobAsync(string corpusId, Guid submissionId, int version, Stream fileStream, string fileName, Guid? groupId = null, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<bool> RetryJobAsync(Guid jobId, CancellationToken ct = default) => throw new NotImplementedException();
-        public Task<ScanJobSubmissionResult> IndexCorpusDocumentAsync(string corpusId, string sourceId, int version, Stream fileStream, string fileName, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<ScanJobSubmissionResult> IndexCorpusDocumentAsync(string corpusId, string sourceId, int version, Stream fileStream, string fileName, Guid? groupId = null, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<bool> CheckHealthAsync(CancellationToken ct = default) => Task.FromResult(true);
     }
 

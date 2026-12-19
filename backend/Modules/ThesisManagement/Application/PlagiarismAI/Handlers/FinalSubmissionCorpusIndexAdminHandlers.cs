@@ -186,6 +186,13 @@ public sealed class RetryFinalSubmissionCorpusIndexHandler(
                 Error.Conflict("CorpusIndex.AlreadyInProgress", "Tác vụ đồng bộ kho AI đang trong hàng đợi hoặc đang được xử lý."));
         }
 
+        if (entry.Status is PlagiarismScanStatus.Completed or PlagiarismScanStatus.UnsupportedFormat
+            || entry.ErrorCode is "CORPUS_VERSION_SUPERSEDED" or "CORPUS_GROUP_CONFLICT" or "VERSION_CONFLICT")
+        {
+            return Result.Failure<FinalSubmissionCorpusIndexDto>(
+                Error.Conflict("CorpusIndex.NotRetryable", "Không thể lập chỉ mục lại phiên bản này."));
+        }
+
         var retried = await executeHandler.RetryAsync(entry, cancellationToken);
         if (!retried)
         {

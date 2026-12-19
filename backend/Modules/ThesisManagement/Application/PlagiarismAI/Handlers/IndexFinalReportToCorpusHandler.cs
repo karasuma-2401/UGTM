@@ -86,6 +86,7 @@ public sealed class IndexFinalReportToCorpusHandler(
                 targetVersion,
                 stream,
                 file.FileName,
+                report.GroupId,
                 cancellationToken);
 
             if (!indexResult.IsSuccess)

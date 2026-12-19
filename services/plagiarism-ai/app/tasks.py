@@ -2,11 +2,14 @@ import logging
 import re
 import unicodedata
 
+from psycopg.errors import DiskFull
 from psycopg.types.json import Jsonb
 
 from app.alignment import align_passage_pair, group_adjacent_findings
 from app.celery_app import celery_app
 from app.config import settings
+from app.capacity import exceeds_budget, storage_snapshot
+from app.reconciler import safe_enqueue_job
 from app.db import (
     connect,
     get_job,
@@ -17,6 +20,7 @@ from app.db import (
     transition_job_status,
 )
 from app.features import build_features
+from app.evidence_gate import default_prefilter, heuristic_review, reverse_checks, verified
 
 logger = logging.getLogger(__name__)
 
@@ -155,7 +159,17 @@ def parse_job(job):
             if temp_path.stat().st_size == 0:
                 raise ValueError("EMPTY_TEXT")
             try:
-                chunks, stats = prepare_document_chunks(str(temp_path))
+                from app.bibliography import Bibliography, title_hash
+                from app.documents import extract_pages, extract_document_metadata
+
+                pages = extract_pages(temp_path)
+                chunks, stats = prepare_document_chunks(pages)
+                if job.get("job_type") == "scan":
+                    from app.review import locate_chunks
+                    job["_bibliography"] = Bibliography(pages)
+                    job["_review_locations"] = locate_chunks(pages, chunks)
+                else:
+                    job["_title_hash"] = title_hash(extract_document_metadata(temp_path, pages[:2])["title"])
             except ValueError:
                 raise
             except Exception as exc:
@@ -190,6 +204,34 @@ def parse_job(job):
         raise StorageTransientError(f"Transient download error: {exc}") from exc
 
 
+def check_index_admission(con, job, chunk_count):
+    """Check once before inference and again inside the serialized write transaction."""
+    key = job["document_key"]
+    version = int(job["version"])
+    matches = con.execute(
+        """SELECT source_key, version, document_family, file_sha256
+           FROM integrity.sources
+           WHERE corpus_id = %s AND is_active
+             AND (source_key = %s OR file_sha256 = %s)
+           ORDER BY (source_key = %s) DESC""",
+        (job["corpus_id"], key, job["file_sha256"], key),
+    ).fetchall()
+    for row in matches:
+        same_key = row["source_key"] == key
+        if same_key and row["document_family"] and job.get("document_family") and (
+            row["document_family"] != job["document_family"]
+        ):
+            raise ValueError("CORPUS_GROUP_CONFLICT")
+        # Historical imports support inactive versions. A late archive job, however,
+        # must not report that an obsolete submission was activated.
+        if same_key and key.startswith("final-submission-") and row["version"] > version:
+            raise ValueError("CORPUS_VERSION_SUPERSEDED")
+        if row["file_sha256"] == job["file_sha256"] and (not same_key or row["version"] != version):
+            raise ValueError("CORPUS_DUPLICATE_FILE")
+    if exceeds_budget(storage_snapshot(con, details=True), chunk_count):
+        raise ValueError("DATABASE_CAPACITY_LIMIT")
+
+
 @celery_app.task(name="app.tasks.index_source")
 def index_source(job_id: str):
     import os
@@ -204,22 +246,20 @@ def index_source(job_id: str):
     if not job:
         logger.warning("Index job %s not found", job_id)
         return
-    if job.get("status") == "cancelled":
-        logger.info("Index job %s was cancelled; skipping execution.", job_id)
+    if job.get("job_type") != "index" or job.get("status") not in {"queued", "waiting_for_compute"}:
         return
 
     job_attempt = job.get("attempt") or 1
     worker_id = f"worker-{os.getpid()}"
 
-    transition_job_status(
+    if not transition_job_status(
         job_id,
         "processing",
-        from_status=["queued", "waiting_for_compute", "processing"],
+        from_status=["queued", "waiting_for_compute"],
         attempt=job_attempt,
         worker_id=worker_id,
-    )
-    record_job_heartbeat(job_id, worker_id)
-
+    ):
+        return
     try:
         try:
             with timer.time_stage("parse"):
@@ -229,17 +269,17 @@ def index_source(job_id: str):
                 "Index job %s transient storage error during download: %s", job_id, exc
             )
             sched = schedule_waiting_for_compute(
-                job_id,
+                job_id, expected_attempt=job_attempt,
                 error_code="STORAGE_TRANSIENT_ERROR",
                 checkpoint={"phase": "download_failed"},
             )
             if sched.get("action") == "retry":
-                index_source.apply_async(
-                    args=[job_id], countdown=int(sched.get("backoff_seconds", 10))
-                )
+                safe_enqueue_job(job_id, "index", countdown=int(sched["backoff_seconds"]))
             return
 
-        record_job_checkpoint(job_id, "parsed", {"chunks_count": len(chunks)})
+        with connect() as con:
+            check_index_admission(con, job, len(chunks))
+        record_job_checkpoint(job_id, "parsed", {"chunks_count": len(chunks)}, attempt=job_attempt)
 
         try:
             with timer.time_stage("encode", {"chunks_count": len(chunks)}):
@@ -252,14 +292,12 @@ def index_source(job_id: str):
                 exc,
             )
             sched = schedule_waiting_for_compute(
-                job_id,
+                job_id, expected_attempt=job_attempt,
                 error_code=getattr(exc, "error_code", "GPU_UNAVAILABLE"),
                 checkpoint={"phase": "parsed", "chunks_count": len(chunks)},
             )
             if sched.get("action") == "retry":
-                index_source.apply_async(
-                    args=[job_id], countdown=int(sched.get("backoff_seconds", 10))
-                )
+                safe_enqueue_job(job_id, "index", countdown=int(sched["backoff_seconds"]))
             return
 
         from app.documents import resolve_source_display_name
@@ -271,13 +309,23 @@ def index_source(job_id: str):
         )
         with timer.time_stage("index_db"):
             with connect() as con:
+                # Serialize admission across workers, then fence stale/cancelled attempts.
+                con.execute("SELECT pg_advisory_xact_lock(hashtext('integrity.index_capacity'))")
+                if not con.execute(
+                    """SELECT 1 FROM integrity.jobs WHERE id = %s::uuid AND status = 'processing'
+                       AND attempt = %s FOR UPDATE""", (job_id, job_attempt)
+                ).fetchone():
+                    return
+                check_index_admission(con, job, len(chunks))
                 row = con.execute(
                     """
                     INSERT INTO integrity.sources
-                      (corpus_id, source_key, version, filename, file_sha256)
-                    VALUES (%s,%s,%s,%s,%s)
+                      (corpus_id, source_key, version, filename, file_sha256, title_hash, document_family)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s)
                     ON CONFLICT (corpus_id, source_key, version)
                     DO UPDATE SET filename = EXCLUDED.filename,
+                                  title_hash = EXCLUDED.title_hash,
+                                  document_family = COALESCE(EXCLUDED.document_family, sources.document_family),
                                   file_sha256 = EXCLUDED.file_sha256
                     RETURNING id
                     """,
@@ -287,6 +335,8 @@ def index_source(job_id: str):
                         job["version"],
                         display_filename,
                         job["file_sha256"],
+                        job.get("_title_hash"),
+                        job.get("document_family"),
                     ),
                 ).fetchone()
                 source_id = row["id"]
@@ -400,6 +450,7 @@ def index_source(job_id: str):
                     ),
                 )
                 if res.rowcount == 0:
+                    con.rollback()
                     logger.warning(
                         "Index job %s: completion update skipped (attempt %s superseded or job cancelled).",
                         job_id,
@@ -408,6 +459,10 @@ def index_source(job_id: str):
     except ValueError as exc:
         code = str(exc)
         known_codes = {
+            "CORPUS_DUPLICATE_FILE",
+            "CORPUS_GROUP_CONFLICT",
+            "CORPUS_VERSION_SUPERSEDED",
+            "DATABASE_CAPACITY_LIMIT",
             "CORPUS_EMPTY",
             "EMPTY_TEXT",
             "TOO_MANY_PAGES",
@@ -420,10 +475,13 @@ def index_source(job_id: str):
         }
         err_code = code if code in known_codes else "INDEX_ERROR"
         logger.warning("Index job %s validation failed (%s): %s", job_id, err_code, exc)
-        set_status(job_id, "failed", err_code)
+        set_status(job_id, "failed", err_code, attempt=job_attempt)
+    except DiskFull:
+        logger.error("Database full while indexing job %s", job_id)
+        set_status(job_id, "failed", "DATABASE_CAPACITY_LIMIT", attempt=job_attempt)
     except Exception:
         logger.exception("Index job failed: %s", job_id)
-        set_status(job_id, "failed", "INDEX_ERROR")
+        set_status(job_id, "failed", "INDEX_ERROR", attempt=job_attempt)
 
 
 @celery_app.task(name="app.tasks.scan_document")
@@ -441,22 +499,20 @@ def scan_document(job_id: str):
     if not job:
         logger.warning("Scan job %s not found", job_id)
         return
-    if job.get("status") == "cancelled":
-        logger.info("Scan job %s was cancelled; skipping execution.", job_id)
+    if job.get("job_type") != "scan" or job.get("status") not in {"queued", "waiting_for_compute"}:
         return
 
     job_attempt = job.get("attempt") or 1
     worker_id = f"worker-{os.getpid()}"
 
-    transition_job_status(
+    if not transition_job_status(
         job_id,
         "processing",
-        from_status=["queued", "waiting_for_compute", "processing"],
+        from_status=["queued", "waiting_for_compute"],
         attempt=job_attempt,
         worker_id=worker_id,
-    )
-    record_job_heartbeat(job_id, worker_id)
-
+    ):
+        return
     try:
         with connect() as con:
             count = con.execute(
@@ -471,20 +527,20 @@ def scan_document(job_id: str):
 
         try:
             with timer.time_stage("parse"):
+                from app.bibliography import Bibliography, check_semantic_relevance
                 query_chunks = parse_job(job)
+                bibliography = job.pop("_bibliography", None) or Bibliography([])
         except StorageTransientError as exc:
             logger.warning(
                 "Scan job %s transient storage error during download: %s", job_id, exc
             )
             sched = schedule_waiting_for_compute(
-                job_id,
+                job_id, expected_attempt=job_attempt,
                 error_code="STORAGE_TRANSIENT_ERROR",
                 checkpoint={"phase": "download_failed"},
             )
             if sched.get("action") == "retry":
-                scan_document.apply_async(
-                    args=[job_id], countdown=int(sched.get("backoff_seconds", 10))
-                )
+                safe_enqueue_job(job_id, "scan", countdown=int(sched["backoff_seconds"]))
             return
 
         scannable_chunks = _filter_scannable_chunks(query_chunks)
@@ -495,6 +551,7 @@ def scan_document(job_id: str):
                 "chunks_count": len(query_chunks),
                 "scannable_chunks_count": len(scannable_chunks),
             },
+            attempt=job_attempt,
         )
 
         try:
@@ -508,14 +565,12 @@ def scan_document(job_id: str):
                 exc,
             )
             sched = schedule_waiting_for_compute(
-                job_id,
+                job_id, expected_attempt=job_attempt,
                 error_code=getattr(exc, "error_code", "GPU_UNAVAILABLE"),
                 checkpoint={"phase": "parsed", "chunks_count": len(query_chunks)},
             )
             if sched.get("action") == "retry":
-                scan_document.apply_async(
-                    args=[job_id], countdown=int(sched.get("backoff_seconds", 10))
-                )
+                safe_enqueue_job(job_id, "scan", countdown=int(sched["backoff_seconds"]))
             return
 
         all_findings: list[dict] = []
@@ -568,18 +623,15 @@ def scan_document(job_id: str):
                     if prefilter_enabled:
                         keep = dense >= min_dense or lexical >= min_lex
                     else:
-                        keep = (
-                            dense >= 0.65
-                            or lexical >= 0.21
-                            or (dense >= 0.53 and lexical >= 0.16)
-                        )
+                        keep = default_prefilter(lexical, dense)
                     if keep:
                         candidates_to_rerank.append((query_chunk, item))
 
         record_job_checkpoint(
-            job_id, "retrieved", {"candidates_count": len(candidates_to_rerank)}
+            job_id, "retrieved", {"candidates_count": len(candidates_to_rerank)}, attempt=job_attempt
         )
-        record_job_heartbeat(job_id, worker_id)
+        if not record_job_heartbeat(job_id, worker_id, attempt=job_attempt):
+            return
 
         if candidates_to_rerank:
             pairs = [
@@ -597,18 +649,23 @@ def scan_document(job_id: str):
                     exc,
                 )
                 sched = schedule_waiting_for_compute(
-                    job_id,
+                    job_id, expected_attempt=job_attempt,
                     error_code=getattr(exc, "error_code", "GPU_UNAVAILABLE"),
                     checkpoint={"phase": "retrieved", "candidates_count": len(candidates_to_rerank)},
                 )
                 if sched.get("action") == "retry":
-                    scan_document.apply_async(
-                        args=[job_id], countdown=int(sched.get("backoff_seconds", 10))
-                    )
+                    safe_enqueue_job(job_id, "scan", countdown=int(sched["backoff_seconds"]))
                 return
 
+            confirmed_pairs = {}
+            if settings.bidirectional_review_enabled and not settings.classifier_enabled:
+                try:
+                    with timer.time_stage("reverse_rerank"):
+                        confirmed_pairs = reverse_checks(candidates_to_rerank, scores, rerank_pairs)
+                except InferenceError as exc:
+                    logger.warning("Job %s skipped optional reverse rerank (%s)", job_id, type(exc).__name__)
+
             with timer.time_stage("align_and_citation"):
-                from app.citation import detect_citation_context
 
                 features_list = [
                     build_features(
@@ -636,8 +693,7 @@ def scan_document(job_id: str):
                         else None
                     )
                     if result is None:
-                        # Heuristic demo
-                        review = lexical >= 0.65 or (dense >= 0.68 and score >= 0.67)
+                        review = heuristic_review(lexical, dense, score) or idx in confirmed_pairs
                         decision_source = "heuristic"
                     else:
                         # Multi-Signal Coherence Guard:
@@ -689,6 +745,7 @@ def scan_document(job_id: str):
                             features,
                             result,
                             decision_source,
+                            confirmed_pairs.get(idx),
                         )
 
                 for cno in sorted(best_per_chunk_source.keys()):
@@ -706,6 +763,7 @@ def scan_document(job_id: str):
                         features,
                         result,
                         decision_source,
+                        reverse_score,
                     ) in ranked_candidates:
                         if kept_for_chunk >= max_sources_per_chunk:
                             break
@@ -724,22 +782,17 @@ def scan_document(job_id: str):
                         # Span-Verified Evidence Gate:
                         # Yêu cầu có ít nhất 1 span câu gióng hàng thực tế, HOẶC đồng thuận
                         # cực cao cho trường hợp diễn giải sâu / dịch thuật song ngữ.
-                        span_verified = (
-                            bool(spans)
-                            or (dense >= 0.75 and score >= 0.90 and lexical >= 0.25)
-                            or (dense >= 0.78 and score >= 0.94)
-                        )
-                        if not span_verified:
-                            continue
+                        if not verified(spans, lexical, dense, score) or (
+                            result is None and not heuristic_review(lexical, dense, score)
+                        ):
+                            if result is not None or reverse_score is None:
+                                continue
+                            decision_source = "semantic_review"
+                            features = {**features, "reverse_reranker_score": round(reverse_score, 4)}
 
-                        cit_ctx = detect_citation_context(
-                            query_text=query_chunk.text,
-                            source_metadata={
-                                "source_key": str(item.get("source_key", "")),
-                                "source_version": int(item.get("source_version", 1)),
-                                "source_filename": str(item.get("source_filename", "")),
-                                "document_family": str(item.get("document_family", "")),
-                            },
+                        citation = bibliography.finding(
+                            query_chunk.text, spans or [], item.pop("_title_hash", None),
+                            item.get("source_text", ""), query_chunk.start_offset,
                         )
                         all_findings.append(
                             {
@@ -754,14 +807,16 @@ def scan_document(job_id: str):
                                     round(result["score"], 4) if result else None
                                 ),
                                 "decision_source": decision_source,
-                                "citation_status": cit_ctx.status,
-                                "citation_context": cit_ctx.to_dict(),
+                                **citation,
                                 "feature_values": features,
                                 "review_required": True,
                                 "aligned_spans": [s.to_dict() for s in spans] if spans else None,
                             }
                         )
                         kept_for_chunk += 1
+
+        with timer.time_stage("citation_relevance"):
+            check_semantic_relevance(all_findings, rerank_pairs)
 
         if settings.classifier_enabled:
             from app.classifier import load_classifier
@@ -787,6 +842,9 @@ def scan_document(job_id: str):
                 detector_mode=detector_mode,
                 execution_telemetry=timer.to_telemetry_dict(),
             )
+            from app.review import annotate_report
+            annotate_report(report, job.pop("_review_locations", {}))
+            report["bibliography_audit"] = bibliography.audit
         with connect() as con:
             res = con.execute(
                 """
@@ -817,7 +875,7 @@ def scan_document(job_id: str):
         }
         err_code = code if code in known_codes else "SCAN_ERROR"
         logger.warning("Scan job %s validation failed (%s): %s", job_id, err_code, exc)
-        set_status(job_id, "failed", err_code)
+        set_status(job_id, "failed", err_code, attempt=job_attempt)
     except Exception:
         logger.exception("Scan job failed: %s", job_id)
-        set_status(job_id, "failed", "SCAN_ERROR")
+        set_status(job_id, "failed", "SCAN_ERROR", attempt=job_attempt)

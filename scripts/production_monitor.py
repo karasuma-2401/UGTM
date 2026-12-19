@@ -43,6 +43,19 @@ def collect(root):
         metrics = {}
     else:
         metrics = json.loads(result.stdout)
+    database = metrics.get("database", {})
+    if database.get("threshold"):
+        alerts.append(
+            f"AI PostgreSQL storage at {database['used_percent']}% "
+            f"(threshold {database['threshold']}%, scope {database['scope']})"
+        )
+    worker = metrics.get("worker", {})
+    if worker.get("inference_waiting"):
+        alerts.append("AI jobs waiting for inference capacity")
+    if worker.get("stale_processing"):
+        alerts.append("AI processing heartbeat older than 30 minutes")
+    if worker.get("capacity_rejections"):
+        alerts.append("AI indexing stopped by database capacity limit")
     backend = subprocess.run(
         [*command, "exec", "-T", "backend", "dotnet", "UGTM.Api.dll", "--check-schema"],
         capture_output=True,

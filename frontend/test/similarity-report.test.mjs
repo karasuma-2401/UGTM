@@ -57,6 +57,14 @@ const dependencies = {
     }),
   },
 };
+dependencies['../services/finalReportApi'] = { finalReportApi: {} };
+const reviewSource = readFileSync(new URL('../src/features/thesis/components/SimilarityReview.tsx', import.meta.url), 'utf8');
+const reviewModule = {};
+new Function('require', 'exports', ts.transpileModule(reviewSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+}).outputText)(name => dependencies[name], reviewModule);
+dependencies['./SimilarityReview'] = reviewModule;
+
 const source = readFileSync(
   new URL('../src/features/thesis/components/SimilarityReportPanel.tsx', import.meta.url),
   'utf8',
@@ -127,6 +135,26 @@ test('authorized detailed report shows evidence and only permits retry in termin
   assert.match(html, /18,5%/);
   assert.match(html, /Đoạn bài nộp/);
   assert.match(html, /Đoạn nguồn/);
+  assert.doesNotMatch(html, /Tài liệu tham khảo/);
+  report.summary.bibliography = { entries: 12, unresolvedCount: 2, unusedCount: 3, duplicateCount: 4 };
+  report.findings[0].citationStatus = 'Uncertain';
+  report.summary.uncertainFindings = 1;
+  html = render();
+  assert.match(html, /1 cần đối chiếu/);
+  report.reviewSummary = { adjustedCoverage: 0.12, sources: [], chapters: [] };
+  Object.assign(report.findings[0], { findingIndex: 0, spans: [{ submission: 'bài nộp', source: 'nguồn', kind: 'verbatim' }] });
+  assert.match(render(), /<mark[^>]*>bài nộp<\/mark>/);
+  assert.match(render(), /Sau rà soát · 12%/);
+  assert.doesNotMatch(render(), /Đánh giá đoạn/);
+  report.canReview = true;
+  assert.match(render(), /Đánh giá đoạn/);
+  Object.assign(report.findings[0], { possibleTranslation: true, spans: [] });
+  assert.match(render(), /Có thể chuyển ngữ · Chưa xác định câu tương ứng/);
+  assert.doesNotMatch(render(), /<mark/);
+  assert.match(html, /Mục có dấu hiệu trùng/);
+  assert.match(html, />12<\/dd>/);
+  report.summary.bibliography.entries = 0;
+  assert.match(render(), /Chưa đọc được danh mục/);
   assert.match(html, /Yêu cầu quét lại/);
   currentQuery = { ...currentQuery, data: { ...report, status: 'Processing' } };
   html = render();

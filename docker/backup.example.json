@@ -19,6 +19,6 @@
     "caddy-config": "ugtm_caddy_config"
   },
   "postgres_image": "pgvector/pgvector@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782",
-  "minio_image": "cgr.dev/chainguard/minio@sha256:33c0bd052ced5ed23feb802e08c43dc241129ceeccec4182be87fdfb7cccfcf7",
+  "minio_image": "cgr.dev/chainguard/minio@sha256:2ef0154c31a4a98c80a338a39776e8797c13068bcfd9313fa77b8de95584fae5",
   "drill_min_free_mib": 1800
 }

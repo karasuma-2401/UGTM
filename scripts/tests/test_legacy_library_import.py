@@ -4,6 +4,13 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from prepare_legacy_library_import import prepare, sql_for
+from extract_legacy_library_metadata import (
+    extract_abstract_and_keywords,
+    extract_cover_fields,
+    normalize_advisor_line,
+    slugify_filename,
+    strip_embedded_english_subtitle,
+)
 
 
 def source(**changes):
@@ -73,6 +80,78 @@ class LegacyLibraryImportTests(unittest.TestCase):
             prepare([source()], {"kltn-missing": {"title": "Unknown"}})
         plan = prepare([source()], {source()["source_key"]: {"academic_year": "2024-2026"}})
         self.assertEqual(len(plan["needs_review"]), 1)
+
+    def test_document_binding_validation_and_backfill_sql_mode(self):
+        row = source()
+        bad_key = prepare(
+            [row],
+            {row["source_key"]: {"document_object_key": "private/secret.pdf", "document_file_name": "a.pdf"}},
+        )
+        self.assertEqual(len(bad_key["needs_review"]), 1)
+        unpaired = prepare([row], {row["source_key"]: {"document_object_key": "library/legacy/uit_thesis/a.pdf"}})
+        self.assertEqual(len(unpaired["needs_review"]), 1)
+
+        good = prepare(
+            [row],
+            {
+                row["source_key"]: {
+                    "abstract": "Tóm tắt nghiên cứu đầy đủ.",
+                    "advisor": "TS. Trần Minh",
+                    "department": "Công nghệ Phần mềm",
+                    "academic_year": "2023-2024",
+                    "semester": "Học kỳ 2",
+                    "document_object_key": "library/legacy/uit_thesis/kltn-demo.pdf",
+                    "document_file_name": "nghien-cuu-du-lieu.pdf",
+                    "document_file_size": 123456,
+                    "document_page_count": 88,
+                }
+            },
+        )
+        self.assertEqual(good["needs_review"], [])
+        self.assertEqual(good["ready"][0]["document_page_count"], 88)
+        backfill_sql = sql_for(good, mode="backfill")
+        self.assertIn("ON CONFLICT (source_corpus_id, source_key) DO UPDATE SET", backfill_sql)
+        self.assertIn("WHERE thesis.imported_thesis_publication.source_file_sha256 = EXCLUDED.source_file_sha256", backfill_sql)
+        self.assertIn("document_object_key = COALESCE", backfill_sql)
+
+    def test_metadata_extractor_splits_bilingual_title_and_parses_uit_cover(self):
+        cleaned = strip_embedded_english_subtitle(
+            "PHÁT HIỆN PHƯƠNG TIỆN GIAO THÔNG BẰNG UAV TRONG ĐIỀU KIỆN MƯA UAV-Based Vehicle Detection Under Rain Condition"
+        )
+        self.assertEqual(cleaned, "PHÁT HIỆN PHƯƠNG TIỆN GIAO THÔNG BẰNG UAV TRONG ĐIỀU KIỆN MƯA")
+        self.assertEqual(normalize_advisor_line("Th.S TRẦN THỊ HỒNG YẾN"), "ThS. Trần Thị Hồng Yến")
+        self.assertEqual(slugify_filename(cleaned, "kltn-demo", ".pdf"), "phat-hien-phuong-tien-giao-thong-bang-uav-trong-dieu-kien-mua.pdf")
+
+        sample_lines = [
+            "ĐẠI HỌC QUỐC GIA TP. HỒ CHÍ MINH",
+            "TRƯỜNG ĐẠI HỌC CÔNG NGHỆ THÔNG TIN",
+            "KHOA CÔNG NGHỆ PHẦN MỀM",
+            "HỒ ĐÌNH MẠNH",
+            "LÊ THỊ BÍCH HẰNG",
+            "KHÓA LUẬN TỐT NGHIỆP",
+            "PHÁT TRIỂN ỨNG DỤNG TÍCH HỢP AI",
+            "Developing an AI-Integrated Application for Traffic Monitoring",
+            "CỬ NHÂN NGÀNH KỸ THUẬT PHẦN MỀM",
+            "GIẢNG VIÊN HƯỚNG DẪN",
+            "TS. NGUYỄN TẤN TRẦN MINH KHANG",
+            "TP. HỒ CHÍ MINH, 06/2024",
+            "TÓM TẮT KHÓA LUẬN",
+            "TÊN ĐỀ TÀI: Phát triển ứng dụng tích hợp AI",
+            "Khóa luận này nghiên cứu và xây dựng hệ thống giám sát giao thông thông minh ứng dụng thị giác máy tính trong điều kiện thời tiết bất lợi.",
+            "Từ khóa: Thị giác máy tính, Học sâu, Giao thông thông minh",
+            "CHƯƠNG 1: TỔNG QUAN",
+        ]
+        cover = extract_cover_fields(sample_lines)
+        self.assertEqual(cover["title"], "PHÁT TRIỂN ỨNG DỤNG TÍCH HỢP AI")
+        self.assertEqual(cover["authors"], ["Hồ Đình Mạnh", "Lê Thị Bích Hằng"])
+        self.assertEqual(cover["advisor"], "TS. Nguyễn Tấn Trần Minh Khang")
+        self.assertEqual(cover["department"], "Công nghệ Phần mềm")
+        self.assertEqual(cover["academic_year"], "2023-2024")
+        self.assertEqual(cover["semester"], "Học kỳ 2")
+        abstract, keywords = extract_abstract_and_keywords(sample_lines)
+        self.assertIn("hệ thống giám sát giao thông", abstract)
+        self.assertNotIn("TÊN ĐỀ TÀI:", abstract)
+        self.assertEqual(keywords, ["Thị giác máy tính", "Học sâu", "Giao thông thông minh"])
 
 
 if __name__ == "__main__":

@@ -93,6 +93,7 @@ jobs:
           MINIO_IMAGE: ${{ vars.MINIO_IMAGE }}
           MINIO_MC_IMAGE: ${{ vars.MINIO_MC_IMAGE }}
           AI_CLASSIFIER_ENABLED: ${{ vars.AI_CLASSIFIER_ENABLED || 'false' }}
+          AI_DATABASE_LIMIT_MIB: ${{ vars.AI_DATABASE_LIMIT_MIB || '0' }}
           JWT_PRIVATE_KEY_PEM_BASE64: ${{ secrets.JWT_PRIVATE_KEY_PEM_BASE64 }}
           IDENTITY_IP_HASH_KEY: ${{ secrets.IDENTITY_IP_HASH_KEY }}
           SMTP_HOST: ${{ secrets.SMTP_HOST }}

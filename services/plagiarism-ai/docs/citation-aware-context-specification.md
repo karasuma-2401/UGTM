@@ -9,6 +9,34 @@
 
 ---
 
+## Phase 2 trong UGTM
+
+Phần bên dưới mô tả bộ phát hiện ban đầu. Với báo cáo mới, worker dùng thêm
+[phân tích danh mục](../app/bibliography.py) trước khi bỏ phần tham khảo khỏi các đoạn quét.
+Kết quả 120 cặp ở phần nghiên cứu cũ không đánh giá bước xác minh này.
+
+- `citation_context.marker_status` cho biết có dấu trích dẫn hay không. `citation_status` phản ánh kết quả đối chiếu. Khi không đọc được danh mục, trùng số mục, thiếu tiêu đề hoặc có nhiều nguồn trong cùng đoạn, giảng viên cần đối chiếu thủ công.
+- `bibliography_audit` đếm mục theo thứ tự trích xuất từ 1. Số trích dẫn chưa giải quyết được tính theo dấu trích dẫn khác nhau. Một mục có thể vừa trùng vừa chưa thấy trích dẫn. Không suy diễn tài liệu thiếu danh mục từ kết quả đọc rỗng.
+- Worker đối chiếu mã băm SHA-256 của tiêu đề chuẩn hóa từ năm từ trở lên. Khi đã xác định được một nguồn và có câu tương đồng, worker dùng reranker hiện có để chấm độ liên quan của từng cặp câu. Điểm này không xác nhận tính đúng đắn của nhận định và không thay đổi độ tương đồng. Không gửi dữ liệu tới dịch vụ tra cứu thư mục ngoài.
+- Chỉ báo cáo chi tiết được cấp quyền mới hiển thị thống kê. Báo cáo cũ giữ nguyên dữ liệu đã lưu. Quét mới để có kết quả phân tích mới.
+
+### Khi triển khai cùng bản phát hành
+
+Kiểm tra bản sao lưu, dung lượng và `python -m scripts.migrate status` trong môi trường AI đích.
+Áp dụng migration 007 bằng quy trình migration của bản phát hành trước khi chạy worker mới.
+Đối chiếu số nguồn đang hoạt động, số đoạn và số embedding trước và sau cập nhật.
+
+```sh
+python -m scripts.backfill_title_hashes --corpus uit_thesis
+python -m scripts.backfill_title_hashes --corpus uit_thesis --apply
+python -m scripts.backfill_title_hashes --corpus uit_thesis
+```
+
+Lần đầu chỉ đọc và kiểm tra checksum. Xem các mục không đủ điều kiện trước khi ghi.
+Lệnh ghi kiểm tra dung lượng từng lần cập nhật, bỏ qua phiên bản đã thay đổi và chỉ điền cột còn trống.
+Khi chạy lại, kiểm tra không còn mục đủ điều kiện và rà soát riêng các lỗi tải hoặc tiêu đề không nhận diện được.
+Nếu cần dừng, ngắt lệnh và giữ cột nullable. Khi quay lại phiên bản cũ, kiểm tra tương thích schema vì preflight có thể từ chối migration mới hơn. Không xóa embedding hoặc chỉ mục.
+
 ## 1. Tổng quan & Động lực Nghiên cứu (RQ3)
 
 Trong hệ thống phát hiện đạo văn truyền thống, mối quan hệ giữa **trích dẫn (citation)** và **sao chép nội dung (text reuse)** thường bị xử lý theo hai hướng cực đoan sai lầm:

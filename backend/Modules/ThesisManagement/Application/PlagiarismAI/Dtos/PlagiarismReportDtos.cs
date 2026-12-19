@@ -8,7 +8,15 @@ public sealed record PlagiarismSummaryDto(
     int MatchedCharacters,
     int CitedFindings,
     int UncitedFindings,
-    int? SuspectedFindings);
+    int? SuspectedFindings,
+    int? UncertainFindings = null,
+    BibliographySummaryDto? Bibliography = null);
+
+public sealed record BibliographySummaryDto(
+    int Entries,
+    int UnresolvedCount,
+    int UnusedCount,
+    int DuplicateCount);
 
 public sealed record PlagiarismFindingDto(
     string? PassageGroupId,
@@ -27,7 +35,18 @@ public sealed record PlagiarismFindingDto(
     string? CitationStatus,
     string? CitationExplanation,
     bool PotentialMisattribution,
-    bool ReviewRequired);
+    bool ReviewRequired,
+    int FindingIndex = 0,
+    string? Chapter = null,
+    IReadOnlyList<MatchSpanDto>? Spans = null,
+    bool PossibleTranslation = false);
+
+public sealed record MatchSpanDto(string Submission, string Source, string Kind);
+public sealed record ReviewEventDto(Guid? JobId, DateTime CompletedAt, int FindingIndex,
+    string Decision, string Note, Guid ReviewerId, DateTime ReviewedAt);
+public sealed record CoverageRowDto(string Label, int Matched, int Scanned, int? Page);
+public sealed record ReviewSummaryDto(double? AdjustedCoverage, IReadOnlyList<CoverageRowDto> Sources,
+    IReadOnlyList<CoverageRowDto> Chapters);
 
 public sealed record PlagiarismReportResponseDto(
     Guid ScanId,
@@ -41,7 +60,16 @@ public sealed record PlagiarismReportResponseDto(
     PlagiarismSummaryDto? Summary,
     IReadOnlyList<PlagiarismFindingDto> Findings,
     string? Disclaimer,
-    bool CanRescan);
+    bool CanRescan,
+    bool CanReview = false,
+    Guid? SubmissionFileId = null,
+    string? FileName = null,
+    Guid? GroupId = null,
+    string? TopicTitle = null,
+    string? AdvisorName = null,
+    IReadOnlyList<string>? Students = null,
+    IReadOnlyList<ReviewEventDto>? Reviews = null,
+    ReviewSummaryDto? ReviewSummary = null);
 
 public sealed record PlagiarismReceiptResponseDto(
     Guid ScanId,

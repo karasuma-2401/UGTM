@@ -21,8 +21,19 @@ public sealed class ThesisLibraryDocumentHandler(IThesisLibraryCatalog catalog, 
         if (await authority.GetAsync(actor, token) is not { IsActive: true })
             return Result.Failure<ThesisLibraryDocumentDto>(FinalSubmissionErrors.AccessDenied);
         var publication = await catalog.GetBySlugAsync(slug, clock.GetUtcNow(), token);
-        if (publication?.SubmissionId is not { } id)
+        if (publication is null)
             return Result.Failure<ThesisLibraryDocumentDto>(ThesisLibrarySearch.NotFound);
+        var ttl = TimeSpan.FromMinutes(5);
+        if (publication.SubmissionId is not { } id)
+        {
+            if (!ThesisLibraryPublication.IsSafeLegacyObjectKey(publication.DocumentObjectKey)
+                || string.IsNullOrWhiteSpace(publication.DocumentFileName))
+                return Result.Failure<ThesisLibraryDocumentDto>(ThesisLibrarySearch.NotFound);
+            var legacyFileName = publication.DocumentFileName.Trim();
+            var legacyInline = legacyFileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+            var legacyUri = await storage.CreateDownloadUriAsync(publication.DocumentObjectKey!, legacyFileName, ttl, legacyInline, token);
+            return Result.Success(new ThesisLibraryDocumentDto(legacyUri.AbsoluteUri, clock.GetUtcNow().Add(ttl)));
+        }
         var row = await store.GetByIdAsync(id, token);
         if (row is null || row.IsLegacy || row.Status != FinalSubmissionStatus.ArchiveConfirmed || row.CurrentVersionNo != publication.PackageVersion)
             return Result.Failure<ThesisLibraryDocumentDto>(ThesisLibrarySearch.NotFound);
@@ -39,7 +50,6 @@ public sealed class ThesisLibraryDocumentHandler(IThesisLibraryCatalog catalog, 
             return Result.Failure<ThesisLibraryDocumentDto>(ThesisLibrarySearch.NotFound);
         // The explicit publication grants active authenticated readers access only to this bound PDF.
         // No DOCX, previous version, review note or arbitrary storage key is exposed.
-        var ttl = TimeSpan.FromMinutes(5);
         var uri = await storage.CreateDownloadUriAsync(file.ObjectKey, file.FileName, ttl, token);
         return Result.Success(new ThesisLibraryDocumentDto(uri.AbsoluteUri, clock.GetUtcNow().Add(ttl)));
     }

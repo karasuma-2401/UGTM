@@ -75,8 +75,8 @@ jobs:
       - name: Build solution
         run: dotnet build UGTM.sln -c Release --no-restore /nr:false
 
-      - name: Build and validate the patched gateway
-        if: ${{ inputs.verify_image }}
+      # The routing integration test needs the built image even when Publish Images handles scanning.
+      - name: Build and validate the gateway for integration tests
         run: |
           docker build -t ugtm-gateway-ci docker/gateway
           docker run --rm --network none \
@@ -112,7 +112,7 @@ jobs:
 
       - name: Execute tests (Architecture, Unit & Integration)
         env:
-          UGTM_GATEWAY_TEST_IMAGE: ${{ inputs.verify_image && 'ugtm-gateway-ci' || '' }}
+          UGTM_GATEWAY_TEST_IMAGE: ugtm-gateway-ci
         run: dotnet test UGTM.sln -c Release --no-build --logger "trx;LogFileName=results.trx"
 
       - name: Verify read-only schema gate against a disposable database

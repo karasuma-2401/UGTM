@@ -16,7 +16,7 @@ from app.config import settings
 from app.db import cancel_job, connect, get_job, reclaim_stale_jobs
 from app.reconciler import safe_enqueue_job
 from app.storage import get_storage
-from app.tasks import index_source, scan_document
+from app.capacity import exceeds_budget, storage_snapshot
 
 logger = logging.getLogger(__name__)
 
@@ -151,7 +151,9 @@ def insert_job(
     filename: str,
     path: str,
     sha: str,
+    group_id: uuid.UUID | None = None,
 ):
+    family = f"ugtm-group-{group_id}" if group_id and group_id.int else None
     job_id = str(uuid.uuid4())
     with connect() as con:
         con.execute(
@@ -162,8 +164,8 @@ def insert_job(
             """
             INSERT INTO integrity.jobs
               (id, job_type, corpus_id, document_key, version,
-               filename, file_path, file_sha256)
-            VALUES (%s::uuid, %s, %s, %s, %s, %s, %s, %s)
+               filename, file_path, file_sha256, document_family)
+            VALUES (%s::uuid, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (job_type, corpus_id, document_key, version)
             DO NOTHING RETURNING id
             """,
@@ -176,25 +178,37 @@ def insert_job(
                 filename,
                 path,
                 sha,
+                family,
             ),
         ).fetchone()
         if created:
+            # Roll back only a new upload; idempotent lookups must still work at capacity.
+            if job_type == "index" and exceeds_budget(storage_snapshot(con)):
+                raise HTTPException(status_code=507, detail="DATABASE_CAPACITY_LIMIT")
             return job_id, True
 
         existing = con.execute(
             """
-            SELECT id, file_sha256 FROM integrity.jobs
+            SELECT id, file_sha256, document_family FROM integrity.jobs
             WHERE job_type = %s AND corpus_id = %s AND document_key = %s
               AND version = %s
             """,
             (job_type, corpus_id, document_key, version),
         ).fetchone()
+        if family and existing.get("document_family") not in (None, family):
+            raise HTTPException(status_code=409, detail="Document group does not match")
         if existing["file_sha256"] != sha:
             raise HTTPException(
                 status_code=409,
                 detail="Version already exists with different content",
             )
         return str(existing["id"]), False
+
+
+@app.get("/api/v1/operations/storage", dependencies=[Depends(require_key)])
+def database_storage():
+    with connect() as con:
+        return storage_snapshot(con, details=True)
 
 
 @app.get("/healthz")
@@ -312,6 +326,7 @@ async def add_source(
     source_id: str = Form(...),
     version: int = Form(1),
     file: UploadFile = File(...),
+    group_id: uuid.UUID | None = Form(None),
 ):
     validate_metadata(corpus_id, source_id, version)
     path, sha, filename = await save_upload(file)
@@ -324,6 +339,7 @@ async def add_source(
             filename,
             path,
             sha,
+            group_id,
         )
     except Exception:
         _cleanup_unattached_upload(path)
@@ -346,6 +362,7 @@ async def start_scan(
     submission_id: str = Form(...),
     version: int = Form(1),
     file: UploadFile = File(...),
+    group_id: uuid.UUID | None = Form(None),
 ):
     validate_metadata(corpus_id, submission_id, version)
     path, sha, filename = await save_upload(file)
@@ -358,6 +375,7 @@ async def start_scan(
             filename,
             path,
             sha,
+            group_id,
         )
     except Exception:
         _cleanup_unattached_upload(path)
@@ -394,7 +412,7 @@ def job_status(job_id: uuid.UUID):
 
 
 @app.post("/api/v1/jobs/{job_id}/retry", status_code=202, dependencies=[Depends(require_key)])
-def retry_scan_job(job_id: uuid.UUID):
+def retry_job(job_id: uuid.UUID):
     """Requeue a finished scan without changing its document identity."""
     with connect() as con:
         job = con.execute(
@@ -404,8 +422,14 @@ def retry_scan_job(job_id: uuid.UUID):
                 retry_after = NULL, checkpoint = '{}'::jsonb, worker_id = NULL,
                 last_heartbeat = NULL, enqueued_at = NULL, reconciled_at = NULL,
                 updated_at = now()
-            WHERE id = %s::uuid AND job_type = 'scan' AND status IN ('completed', 'failed', 'cancelled')
-            RETURNING id
+            WHERE id = %s::uuid AND (
+                (job_type = 'scan' AND status IN ('completed', 'failed', 'cancelled'))
+                OR (job_type = 'index' AND status = 'failed'
+                    AND COALESCE(error_code, '') NOT IN (
+                        'CORPUS_GROUP_CONFLICT', 'CORPUS_VERSION_SUPERSEDED',
+                        'VERSION_CONFLICT', 'UNSUPPORTED_FILE_FORMAT'))
+            )
+            RETURNING id, job_type
             """, (str(job_id),)
         ).fetchone()
         if not job:
@@ -414,10 +438,10 @@ def retry_scan_job(job_id: uuid.UUID):
             ).fetchone()
             if not existing:
                 raise HTTPException(status_code=404, detail="Job not found")
-            if existing["job_type"] != "scan" or existing["status"] not in ("queued", "processing", "waiting_for_compute"):
+            if existing["job_type"] not in ("scan", "index") or existing["status"] not in ("queued", "processing", "waiting_for_compute"):
                 raise HTTPException(status_code=409, detail="Job cannot be retried")
             return {"job_id": str(job_id), "status": existing["status"]}
-    safe_enqueue_job(str(job_id), "scan")
+    safe_enqueue_job(str(job_id), job["job_type"])
     return {"job_id": str(job_id), "status": "queued"}
 
 
@@ -528,7 +552,7 @@ async def demo_quick_scan():
         sha,
     )
     if created:
-        scan_document.delay(job_id)
+        safe_enqueue_job(job_id, "scan")
     return {
         "job_id": job_id,
         "status": "queued",
@@ -540,6 +564,9 @@ async def demo_quick_scan():
 @app.post("/api/v1/demo/quick-index", status_code=202, dependencies=[Depends(require_key)])
 async def demo_quick_index():
     """Nạp nhanh bài mẫu nguồn source_doc.docx vào kho luận văn để thử nghiệm."""
+    with connect() as con:
+        if exceeds_budget(storage_snapshot(con)):
+            raise HTTPException(status_code=507, detail="DATABASE_CAPACITY_LIMIT")
     sample_path = STATIC_DIR / "samples" / "source_doc.docx"
     if not sample_path.exists():
         raise HTTPException(status_code=404, detail="Sample source_doc.docx not found")
@@ -571,7 +598,7 @@ async def demo_quick_index():
         sha,
     )
     if created:
-        index_source.delay(job_id)
+        safe_enqueue_job(job_id, "index")
     return {
         "job_id": job_id,
         "status": "queued",

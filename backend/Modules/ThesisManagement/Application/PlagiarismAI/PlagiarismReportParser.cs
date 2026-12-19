@@ -19,6 +19,19 @@ public static class PlagiarismReportParser
             var uncitedCount = GetInt(summaryEl, "uncited_findings") ?? GetInt(root, "uncited_findings") ?? 0;
             var suspectedCount = GetInt(summaryEl, "suspected_findings") ?? GetInt(root, "suspected_findings");
 
+            BibliographySummaryDto? bibliography = null;
+            if (root.TryGetProperty("bibliography_audit", out var audit) && audit.ValueKind == JsonValueKind.Object)
+            {
+                int CountPositions(string key) =>
+                    audit.TryGetProperty(key, out var list) && list.ValueKind == JsonValueKind.Array
+                        ? list.GetArrayLength() : 0;
+                bibliography = new BibliographySummaryDto(
+                    GetInt(audit, "entries") ?? 0,
+                    GetInt(audit, "unresolved_count") ?? 0,
+                    CountPositions("unused_positions"),
+                    CountPositions("duplicate_positions"));
+            }
+
             summary = new PlagiarismSummaryDto(
                 coverage,
                 maxScore,
@@ -27,7 +40,9 @@ public static class PlagiarismReportParser
                 matchedChars,
                 citedCount,
                 uncitedCount,
-                suspectedCount);
+                suspectedCount,
+                GetInt(summaryEl, "uncertain_findings"),
+                bibliography);
         }
 
         var findings = new List<PlagiarismFindingDto>();
@@ -38,8 +53,8 @@ public static class PlagiarismReportParser
                 var passageGroupId = GetString(item, "passage_group_id");
                 var subChunkNo = GetInt(item, "submission_chunk_no") ?? GetInt(item, "submission_chunk_id_int");
                 var subPage = GetInt(item, "submission_page");
-                var subStart = GetInt(item, "submission_start") ?? GetInt(item, "char_start");
-                var subEnd = GetInt(item, "submission_end") ?? GetInt(item, "char_end");
+                var subStart = GetInt(item, "review_start") ?? GetInt(item, "submission_start") ?? GetInt(item, "char_start");
+                var subEnd = GetInt(item, "review_end") ?? GetInt(item, "submission_end") ?? GetInt(item, "char_end");
                 var subText = GetString(item, "submission_text") ?? string.Empty;
 
                 var srcKey = GetString(item, "source_key") ?? GetString(item, "source_id");
@@ -50,9 +65,22 @@ public static class PlagiarismReportParser
 
                 var rerankerScore = GetDouble(item, "reranker_score") ?? GetDouble(item, "score");
                 var classifierScore = GetDouble(item, "classifier_score");
-                var citationStatus = GetString(item, "citation_status");
-                var citationExplanation = GetString(item, "explanation") ?? GetString(item, "citation_explanation");
                 var potentialMisattribution = GetBool(item, "potential_misattribution") ?? false;
+                var status = GetString(item, "citation_status");
+                var citationStatus = potentialMisattribution ? "SuspectedMisattribution" : status switch
+                {
+                    "present" or "cited" => "Cited",
+                    "absent" or "uncited" => "Uncited",
+                    "uncertain" => "Uncertain",
+                    "unexamined" => "Unexamined",
+                    _ => status
+                };
+                var citationExplanation = GetString(item, "citation_explanation") ?? GetString(item, "explanation");
+                if (citationExplanation is null && item.TryGetProperty("citation_context", out var context)
+                    && context.ValueKind == JsonValueKind.Object)
+                {
+                    citationExplanation = GetString(context, "attribution_details");
+                }
                 var reviewRequired = GetBool(item, "review_required") ?? true;
 
                 findings.Add(new PlagiarismFindingDto(
@@ -72,13 +100,35 @@ public static class PlagiarismReportParser
                     citationStatus,
                     citationExplanation,
                     potentialMisattribution,
-                    reviewRequired));
+                    reviewRequired,
+                    findings.Count,
+                    GetString(item, "chapter"),
+                    ReadSpans(item),
+                    GetBool(item, "possible_translation") == true));
             }
         }
 
         var disclaimer = GetString(root, "disclaimer");
 
         return (summary, findings, disclaimer);
+    }
+
+    private static List<MatchSpanDto> ReadSpans(JsonElement item)
+    {
+        var result = new List<MatchSpanDto>();
+        if (item.TryGetProperty("aligned_spans", out var spans) && spans.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var span in spans.EnumerateArray())
+            {
+                if (span.ValueKind != JsonValueKind.Object) continue;
+                var query = GetString(span, "query_text");
+                var source = GetString(span, "source_text");
+                if (!string.IsNullOrWhiteSpace(query) && !string.IsNullOrWhiteSpace(source))
+                    result.Add(new MatchSpanDto(query, source, GetBool(span, "possible_translation") == true
+                        ? "translation" : GetString(span, "alignment_type") ?? "unknown"));
+            }
+        }
+        return result;
     }
 
     private static double? GetDouble(JsonElement el, string propertyName)

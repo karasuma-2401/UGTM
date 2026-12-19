@@ -1,20 +1,17 @@
 """Job Outbox Reconciler Engine (CP-05.2).
 
-Ensures durability and zero-job-loss between Neon PostgreSQL database commits
-and Celery message broker enqueues. Reconciles orphaned queued jobs and
-overdue waiting_for_compute jobs.
+Recover missing publications after a database commit. Redis can redeliver
+messages, so workers must still claim each attempt atomically.
 """
 
 from __future__ import annotations
 
 import logging
-import uuid
-from datetime import datetime, timezone
 from typing import Any
 
 from psycopg import Connection
 
-from app.db import _get_connection, _is_valid_uuid, connect
+from app.db import _get_connection, _is_valid_uuid
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +36,8 @@ def safe_enqueue_job(
     job_id: str,
     job_type: str,
     con: Connection | None = None,
+    *,
+    countdown: int | None = None,
 ) -> bool:
     """Attempt immediate Celery enqueue, logging and falling back to reconciler on failure.
 
@@ -49,29 +48,26 @@ def safe_enqueue_job(
         return False
 
     try:
-        if job_type == "scan":
-            from app.tasks import scan_document
+        from app.tasks import index_source, scan_document
 
-            scan_document.delay(job_id)
-        elif job_type == "index":
-            from app.tasks import index_source
-
-            index_source.delay(job_id)
-        else:
-            logger.error("Unknown job_type '%s' for safe_enqueue_job", job_type)
-            return False
-
-        mark_job_enqueued(job_id, con=con)
-        logger.info("Successfully enqueued %s job %s to broker", job_type, job_id)
+        task = {"index": index_source, "scan": scan_document}[job_type]
+        state = "queued" if countdown is None else "waiting_for_compute"
+        with _get_connection(con) as c, c.transaction():
+            pending = c.execute(
+                """SELECT id FROM integrity.jobs WHERE id = %s::uuid AND job_type = %s
+                   AND status = %s AND enqueued_at IS NULL FOR UPDATE SKIP LOCKED""",
+                (job_id, job_type, state),
+            ).fetchone()
+            if not pending:
+                return False
+            if countdown is None:
+                task.delay(job_id)
+            else:
+                task.apply_async(args=[job_id], countdown=countdown)
+            mark_job_enqueued(job_id, con=c)
         return True
-    except Exception as exc:
-        logger.warning(
-            "Broker enqueue failed for job %s (type=%s): %s. "
-            "Job remains safely committed in DB (status=queued) and will be rescued by reconciler.",
-            job_id,
-            job_type,
-            exc,
-        )
+    except Exception:
+        logger.warning("Dispatch failed for %s job %s; reconciler will retry", job_type, job_id)
         return False
 
 
@@ -80,70 +76,26 @@ def reconcile_pending_jobs(
     limit: int = 50,
     con: Connection | None = None,
 ) -> dict[str, Any]:
-    """Scan and rescue jobs stuck in the commit-enqueue gap or overdue waiting_for_compute.
-
-    Criteria for reconciliation:
-    1. status = 'queued' AND (
-           enqueued_at IS NULL
-           OR (
-               created_at <= now() - interval 'X seconds'
-               AND (reconciled_at IS NULL OR reconciled_at <= now() - interval 'X seconds')
-           )
-       )
-    2. status = 'waiting_for_compute' AND retry_after <= now()
-       AND (reconciled_at IS NULL OR reconciled_at <= now() - interval '30 seconds')
-
-    Returns:
-        Telemetry summary dict with reconciled and failed jobs.
-    """
+    """Retry unpublished work only. A long queue is not evidence of delivery failure."""
     reconciled: list[dict[str, Any]] = []
     failed: list[dict[str, Any]] = []
 
-    with _get_connection(con) as c:
-        # 1. Fetch orphaned or un-enqueued 'queued' jobs
-        queued_candidates = c.execute(
+    with _get_connection(con) as c, c.transaction():
+        candidates = c.execute(
             """
-            SELECT id, job_type, corpus_id, document_key, version, attempt,
-                   created_at, enqueued_at, reconciled_at
-            FROM integrity.jobs
-            WHERE status = 'queued'
-              AND (
-                  enqueued_at IS NULL
-                  OR (
-                      created_at <= now() - (%s || ' seconds')::interval
-                      AND (reconciled_at IS NULL OR reconciled_at <= now() - (%s || ' seconds')::interval)
-                  )
-              )
-            ORDER BY created_at ASC
-            LIMIT %s
+            SELECT id, job_type, status, attempt FROM integrity.jobs
+            WHERE enqueued_at IS NULL
+              AND (status = 'queued' OR (status = 'waiting_for_compute' AND retry_after <= now()))
+              AND (reconciled_at IS NULL OR reconciled_at <= now() - make_interval(secs => %s))
+            ORDER BY coalesce(retry_after, created_at), id
+            LIMIT %s FOR UPDATE SKIP LOCKED
             """,
-            (queued_timeout_seconds, queued_timeout_seconds, limit),
+            (queued_timeout_seconds, limit),
         ).fetchall()
-
-        # 2. Fetch overdue 'waiting_for_compute' jobs
-        remaining_limit = max(0, limit - len(queued_candidates))
-        waiting_candidates = []
-        if remaining_limit > 0:
-            waiting_candidates = c.execute(
-                """
-                SELECT id, job_type, corpus_id, document_key, version, attempt,
-                       retry_after, created_at, enqueued_at, reconciled_at
-                FROM integrity.jobs
-                WHERE status = 'waiting_for_compute'
-                  AND retry_after <= now()
-                  AND (reconciled_at IS NULL OR reconciled_at <= now() - interval '30 seconds')
-                ORDER BY retry_after ASC
-                LIMIT %s
-                """,
-                (remaining_limit,),
-            ).fetchall()
-
         all_candidates = [
-            (row, "queued_gap") for row in queued_candidates
-        ] + [
-            (row, "overdue_waiting") for row in waiting_candidates
+            (row, "queued_gap" if row["status"] == "queued" else "overdue_waiting")
+            for row in candidates
         ]
-
         if not all_candidates:
             return {
                 "reconciled_count": 0,
@@ -193,7 +145,7 @@ def reconcile_pending_jobs(
                 logger.info("Reconciled job %s (type=%s, reason=%s)", jid, jtype, reason)
 
             except Exception as exc:
-                logger.warning("Failed to reconcile job %s: %s", jid, exc)
+                logger.warning("Failed to reconcile job %s: %s", jid, type(exc).__name__)
                 c.execute(
                     """
                     UPDATE integrity.jobs
@@ -207,7 +159,7 @@ def reconcile_pending_jobs(
                     "job_id": jid,
                     "job_type": jtype,
                     "reason": reason,
-                    "error": str(exc),
+                    "error": type(exc).__name__,
                 })
 
     return {
