@@ -61,7 +61,14 @@ export const PeriodTimeline: React.FC<PeriodTimelineProps> = ({
     },
   ];
 
-  const activeStage = hoveredStageIndex !== null ? computedStages[hoveredStageIndex] : null;
+  const currentStageIndex = computedStages.findIndex((stage) => stage.state === 'Current');
+  const activeStageIndex =
+    hoveredStageIndex !== null
+      ? hoveredStageIndex
+      : currentStageIndex >= 0
+        ? currentStageIndex
+        : null;
+  const activeStage = activeStageIndex !== null ? computedStages[activeStageIndex] : null;
 
   return (
     <div className="rounded-2xl border border-line bg-surface-card p-5 shadow-xs transition-all">
@@ -74,7 +81,7 @@ export const PeriodTimeline: React.FC<PeriodTimelineProps> = ({
         </div>
 
         <span className="text-xs text-ink-subtle">
-          Rê chuột để xem chi tiết từng giai đoạn
+          Rê chuột hoặc chọn để xem chi tiết từng giai đoạn
         </span>
       </div>
 
@@ -86,31 +93,57 @@ export const PeriodTimeline: React.FC<PeriodTimelineProps> = ({
         <div className="flex h-11 min-w-[680px] w-full rounded-xl border border-line bg-surface-muted/70 p-1 gap-1">
           {computedStages.map((stage, idx) => {
             const isHovered = hoveredStageIndex === idx;
+            const isCurrent = stage.state === 'Current';
+            const isCompleted = stage.state === 'Completed';
             // Weighted flex: ensure 1-week stages have at least flex-2.2 and min-width 78px so their name is NEVER truncated with "..."
             const flexWeight = Math.max(2.2, stage.weeks);
 
             return (
-              <div
+              <button
+                type="button"
                 key={stage.orderIndex}
                 onMouseEnter={() => setHoveredStageIndex(idx)}
+                onFocus={() => setHoveredStageIndex(idx)}
+                onClick={() => setHoveredStageIndex(idx)}
                 style={{ flex: `${flexWeight} 1 0%`, minWidth: '78px' }}
-                className={`group relative flex h-full cursor-pointer items-center justify-center rounded-lg border transition-all duration-200 px-2 select-none ${
-                  isHovered
-                    ? 'border-primary/50 bg-tone-info-bg text-primary shadow-xs z-10 scale-[1.01]'
-                    : 'border-line/80 bg-surface-card/95 text-ink-secondary hover:border-line-strong hover:bg-surface-hover'
+                aria-current={isCurrent ? 'step' : undefined}
+                className={`group relative flex h-full cursor-pointer items-center justify-center rounded-lg border transition-all duration-200 px-2 select-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary ${
+                  isCurrent
+                    ? 'border-primary bg-tone-info-bg text-primary shadow-xs z-10'
+                    : isHovered
+                      ? 'border-primary/50 bg-tone-info-bg/80 text-primary shadow-xs z-10 scale-[1.01]'
+                      : isCompleted
+                        ? 'border-line/70 bg-surface-subtle text-ink-muted hover:border-line-strong hover:bg-surface-hover'
+                        : 'border-line/80 bg-surface-card/95 text-ink-secondary hover:border-line-strong hover:bg-surface-hover'
                 }`}
               >
-                <div className="flex items-center justify-center text-center">
+                <div className="flex items-center justify-center gap-1.5 text-center">
+                  {isCurrent && (
+                    <span
+                      aria-hidden="true"
+                      className="size-1.5 shrink-0 rounded-full bg-primary"
+                    />
+                  )}
+                  {isCompleted && (
+                    <CheckCircle2
+                      aria-hidden="true"
+                      className="size-3 shrink-0 text-tone-success-icon"
+                    />
+                  )}
                   <span
                     className={`whitespace-nowrap text-xs font-semibold tracking-tight ${
-                      isHovered ? 'text-primary' : 'text-ink-heading'
+                      isCurrent || isHovered
+                        ? 'text-primary'
+                        : isCompleted
+                          ? 'text-ink-muted'
+                          : 'text-ink-heading'
                     }`}
-                    title={`${stage.stageName} (${stage.weeks} tuần)`}
+                    title={`${stage.stageName} (${stage.weeks} tuần)${isCurrent ? ' · Đang diễn ra' : ''}`}
                   >
                     {stage.shortName}
                   </span>
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -163,6 +196,11 @@ export const PeriodTimeline: React.FC<PeriodTimelineProps> = ({
               <span className="font-bold text-ink-primary">
                 {activeStage.stageName}
               </span>
+              {activeStage.state === 'Current' && (
+                <span className="inline-flex items-center rounded-full border border-tone-info-border bg-surface-card px-2 py-0.5 text-[10px] font-semibold text-primary">
+                  Đang diễn ra
+                </span>
+              )}
               <span className="text-ink-faint">•</span>
               <span className="font-semibold text-primary">
                 {activeStage.weekLabel} ({activeStage.weeks} tuần)
