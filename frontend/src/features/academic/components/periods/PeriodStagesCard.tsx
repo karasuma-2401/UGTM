@@ -15,18 +15,21 @@ export interface ComputedStageItem {
   weekLabel: string;
   startDate: string;
   endDate: string;
+  state?: 'Completed' | 'Current' | 'Upcoming';
 }
 
 interface PeriodStagesCardProps {
   computedStages: ComputedStageItem[];
   canEdit: boolean;
-  onWeeksChange: (index: number, newWeeks: number) => void;
-  onResetDefaultWeeks: () => void;
+  onWeeksChange?: (index: number, newWeeks: number) => void;
+  onResetDefaultWeeks?: () => void;
   totalWeeks: number;
   syllabusDeadline?: string;
   midtermDeadline?: string;
   finalEvaluationDeadline?: string;
   defenseDeadline?: string;
+  hideHeader?: boolean;
+  subtitle?: string;
 }
 
 function formatDateDisplay(dateStr: string): string {
@@ -51,38 +54,50 @@ export const PeriodStagesCard: React.FC<PeriodStagesCardProps> = ({
   midtermDeadline,
   finalEvaluationDeadline,
   defenseDeadline,
+  hideHeader = false,
+  subtitle,
 }) => {
-  return (
-    <div className="rounded-2xl border border-line bg-surface-card p-6 shadow-xs transition-all hover:border-line-strong space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-base font-bold text-ink-primary tracking-tight">
-              Tiến trình 7 giai đoạn khóa luận
-            </h2>
-            <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-xs font-semibold text-ink-secondary">
-              Tổng {totalWeeks} tuần {totalWeeks === 21 ? '(Chu kỳ chuẩn)' : ''}
-            </span>
-          </div>
-          <p className="text-xs text-ink-muted">
-            Điều chỉnh số tuần cho từng giai đoạn, hệ thống sẽ tự động cập nhật dải thời gian
-          </p>
-        </div>
+  const defaultSubtitle = canEdit
+    ? 'Điều chỉnh số tuần cho từng giai đoạn, hệ thống sẽ tự động cập nhật dải thời gian'
+    : 'Theo dõi lịch trình 7 giai đoạn và các mốc hạn của đợt khóa luận';
 
-        {canEdit && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onResetDefaultWeeks}
-            className="h-8 gap-1.5 rounded-lg border-line-input bg-surface-elevated text-xs font-semibold text-ink-body shadow-2xs hover:bg-surface-hover hover:text-ink-primary transition-all active:scale-[0.98]"
-          >
-            <RotateCcw className="size-3.5" />
-            Đặt lại 21 tuần mẫu
-          </Button>
-        )}
-      </div>
+  return (
+    <div
+      className={
+        hideHeader
+          ? 'space-y-5'
+          : 'rounded-2xl border border-line bg-surface-card p-6 shadow-xs transition-all hover:border-line-strong space-y-6'
+      }
+    >
+      {/* Header */}
+      {!hideHeader && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-base font-bold text-ink-primary tracking-tight">
+                Tiến trình 7 giai đoạn khóa luận
+              </h2>
+              <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-xs font-semibold text-ink-secondary">
+                Tổng {totalWeeks} tuần {totalWeeks === 21 ? '(Chu kỳ chuẩn)' : ''}
+              </span>
+            </div>
+            <p className="text-xs text-ink-muted">{subtitle ?? defaultSubtitle}</p>
+          </div>
+
+          {canEdit && onResetDefaultWeeks && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onResetDefaultWeeks}
+              className="h-8 gap-1.5 rounded-lg border-line-input bg-surface-elevated text-xs font-semibold text-ink-body shadow-2xs hover:bg-surface-hover hover:text-ink-primary transition-all active:scale-[0.98]"
+            >
+              <RotateCcw className="size-3.5" />
+              Đặt lại 21 tuần mẫu
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* Visual Timeline Bar */}
       <PeriodTimeline
@@ -108,25 +123,49 @@ export const PeriodStagesCard: React.FC<PeriodStagesCardProps> = ({
           </thead>
           <tbody className="divide-y divide-line-subtle">
             {computedStages.map((stage, index) => {
+              const isCurrent = stage.state === 'Current';
+              const isCompleted = stage.state === 'Completed';
               return (
                 <tr
                   key={stage.orderIndex}
-                  className="hover:bg-surface-hover/70 transition-colors group/row"
+                  aria-current={isCurrent ? 'step' : undefined}
+                  className={`transition-colors group/row ${
+                    isCurrent
+                      ? 'bg-tone-info-bg/55 hover:bg-tone-info-bg/75'
+                      : 'hover:bg-surface-hover/70'
+                  }`}
                 >
                   {/* Cột Thứ tự bên trái */}
                   <td className="py-3.5 px-4 text-center">
-                    <span className="inline-flex size-6 items-center justify-center rounded-md bg-surface-muted font-semibold text-xs text-ink-secondary">
+                    <span
+                      className={`inline-flex size-6 items-center justify-center rounded-md font-semibold text-xs ${
+                        isCurrent
+                          ? 'bg-brand-solid text-white'
+                          : 'bg-surface-muted text-ink-secondary'
+                      }`}
+                    >
                       0{stage.orderIndex}
                     </span>
                   </td>
 
                   {/* Tên giai đoạn */}
                   <td className="py-3.5 px-4">
-                    <div className="font-semibold text-ink-primary flex items-center gap-2">
+                    <div className="font-semibold text-ink-primary flex flex-wrap items-center gap-2">
                       <span>{stage.shortName}</span>
                       <span className="text-[11px] font-normal text-ink-subtle">
                         ({stage.weekLabel})
                       </span>
+                      {isCurrent && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-tone-info-border bg-tone-info-bg px-2 py-0.5 text-[11px] font-semibold text-primary">
+                          <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />
+                          Đang diễn ra
+                        </span>
+                      )}
+                      {isCompleted && (
+                        <span className="inline-flex items-center rounded-full border border-line bg-surface-subtle px-2 py-0.5 text-[11px] font-medium text-ink-muted">
+                          Đã hoàn thành
+                        </span>
+                      )}
                     </div>
                     <div className="text-xs text-ink-muted font-normal">
                       {stage.stageName}
@@ -135,7 +174,7 @@ export const PeriodStagesCard: React.FC<PeriodStagesCardProps> = ({
 
                   {/* Số tuần */}
                   <td className="py-3.5 px-4">
-                    {canEdit ? (
+                    {canEdit && onWeeksChange ? (
                       <div className="flex items-center justify-center gap-1.5">
                         <button
                           type="button"
