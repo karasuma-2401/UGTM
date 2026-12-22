@@ -531,8 +531,8 @@ test('PeriodStagesCard in read-only mode hides edit controls and highlights the 
 test('sidebar renders clickable button trigger for each current batch', () => {
   const ongoing = { ...baseBatch, startDate: '2000-01-01', endDate: '2099-12-31' };
   const { html, dialogProps } = renderCurrentBatch({ data: [ongoing] });
-  assert.match(html, /aria-haspopup="dialog"/);
-  assert.match(html, /Xem tiến trình đợt/);
+  assert.match(html, /<button[^>]*aria-haspopup="dialog"/);
+  assert.match(html, /lucide-chevron-right/);
   assert.equal(dialogProps.batch, null);
 });
 
