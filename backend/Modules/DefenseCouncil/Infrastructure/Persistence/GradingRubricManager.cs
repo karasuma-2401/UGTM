@@ -153,5 +153,7 @@ public sealed class GradingRubricManager(
     private bool CanManage() => user.IsAuthenticated && user.UserId.HasValue && user.Roles.Any(role =>
         role.Equals("Admin", StringComparison.OrdinalIgnoreCase) || role.Equals("Faculty", StringComparison.OrdinalIgnoreCase) ||
         role.Equals("AcademicAffairs", StringComparison.OrdinalIgnoreCase));
-    private bool CanRead() => CanManage() || (user.IsAuthenticated && user.UserId.HasValue && user.Roles.Any(role => role.Equals("Lecturer", StringComparison.OrdinalIgnoreCase)));
+    private bool CanRead() => CanManage() || (user.IsAuthenticated && user.UserId.HasValue && user.Roles.Any(role =>
+        role.Equals("Lecturer", StringComparison.OrdinalIgnoreCase) ||
+        role.Equals("CouncilMember", StringComparison.OrdinalIgnoreCase)));
 }

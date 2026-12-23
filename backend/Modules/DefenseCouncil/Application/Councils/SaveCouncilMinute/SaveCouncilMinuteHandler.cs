@@ -61,7 +61,8 @@ public sealed class SaveCouncilMinuteHandler(
         // Kiểm tra phân quyền:
         // Nếu không phải preview, người dùng phải là Thư ký (Secretary) hoặc Admin
         var authority = command.IsPreview ? null : await authorityReader.GetAsync(currentUser.UserId.Value, ct);
-        var isSecretary = ScoreSummaryAccess.Role(authority, "Lecturer") && members.Any(m => m.UserId == currentUser.UserId && m.RoleInCouncil == CouncilMemberRole.Secretary);
+        var isSecretary = (ScoreSummaryAccess.Role(authority, "Lecturer") || ScoreSummaryAccess.Role(authority, "CouncilMember"))
+            && members.Any(m => m.UserId == currentUser.UserId && m.RoleInCouncil == CouncilMemberRole.Secretary);
         var isAdmin = ScoreSummaryAccess.Role(authority, "Admin") || ScoreSummaryAccess.Role(authority, "AcademicAffairs");
 
         if (command.IsPreview && !CouncilMinuteAccess.CanView(council, currentUser))

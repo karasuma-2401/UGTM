@@ -1374,6 +1374,33 @@ public sealed class CouncilMinuteLockUnlockTests : IAsyncLifetime
         Assert.Contains(facultyId.ToString(), unlockMetadataStr);
     }
 
+    [Fact]
+    public async Task CouncilMemberOnlySecretary_CanCheckDiscrepancy_SaveAndLockMinute()
+    {
+        var ids = SetupActiveCouncilWithReadyScores();
+
+        // User only has the CouncilMember role (no Lecturer role) and is assigned as Secretary
+        AuthenticateClient(ids.SecretaryUserId, "CouncilMember");
+
+        var discrepancyResp = await _client.GetAsync($"/api/councils/assignments/{ids.AssignmentId}/discrepancy-check");
+        Assert.Equal(HttpStatusCode.OK, discrepancyResp.StatusCode);
+
+        var saveResp = await _client.PutAsJsonAsync(
+            $"/api/councils/assignments/{ids.AssignmentId}/minute",
+            new SaveCouncilMinuteInputDto(
+                SecretaryMarking: "AcceptedAsPerMinute",
+                StudentFeedback: "Thư ký có role CouncilMember xác nhận biên bản."));
+        Assert.Equal(HttpStatusCode.OK, saveResp.StatusCode);
+
+        var lockResp = await _client.PostAsJsonAsync(
+            $"/api/councils/assignments/{ids.AssignmentId}/minute/lock",
+            new LockCouncilMinuteInputDto("ValidPass123!"));
+        Assert.Equal(HttpStatusCode.OK, lockResp.StatusCode);
+
+        var lockData = await ReadDataAsync(lockResp);
+        Assert.Equal("Locked", lockData.GetProperty("lockStatus").GetString());
+    }
+
     private static async Task<JsonElement> ReadDataAsync(HttpResponseMessage response)
     {
         var json = await response.Content.ReadAsStringAsync();
