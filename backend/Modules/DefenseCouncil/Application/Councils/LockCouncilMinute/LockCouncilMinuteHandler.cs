@@ -40,7 +40,10 @@ public sealed class LockCouncilMinuteHandler(
         if (string.IsNullOrWhiteSpace(command.Password))
             return Result.Failure<CouncilMinuteLockResponseDto>(CouncilErrors.PasswordRequired);
         var authority = await authorityReader.GetAsync(currentUser.UserId.Value, ct);
-        if (!ScoreSummaryAccess.Role(authority, "Admin") && !ScoreSummaryAccess.Role(authority, "AcademicAffairs") && !ScoreSummaryAccess.Role(authority, "Lecturer"))
+        if (!ScoreSummaryAccess.Role(authority, "Admin")
+            && !ScoreSummaryAccess.Role(authority, "AcademicAffairs")
+            && !ScoreSummaryAccess.Role(authority, "Lecturer")
+            && !ScoreSummaryAccess.Role(authority, "CouncilMember"))
             return Result.Failure<CouncilMinuteLockResponseDto>(CouncilErrors.OnlySecretaryCanLockMinute);
         var outcome = await reauthenticationVerifier.VerifyPasswordAsync(currentUser.UserId.Value, command.Password, ct);
         if (outcome == ReauthenticationOutcome.AccountLocked)
@@ -74,7 +77,8 @@ public sealed class LockCouncilMinuteHandler(
         var members = council.Members.ToList();
 
         var authority = await authorityReader.GetAsync(currentUser.UserId.Value, ct);
-        var isSecretary = ScoreSummaryAccess.Role(authority, "Lecturer") && members.Any(m => m.UserId == currentUser.UserId.Value && m.RoleInCouncil == CouncilMemberRole.Secretary);
+        var isSecretary = (ScoreSummaryAccess.Role(authority, "Lecturer") || ScoreSummaryAccess.Role(authority, "CouncilMember"))
+            && members.Any(m => m.UserId == currentUser.UserId.Value && m.RoleInCouncil == CouncilMemberRole.Secretary);
         var isAdmin = ScoreSummaryAccess.Role(authority, "Admin") || ScoreSummaryAccess.Role(authority, "AcademicAffairs");
 
         if (!isSecretary && !isAdmin)

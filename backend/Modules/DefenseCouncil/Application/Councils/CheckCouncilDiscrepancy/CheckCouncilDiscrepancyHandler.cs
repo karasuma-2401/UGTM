@@ -26,7 +26,9 @@ public sealed class CheckCouncilDiscrepancyHandler(
             return Result.Failure<CouncilDiscrepancyResponseDto>(CouncilErrors.Forbidden);
         var actor = await authority.GetAsync(actorId, ct);
         var management = ScoreSummaryAccess.Allowed(actor, ScoreSummaryAccess.Read);
-        if (!management && !ScoreSummaryAccess.Role(actor, "Lecturer"))
+        if (!management
+            && !ScoreSummaryAccess.Role(actor, "Lecturer")
+            && !ScoreSummaryAccess.Role(actor, "CouncilMember"))
             return Result.Failure<CouncilDiscrepancyResponseDto>(CouncilErrors.Forbidden);
         var globalVer = cache is null ? "" : await cache.GetVersionAsync(DefenseCouncilCacheKeys.GlobalScope, ct);
         var assignment = await councilRepository.GetAssignmentWithCouncilAndMembersAsync(query.AssignmentId, ct);

@@ -173,6 +173,7 @@ function resolveSession(timeSlot: string): 'Sáng' | 'Chiều' {
 
 export function CouncilGradingPage() {
   const { user, hasRole } = useAuth();
+  const isAdmin = hasRole('Admin');
   const canSelectBatch = canSelectAcademicBatch(hasRole);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<GroupStatus>('all');
@@ -231,7 +232,21 @@ export function CouncilGradingPage() {
         ]);
 
         const uniqueCouncilIds = Array.from(
-          new Set(overviewRows.filter((r) => r.status === 'Active' || r.status === 'Draft').map((r) => r.id)),
+          new Set(
+            overviewRows
+              .filter((r) => {
+                if (isAdmin) {
+                  return r.status === 'Active' || r.status === 'Draft';
+                }
+                if (r.status !== 'Active' || !user?.id) return false;
+                return (
+                  r.chairman?.userId === user.id ||
+                  r.secretary?.userId === user.id ||
+                  r.members.some((m) => m.userId === user.id)
+                );
+              })
+              .map((r) => r.id),
+          ),
         );
 
         const builtGroups: CouncilGroup[] = [];
@@ -259,10 +274,11 @@ export function CouncilGradingPage() {
 
           for (const schedule of schedules) {
             if (!schedule) continue;
-            const matchedMember =
-              schedule.members.find((m) => m.userId === user?.id) ?? schedule.members[0];
-            const memberLabel = matchedMember
-              ? `${matchedMember.fullName} · ${ROLE_LABELS[matchedMember.role] ?? matchedMember.role}`
+            const matchedMember = schedule.members.find((m) => m.userId === user?.id);
+            if (!isAdmin && !matchedMember) continue;
+            const displayMember = matchedMember ?? schedule.members[0];
+            const memberLabel = displayMember
+              ? `${displayMember.fullName} · ${ROLE_LABELS[displayMember.role] ?? displayMember.role}`
               : 'Thành viên Hội đồng';
 
             for (const grp of schedule.groups) {
@@ -320,7 +336,7 @@ export function CouncilGradingPage() {
 
     void loadCouncilWorkspace();
     return () => controller.abort();
-  }, [activeBatch, user?.id, currentRequestKey, draftStorageKey]);
+  }, [activeBatch, user?.id, isAdmin, currentRequestKey, draftStorageKey]);
 
   const groups = useMemo(() => {
     if (!activeBatch?.id) return [];

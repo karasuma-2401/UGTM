@@ -121,6 +121,7 @@ export function useCouncilMinutes() {
   const isAcademicAffairs = hasRole('AcademicAffairs');
   const isFaculty = hasRole('Faculty');
   const isLecturer = hasRole('Lecturer');
+  const isCouncilMember = hasRole('CouncilMember');
   const isCouncilStaff = isAdmin || isAcademicAffairs || isFaculty;
   const canSelectBatch = canSelectAcademicBatch(hasRole);
   const hasUnlockPermission = hasPermission('councils.minutes.unlock');
@@ -337,7 +338,7 @@ export function useCouncilMinutes() {
   const canEditMinute =
     Boolean(workspace) &&
     !isLocked &&
-    (isAdmin || isAcademicAffairs || (isLecturer && isCurrentUserSecretary));
+    (isAdmin || isAcademicAffairs || ((isLecturer || isCouncilMember) && isCurrentUserSecretary));
 
   const canLockMinute = canEditMinute && isCouncilActive;
 
